@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.6.1
+
+### Fixed
+
+- **A function used as text no longer shows compiled code on the page.** `Paragraph { myFunction }`, `"Hi " + myFunction` or `f"{myFunction}"` printed the function's generated JavaScript. They are now error E0372, which says to call it (`myFunction(greeting_name)`). As a safety net, the runtime and prerendered HTML never turn a function into text, also for `any` values the compiler cannot check.
+- **Argument errors say how to fix them.** A missing argument shows the full signature and how to make the parameter optional (`num number_custom = 0`); too many arguments shows the signature; type mismatches suggest `String(value)` or `Number(value)` where that is the fix.
+
 ## 5.6.0
 
 Sinth stays a small, readable language, and this release fills the gaps people hit when they write real apps: text patterns, multi-way choices, destructuring, hyphenated names, and clear errors for habits from JavaScript.

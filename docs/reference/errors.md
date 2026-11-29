@@ -27,6 +27,7 @@ description: Every error and warning code.
 | E0350–E0352 | A non-function, a string or another literal used as event handler |
 | E0360 | Missing required component parameter |
 | E0370, E0371 | UI function or component used as a value |
+| E0372 | A function used as text, like `Paragraph { myFunction }`; call it: `myFunction(...)` |
 | E0380 | Returning a value from a `void` function |
 | E0390–E0394 | Assigning to a parameter, constant, computed value, function or loop variable |
 | E0400–E0403 | Type errors |

@@ -144,3 +144,27 @@ test("Heading takes its level from a variable or parameter", async () => {
 Main { Div(id: "o") { Section(title: "A", level: 3) Section(title: "B") Section(title: "C", level: 9) } }`);
   assert.deepEqual([...app.$("#o").children].map(h => h.tagName), ["H3", "H2", "H6"]);
 });
+
+test("functions never leak their compiled code into the page", async () => {
+  const fn = `function myFunction(str greeting_name) -> ui {\n  Heading() { f"Wassup, {greeting_name}" }\n}\n`;
+  for (const use of [`Main { myFunction }`, `Main { Paragraph { myFunction } }`, `Main { Paragraph { "x" + myFunction } }`, `Main { Paragraph { f"x {myFunction}" } }`]) {
+    const d = expectError(() => compilePage(fn + use), "E0372").diagnostic;
+    assert.match(d.hint, /myFunction\(greeting_name\)/);
+  }
+  // Values the compiler cannot see (any) are caught by the runtime and the prerenderer.
+  const src = `var any cb = (x) => x * 2\nMain { Paragraph(id: "o") { cb } }`;
+  const app = await run(src);
+  assert.equal(app.text("#o"), "");
+  const { text } = await build({ "pages/index.sinth": src });
+  assert.doesNotMatch(text("index.html"), /=>/);
+});
+
+test("missing and extra arguments explain the signature and the fix", () => {
+  const fn = `function myFunction(str greeting_name, num number_custom) -> ui {\n  Heading() { greeting_name }\n}\n`;
+  const missing = expectError(() => compilePage(fn + `myFunction("Boy!")\n`), "E0315").diagnostic;
+  assert.match(missing.hint, /myFunction\(str greeting_name, num number_custom\)/);
+  assert.match(missing.hint, /num number_custom = 0/);
+  assert.match(expectError(() => compilePage(fn + `myFunction("a", 1, 2)\n`), "E0314").diagnostic.hint, /Expected: myFunction/);
+  assert.ok(compilePage(fn.replace("num number_custom", "num number_custom = 0") + `myFunction("Boy!")\nmyFunction("Losers!", 20)\n`).js);
+  assert.match(expectError(() => compilePage(`var num n = "hello"\nMain { Paragraph { n } }`), "E0403").diagnostic.hint, /Number\(value\)/);
+});

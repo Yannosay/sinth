@@ -553,7 +553,19 @@ class ModuleCompiler {
     }
   }
 
+  /** A declared function used where its value would become text: myFunction instead of myFunction(). */
+  private rejectFunctionAsText(expr: Expr, scope: Scope): void {
+    if (expr.k !== "id") return;
+    const b = scope.lookup(expr.name);
+    if (b?.kind !== "function" || !b.fn) return;
+    const params = b.fn.params.filter(p => !p.optional && !p.rest && !p.defaultValue).map(p => p.name).join(", ");
+    this.fail("E0372", b.fn.ui
+      ? `'${expr.name}' is a UI function; call it to show its markup`
+      : `'${expr.name}' is a function, so it has no text to show`, expr.loc, `Call it: ${expr.name}(${params})`);
+  }
+
   private genText(expr: Expr, parent: string, ctx: RenderCtx): string {
+    this.rejectFunctionAsText(expr, ctx.scope);
     if (expr.k === "lit") return expr.value === null ? "" : `${parent}.append(${JSON.stringify(String(expr.value))});`;
     if (expr.k === "call") {
       const b = this.calleeBinding(expr.callee, ctx.scope);
@@ -1102,7 +1114,7 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
             restArgs.push(a.value);
             continue;
           }
-          this.fail("E0314", `Too many arguments for '${fn.name}': expected at most ${params.length}, got ${args.length}`, a.loc);
+          this.fail("E0314", `Too many arguments for '${fn.name}': expected at most ${params.length}, got ${args.length}`, a.loc, `Expected: ${signatureOf(fn.name, params)}`);
         }
         ordered[positional++] = a.value;
       }
@@ -1111,7 +1123,9 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
       if (p.rest) return;
       const given = ordered[i];
       if (!given && !p.optional) {
-        this.fail("E0315", `Missing argument '${p.name}' for function '${fn.name}'`, loc, `Expected: ${fn.name}(${params.map(x => x.name + (x.optional ? "?" : "")).join(", ")})`);
+        const example = exampleValue(p.type);
+        this.fail("E0315", `Missing argument '${p.name}' for function '${fn.name}'`, loc,
+          `Expected: ${signatureOf(fn.name, params)}. Pass it, or make it optional with a default: ${p.type ? typeName(p.type) + " " : ""}${p.name} = ${example}`);
       }
       if (given && p.type) this.checkAssignable(p.type, given, scope, given.loc, `argument '${p.name}' of '${fn.name}'`);
     });
@@ -1128,6 +1142,7 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
       case "lit":
         return e.value === null ? "null" : JSON.stringify(e.value);
       case "tpl":
+        for (const p of e.parts) if (typeof p !== "string") this.rejectFunctionAsText(p, scope);
         return "`" + e.parts.map(p => (typeof p === "string" ? p.replace(/[`\\$]/g, m => "\\" + m) : "${$$.toText(" + this.expr(p, scope) + ")}")).join("") + "`";
       case "id":
         return this.bindingJs(this.resolveId(e.name, e.loc, scope), scope);
@@ -1160,6 +1175,11 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
         return `(${e.op}${arg})`;
       }
       case "binary": {
+        if (e.op === "+") {
+          const textual = (x: Expr): boolean => x.k === "lit" ? typeof x.value === "string" : x.k === "tpl";
+          if (textual(e.left)) this.rejectFunctionAsText(e.right, scope);
+          if (textual(e.right)) this.rejectFunctionAsText(e.left, scope);
+        }
         this.checkBinary(e, scope);
         const op = e.op === "==" ? "===" : e.op === "!=" ? "!==" : e.op;
         return `(${this.expr(e.left, scope)} ${op} ${this.expr(e.right, scope)})`;
@@ -1293,7 +1313,12 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
     if (!actual) return;
     if (target.base === "ui" || target.base === "void") return;
     if (!sameKind(target, actual)) {
-      this.fail("E0403", `Type mismatch: cannot assign ${typeName(actual)} to ${typeName(target)} ${what}`, loc);
+      const fix = target.base === "str" && target.array === 0 && (actual.base === "num" || actual.base === "bool") && actual.array === 0
+        ? "Convert it with String(value), or write the value in quotes"
+        : target.base === "num" && target.array === 0 && actual.base === "str" && actual.array === 0
+          ? "Convert it with Number(value), or write the number without quotes"
+          : `Pass a ${typeName(target)} value${target.nullable ? " or null" : ""}`;
+      this.fail("E0403", `Type mismatch: cannot assign ${typeName(actual)} to ${typeName(target)} ${what}`, loc, fix);
     }
   }
 }
@@ -1372,3 +1397,21 @@ export function compileModule(file: SinthFile, imports: ResolvedImport[], opts: 
 }
 
 export { isStatementExpr };
+
+/** myFunction(str greeting, num count = 0): a function's parameters as the caller sees them. */
+function signatureOf(name: string, params: Param[]): string {
+  return `${name}(${params.map(p => (p.rest ? "..." : "") + (p.type ? typeName(p.type) + " " : "") + p.name + (p.defaultValue ? " = ..." : p.optional ? "?" : "")).join(", ")})`;
+}
+
+/** A sensible default to suggest for a parameter of this type. */
+function exampleValue(t?: TypeRef): string {
+  if (!t) return "null";
+  if (t.array > 0) return "[]";
+  switch (t.base) {
+    case "str": return '""';
+    case "num":
+    case "int": return "0";
+    case "bool": return "false";
+    default: return "null";
+  }
+}
