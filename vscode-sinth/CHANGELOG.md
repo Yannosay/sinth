@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.6.1
+
+- Version aligned with Sinth 5.6.1 (compiler fixes); no editor changes.
+
 ## 5.6.0
 
 - Highlighting for `match` and pattern literals (`/[0-9]+/g`).

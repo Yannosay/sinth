@@ -156,6 +156,7 @@ function settle(result: unknown): void {
 
 export function toText(value: unknown): string {
   if (value === null || value === undefined || value === false) return "";
+  if (typeof value === "function" || typeof value === "symbol") return "";
   if (typeof value === "string") return value;
   if (typeof value === "number") return String(value);
   if (Array.isArray(value)) return value.map(toText).join(", ");
