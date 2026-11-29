@@ -52,7 +52,7 @@ async function load() {
 }
 ```
 
-Calls are checked: missing or extra arguments are compile errors. Named arguments work: `greet(name: "Ada")`.
+Calls are checked: missing or extra arguments are compile errors. Named arguments work: `greet(name: "Ada")`. For an argument that is sometimes passed, give the parameter a default (`num count = 1`) or make it nullable (`num? count`, which is `null` when left out; test it with `count != null`).
 
 ## Markup
 

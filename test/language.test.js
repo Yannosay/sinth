@@ -168,3 +168,25 @@ test("missing and extra arguments explain the signature and the fix", () => {
   assert.ok(compilePage(fn.replace("num number_custom", "num number_custom = 0") + `myFunction("Boy!")\nmyFunction("Losers!", 20)\n`).js);
   assert.match(expectError(() => compilePage(`var num n = "hello"\nMain { Paragraph { n } }`), "E0403").diagnostic.hint, /Number\(value\)/);
 });
+
+test("an omitted nullable parameter is null, so != null tells whether it was passed", async () => {
+  const src = `function greet(str name, num? count) -> ui {
+  Heading() { name }
+  if count != null {
+    Paragraph { f"Number: {count}" }
+  }
+}
+component Tag(str label, num? count) { Span { label + (count != null ? " (" + count + ")" : "") } }
+Div(id: "o") {
+  greet("a")
+  greet("b", 20)
+  Tag(label: "c")
+  Tag(label: "d", count: 0)
+}`;
+  const app = await run(src);
+  const shown = () => app.$("#o").textContent;
+  assert.equal(shown(), "abNumber: 20cd (0)");
+  const { text } = await build({ "pages/index.sinth": src });
+  assert.doesNotMatch(text("index.html"), /Number: <\/p>/);
+  assert.match(text("index.html"), /d \(0\)/);
+});

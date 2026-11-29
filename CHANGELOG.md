@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.6.2
+
+### Fixed
+
+- **An omitted nullable parameter is `null`.** With `function badge(str name, num? count)`, calling `badge("Inbox")` left `count` as `undefined`, so `count != null` was true and the "only when passed" branch rendered anyway. Nullable parameters of functions and components now start as `null`, like an unset `var num? x`, in the browser and in prerendered HTML.
+- The function docs show how to call one function with and without an argument (a default, or a nullable parameter).
+
 ## 5.6.1
 
 ### Fixed
