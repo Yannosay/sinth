@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.6.2
+
+- Version aligned with Sinth 5.6.2 (compiler fix); no editor changes.
+
 ## 5.6.1
 
 - Version aligned with Sinth 5.6.1 (compiler fixes); no editor changes.

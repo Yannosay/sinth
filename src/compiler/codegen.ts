@@ -1400,7 +1400,7 @@ export { isStatementExpr };
 
 /** myFunction(str greeting, num count = 0): a function's parameters as the caller sees them. */
 function signatureOf(name: string, params: Param[]): string {
-  return `${name}(${params.map(p => (p.rest ? "..." : "") + (p.type ? typeName(p.type) + " " : "") + p.name + (p.defaultValue ? " = ..." : p.optional ? "?" : "")).join(", ")})`;
+  return `${name}(${params.map(p => (p.rest ? "..." : "") + (p.type ? typeName(p.type) + " " : "") + p.name + (p.defaultValue && !(p.defaultValue.k === "lit" && p.defaultValue.value === null && p.type?.nullable) ? " = ..." : "")).join(", ")})`;
 }
 
 /** A sensible default to suggest for a parameter of this type. */

@@ -23,6 +23,30 @@ async function loadUser(num id) -> obj {
 - Parameters may have types and defaults. Parameter syntax `name: type` also works.
 - `-> type` declares the return type; returning the wrong type is an error.
 - Calling with missing or too many arguments is a compile error (E0315 / E0314).
+
+### Arguments that are sometimes passed
+
+A function can be called with and without an argument when that parameter is optional. There are two ways:
+
+```sinth
+function greet(str name, num count = 1) -> ui {     -- a default: count is 1 when it is left out
+  Heading { f"Hi {name} x{count}" }
+}
+
+function badge(str name, num? count) -> ui {        -- nullable: count is null when it is left out
+  Heading { name }
+  if count != null {
+    Paragraph { f"{count} new" }
+  }
+}
+
+greet("Ada")
+greet("Ada", 3)
+badge("Inbox")
+badge("Inbox", 5)
+```
+
+Use a default when there is a sensible value, and `num?` when "not given" means something different from any number (`count != null` is only true when it was passed, even for `0`). Optional parameters come after the required ones; named arguments let you skip ahead: `badge(name: "Inbox", count: 5)`. Component parameters work the same way.
 - Arguments can be named and given in any order: `greet(greeting: "Hi", name: "Ada")`.
 - Function bodies support `var`, `const`, `if`/`elif`/`else`, `for ... in`, `while`, `try`/`catch`/`finally`, `throw`, `return`, `break`, `continue`, and single-line `if cond return x`.
 

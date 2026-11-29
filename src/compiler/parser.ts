@@ -623,6 +623,8 @@ export class Parser {
       if (!type && this.eat(":")) type = this.parseTypeRef();
       let defaultValue: Expr | undefined;
       if (this.eat("=")) defaultValue = this.parseExpr();
+      // An omitted nullable parameter is null, like an unset 'var str? x', so 'x != null' means it was passed.
+      if (type?.nullable && !defaultValue && !rest) defaultValue = { k: "lit", value: null, loc: nameTok.loc };
       if (type?.nullable && !defaultValue) optional = true;
       params.push({ name: nameTok.value, type, defaultValue, optional: optional || !!defaultValue, rest, bindable, loc: start.loc });
       if (!this.eat(",")) break;
