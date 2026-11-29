@@ -2,7 +2,7 @@ import {
   Arg, Attr, ComponentDecl, ElementNode, Expr, ForNode, FunctionDecl, IfNode, ImportDecl, Node, Param, SinthFile, Stmt,
   TypeRef, VarDecl,
 } from "./ast";
-import { DiagnosticBag, levenshtein, Loc, SinthError, suggest } from "./diagnostics";
+import { DiagnosticBag, levenshtein, Loc, mangleName, SinthError, suggest } from "./diagnostics";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, INLINE_STYLE_PROPS, SPECIAL_ELEMENTS, VOID_TAGS } from "./elements";
 import { JS_GLOBALS, RUNTIME_GLOBALS } from "./globals";
 import { isStatementExpr, Parser } from "./parser";
@@ -624,7 +624,8 @@ class ModuleCompiler {
   private headingTag(node: ElementNode): string {
     const level = node.attrs.find(a => a.name === "level");
     if (!level || !level.value) return ELEMENTS[node.name]?.tag ?? "h1";
-    if (level.value.k !== "lit" || typeof level.value.value !== "number") this.fail("E0320", "Heading 'level' must be a number literal from 1 to 6", level.loc);
+    if (level.value.k !== "lit") return "h2";
+    if (typeof level.value.value !== "number") this.fail("E0320", "Heading 'level' must be a number from 1 to 6", level.loc);
     const n = level.value.value;
     if (!Number.isInteger(n) || n < 1 || n > 6) this.fail("E0320", `Heading level must be between 1 and 6, got ${n}`, level.loc);
     return `h${n}`;
@@ -707,7 +708,10 @@ class ModuleCompiler {
     roots?.push(v);
     const lines: string[] = [];
     const isSvg = !!info.svg || ctx.svg;
-    lines.push(`const ${v} = ${isSvg ? `$$.svg(${JSON.stringify(tag)})` : `$$.el(${JSON.stringify(tag)})`};`);
+    const levelAttr = node.name === "Heading" ? node.attrs.find(a => a.name === "level" && a.value && a.value.k !== "lit") : undefined;
+    // A level from a variable or parameter is read when the heading is created (h1 to h6, h2 when invalid).
+    const tagExpr = levelAttr?.value ? `"h" + $$.headingLevel(${this.expr(levelAttr.value, ctx.scope)})` : JSON.stringify(tag);
+    lines.push(`const ${v} = ${isSvg ? `$$.svg(${JSON.stringify(tag)})` : `$$.el(${tagExpr})`};`);
     for (const [k, val] of Object.entries(attrs)) lines.push(`${v}.setAttribute(${JSON.stringify(k)}, ${JSON.stringify(val)});`);
     const dynamic = this.genDynamicAttrs(node, v, tag, ctx);
     // A <select>'s value can only be set once its options exist, so it is bound after the children.
@@ -846,7 +850,7 @@ class ModuleCompiler {
         props.push(`...${this.expr(a.value as Expr, scope)}`);
         continue;
       }
-      const param = sig.params.find(p => p.name === a.name);
+      const param = sig.params.find(p => p.name === a.name || p.name === mangleName(a.name));
       if (!param) {
         const s = suggest(a.name, sig.params.map(p => p.name));
         if (s && !a.handler && !["class", "style", "id"].includes(a.name)) {
@@ -1136,6 +1140,10 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
         if (e.callee.k === "id" && !b) this.resolveId(e.callee.name, e.callee.loc, scope);
         if (b?.kind === "component") this.fail("E0371", `'${e.callee.k === "id" ? e.callee.name : ""}' is a component; use it as markup, not as a function call`, e.loc);
         if (b?.fn?.ui) this.fail("E0370", `'${b.fn.name}' returns UI and can only be used inside markup`, e.loc);
+        if (e.callee.k === "member" && e.callee.prop === "replace" && e.args[0]?.value.k === "lit" && typeof e.args[0].value.value === "string") {
+          const find = JSON.stringify(e.args[0].value.value);
+          this.diagnostics.warn("W0202", `replace(${find}, ...) changes only the first ${find}`, e.loc, `Use replaceAll(${find}, ...) to change every one. To change only the first on purpose, write a pattern without the g flag`);
+        }
         const callee = this.expr(e.callee, scope);
         const args = b?.fn ? this.genCallArgs(e.args, b.fn, scope, e.loc) : e.args.map(a => (a.spread ? "..." : "") + this.expr(a.value, scope)).join(", ");
         if (!b?.fn && e.args.some(a => a.name)) this.fail("E0316", "Named arguments are only supported for Sinth functions", e.args.find(a => a.name)?.loc);
@@ -1196,6 +1204,9 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
       }
       case "range":
         return `$$.range(${e.args.map(a => this.expr(a, scope)).join(", ")})`;
+      case "regex":
+        // Validated by the lexer, so the source can be emitted as written.
+        return `/${e.pattern}/${e.flags}`;
     }
   }
 

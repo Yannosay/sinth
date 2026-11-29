@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.6.0
+
+- Highlighting for `match` and pattern literals (`/[0-9]+/g`).
+
 ## 5.5.0
 
 - The `sinth.config.json` schema knows `cloudflare.domains`.

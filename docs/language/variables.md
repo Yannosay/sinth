@@ -63,6 +63,19 @@ error[E0302]: Unknown name 'cuont'
   hint: Did you mean 'count'?
 ```
 
-## Reserved words
+## Destructuring
 
-JavaScript keywords (`class`, `new`, `default`, ...) and Sinth operators (`and`, `or`, `not`) cannot be used as names. Names starting with `$$` are reserved for the runtime.
+Take several values out of an object or a list in one declaration:
+
+```sinth
+const obj order = { id: 7, customer: { name: "Ada" }, items: [] }
+
+const { id, customer: buyer, total = 0 } = order    -- id, buyer (renamed), total (0 when missing)
+var [first, second, ...rest] = [1, 2, 3, 4]          -- rest is [3, 4]
+```
+
+Each name becomes its own variable, with the same rules as a single declaration: `var` names are state, `const` names never change. A missing property gives the default after `=`, or `undefined`. Leave a gap in a list pattern to skip an item: `[first, , third]`.
+
+## Names
+
+Names follow the [naming conventions](./naming.md): camelCase by default, and hyphenated names such as `user-name` work where they are declared that way. JavaScript keywords (`class`, `new`, `default`, ...) and Sinth operators (`and`, `or`, `not`) cannot be used as names. Names starting with `$$` are reserved for the runtime.

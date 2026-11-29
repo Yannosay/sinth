@@ -1,6 +1,31 @@
 # Changelog
 
-## 5.5.0
+## 5.6.0
+
+Sinth stays a small, readable language, and this release fills the gaps people hit when they write real apps: text patterns, multi-way choices, destructuring, hyphenated names, and clear errors for habits from JavaScript.
+
+### Patterns
+
+- **Pattern literals** between slashes, with flags: `s.replace(/\s+/g, " ")`, `/^\d{5}$/.test(zip)`, `text.split(/[,;]\s*/)`. They are checked when the page compiles, so a broken pattern is error E0003 with the reason, not a crash in the browser. They work in prerendered HTML too.
+- **`replace` with plain text warns** (W0202), because it changes only the first occurrence. Use `replaceAll`, or a pattern without `g` when you mean the first one.
+
+### match
+
+- **`match`** chooses by value (`"open", "late" => ...`), by condition (`if stock < 5 => ...`) or falls back to `else`. It works as a value, in functions and handlers, and in markup, where it renders the matching branch like `if`. A subject that is a function call is evaluated once.
+
+### Declarations and names
+
+- **Destructuring**: `const { id, customer: buyer, total = 0 } = order` and `var [first, , third, ...rest] = list`.
+- **Hyphenated names** such as `var str user-name` and `function format-price(num amount-in-cents)` work where they are declared, across imports and as component parameters (`Card(card-title: ...)`). Everywhere else `-` is still minus, so existing code is unchanged.
+- **Official naming conventions** for Sinth 5 projects: https://sinth.yannosay.com/docs/language/naming
+- `Heading(level: ...)` accepts a variable or parameter, for reusable section components.
+
+### Clearer errors for JavaScript habits
+
+- `===` and `!==` are accepted and mean `==` and `!=` (which are always strict). `export` before a top-level function or variable is accepted.
+- `let`, `switch`, `for (const x of xs)`, `for (let i = 0; ...)`, `class` and JSX markup now fail with an error that shows the Sinth way to write them, instead of a parser message about an unexpected token.
+
+
 
 Fixes and additions from an AI agent's report of building and shipping a real app with Sinth.
 

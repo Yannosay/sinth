@@ -1,0 +1,146 @@
+"use strict";
+// Patterns, match, destructuring, hyphenated names and the errors for JavaScript habits.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { run } = require("./dom");
+const { build, compilePage, expectError } = require("./helpers");
+
+const tick = (ms = 10) => new Promise(r => setTimeout(r, ms));
+const warnings = src => compilePage(src).diagnostics.items.map(d => d.code);
+
+test("patterns replace, test and split in the browser and in prerendered HTML", async () => {
+  const src = `var str s = "a  b   c"
+var str email = "ada@example.com"
+Main {
+  Paragraph(id: "spaces") { s.replace(/\\s+/g, " ") }
+  Paragraph(id: "valid") { /^[^@]+@[^@]+\\.[a-z]+$/i.test(email) ? "ok" : "bad" }
+  Paragraph(id: "parts") { "1, 2;3".split(/[,;]\\s*/).join("|") }
+  Paragraph(id: "division") { 10 / 2 / 5 }
+}`;
+  const app = await run(src);
+  assert.equal(app.text("#spaces"), "a b c");
+  assert.equal(app.text("#valid"), "ok");
+  assert.equal(app.text("#parts"), "1|2|3");
+  assert.equal(app.text("#division"), "1");
+  const { text } = await build({ "pages/index.sinth": src });
+  assert.match(text("index.html"), /<p id="spaces">a b c<\/p>/);
+  assert.match(text("index.html"), /<p id="valid">ok<\/p>/);
+});
+
+test("invalid patterns are compile errors", () => {
+  expectError(() => compilePage(`Main { Paragraph { "x".replace(/[a-/g, "") } }`), "E0003");
+  expectError(() => compilePage(`Main { Paragraph { "x".replace(/a/q, "") } }`), "E0003");
+});
+
+test("match works as a value, in functions and in markup", async () => {
+  const app = await run(`var str status = "paid"
+var num n = 15
+function label(str s) -> str {
+  match s {
+    "paid" => return "Paid"
+    "open", "pending" => {
+      return "Waiting"
+    }
+    else => return "Unknown"
+  }
+}
+Main {
+  Paragraph(id: "value") { match status { "paid" => "Paid"  "open" => "Open"  else => "?" } }
+  Paragraph(id: "guards") { match { if n < 10 => "small"  if n < 20 => "medium"  else => "large" } }
+  Paragraph(id: "fn") { label("pending") + label("x") }
+  Div(id: "markup") {
+    match status {
+      "paid" => Strong { "Paid" }
+      else => Span { "Not paid" }
+    }
+  }
+  Button(id: "b", onClick: status = "open") { "open" }
+}`);
+  assert.equal(app.text("#value"), "Paid");
+  assert.equal(app.text("#guards"), "medium");
+  assert.equal(app.text("#fn"), "WaitingUnknown");
+  assert.equal(app.$("#markup strong")?.textContent, "Paid");
+  app.$("#b").click();
+  await tick();
+  assert.equal(app.text("#value"), "Open");
+  assert.equal(app.$("#markup span")?.textContent, "Not paid");
+});
+
+test("match evaluates a complex subject once", async () => {
+  const app = await run(`var num calls = 0
+function next() -> num {
+  calls += 1
+  return 2
+}
+function pick() -> str {
+  match next() {
+    1 => return "one"
+    2 => return "two"
+    else => return "many"
+  }
+}
+const str picked = pick()
+Main { Paragraph(id: "o") { picked + calls } }`);
+  assert.equal(app.text("#o"), "two1");
+});
+
+test("match needs if arms without a subject, and else last", () => {
+  expectError(() => compilePage(`Main { Paragraph { match { "a" => 1 } } }`), "E0100");
+  expectError(() => compilePage(`var num n = 1\nMain { Paragraph { match n { else => 1  2 => 2 } } }`), "E0100");
+});
+
+test("destructuring declares one name per property or item", async () => {
+  const app = await run(`const obj order = { id: 7, customer: { name: "Ada" } }
+const { id, customer: buyer, total = 0 } = order
+var [first, , third, ...others] = [1, 2, 3, 4, 5]
+function area() -> num {
+  const { w, h } = { w: 3, h: 4 }
+  return w * h
+}
+Main { Paragraph(id: "o") { id + buyer.name + total + first + third + others.length + area() } }`);
+  assert.equal(app.text("#o"), "7Ada013212");
+});
+
+test("hyphenated names work where they are declared; a-b is still subtraction", async () => {
+  const app = await run(`var str hello-world = "hi"
+var num a = 5
+var num b = 2
+function shout-it(str first-name) -> str { return first-name.toUpperCase() }
+Main {
+  Paragraph(id: "o") { hello-world + " " + shout-it("ada") + " " + (a-b) }
+  Button(id: "b", onClick: hello-world = "changed") { "x" }
+}`);
+  assert.equal(app.text("#o"), "hi ADA 3");
+  app.$("#b").click();
+  await tick();
+  assert.equal(app.text("#o"), "changed ADA 3");
+});
+
+test("errors and warnings point JavaScript habits to the Sinth way", () => {
+  const hint = (src, code) => expectError(() => compilePage(src), code).diagnostic;
+  assert.match(hint(`let x = 1\nMain { "x" }`, "E0100").message, /var' or 'const'/);
+  assert.match(hint(`function f() -> str {\n  switch (k) { }\n}\nMain { "x" }`, "E0100").message, /match/);
+  assert.match(hint(`function f() {\n  for (const x of xs) { }\n}\nMain { "x" }`, "E0100").message, /for item in list/);
+  assert.match(hint(`Main { <div>hi</div> }`, "E0100").message, /not HTML or JSX/);
+  assert.ok(compilePage(`var num n = 1\nMain { Paragraph { n === 1 ? "y" : "n" } }`).js.includes("n === 1"));
+  assert.ok(compilePage(`export function f() -> num { return 1 }\nMain { Paragraph { f() } }`).js.includes("function f"));
+  assert.deepEqual(warnings(`var str s = "a-b"\nMain { Paragraph { s.replace("-", "+") } }`), ["W0202"]);
+  assert.deepEqual(warnings(`var str s = "a-b"\nMain { Paragraph { s.replaceAll("-", "+") + s.replace(/-/, "+") } }`), []);
+});
+
+test("hyphenated names cross files, name component parameters and loop variables", async () => {
+  const app = await run(`import { format-date, Card } from "../components/lib.sinth"
+var str[] my-items = ["a", "b"]
+Main {
+  Div(id: "card") { Card(card-title: format-date("2020")) }
+  Div(id: "list") { for each-item in my-items { Span { each-item } } }
+}`, { "components/lib.sinth": `function format-date(str iso-year) -> str { return "Y" + iso-year }\ncomponent Card(str card-title) { Strong { card-title } }\n` });
+  assert.equal(app.text("#card"), "Y2020");
+  assert.equal(app.text("#list"), "ab");
+});
+
+test("Heading takes its level from a variable or parameter", async () => {
+  const app = await run(`component Section(str title, num level = 2) { Heading(level: level) { title } }
+Main { Div(id: "o") { Section(title: "A", level: 3) Section(title: "B") Section(title: "C", level: 9) } }`);
+  assert.deepEqual([...app.$("#o").children].map(h => h.tagName), ["H3", "H2", "H6"]);
+});

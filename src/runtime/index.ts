@@ -170,6 +170,12 @@ export function toText(value: unknown): string {
   return String(value);
 }
 
+/** A heading level from a variable: a whole number from 1 to 6, 2 when it is not a number. */
+export function headingLevel(value: unknown): number {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.min(6, Math.max(1, n)) : 2;
+}
+
 export function el(tag: string): HTMLElement {
   return document.createElement(tag);
 }

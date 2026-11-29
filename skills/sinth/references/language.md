@@ -14,9 +14,26 @@ var str? nickname                 -- nullable, starts as null
 
 Types: `str`, `num`, `bool`, `obj`, `any`, arrays with `[]` (`str[]`, `obj[]`), nullable with `?`. The type may be omitted when there is an initial value.
 
+Destructuring: `const { id, customer: buyer, total = 0 } = order`, `var [first, , third, ...rest] = list`. Names are camelCase by convention; hyphenated names (`var str user-name`) work where declared, and elsewhere `-` is minus. Conventions: https://sinth.yannosay.com/docs/language/naming
+
 ## Expressions
 
-JavaScript expressions with `and`/`or`/`not`, strict `==`, `f"Hello {name}"` strings, `range(1, 6)`, arrow functions `(x) => x * 2`, and everything in the JS standard library (`fetch`, `Math`, `JSON`, `Intl`, array methods). `$fn(x)` memoizes a call.
+JavaScript expressions with `and`/`or`/`not`, strict `==` (`===` means the same), `f"Hello {name}"` strings, `range(1, 6)`, arrow functions `(x) => x * 2`, and everything in the JS standard library (`fetch`, `Math`, `JSON`, `Intl`, array methods). `$fn(x)` memoizes a call.
+
+Patterns go between slashes and are checked at compile time (E0003): `s.replace(/\s+/g, " ")`, `/^\d{5}$/.test(zip)`, `text.split(/[,;]\s*/)`. For plain text use `replaceAll("a", "b")`; `replace("a", "b")` changes only the first and warns (W0202).
+
+`match` chooses by value or condition, as a value, in functions and in markup:
+
+```sinth
+Paragraph { match status { "paid" => "Paid"  "open", "late" => "Due"  else => "?" } }
+Badge { match { if stock == 0 => "Sold out"  if stock < 5 => "Few left"  else => "In stock" } }
+match tab {
+  "profile" => ProfileForm()
+  else => Paragraph { "Pick a tab" }
+}
+```
+
+Not in Sinth: `let` (use `var`/`const`), `switch` (use `match`), `for (...;...;...)` and `for...of` (use `for x in list`, `for i in range(0, n)`), classes, JSX.
 
 ## Functions
 

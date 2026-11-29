@@ -1,5 +1,6 @@
 import { Attr, ComponentDecl, ElementNode, Expr, FunctionDecl, MetaEntry, Node, SinthFile, Stmt, VarDecl } from "./ast";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, INLINE_STYLE_PROPS, URL_ATTRS, VOID_TAGS } from "./elements";
+import { mangleName } from "./diagnostics";
 import { escapeAttr, escapeHtml, hashString, isUnsafeUrl } from "./html";
 import { tokenize } from "./lexer";
 import { Parser } from "./parser";
@@ -407,6 +408,8 @@ export class Prerenderer {
       }
       case "range":
         return UNKNOWN;
+      case "regex":
+        return new RegExp(e.pattern, e.flags);
     }
   }
 
@@ -623,12 +626,12 @@ export class Prerenderer {
       const env = new Env(moduleEnv);
       const fallthrough: Attr[] = [];
       for (const p of decl.params) {
-        const a = node.attrs.find(x => x.name === p.name);
+        const a = node.attrs.find(x => x.name === p.name || mangleName(x.name) === p.name);
         if (a && !a.handler) env.define(p.name, this.attrValue(a, scope));
         else if (a?.handler) env.define(p.name, UNKNOWN);
         else env.define(p.name, p.defaultValue ? this.eval(p.defaultValue, env, ref.file) : undefined);
       }
-      for (const a of node.attrs) if (!decl.params.some(p => p.name === a.name) && !a.handler) fallthrough.push(a);
+      for (const a of node.attrs) if (!decl.params.some(p => p.name === a.name || p.name === mangleName(a.name)) && !a.handler) fallthrough.push(a);
       for (const v of decl.vars) this.declare(v, env, ref.file);
       if (decl.scripts.length) this.complete = false;
       const slots: Record<string, (() => string) | undefined> = {};
