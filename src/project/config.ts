@@ -7,7 +7,12 @@ export interface CloudflareConfig {
   projectName?: string;
   accountId?: string;
   productionBranch?: string;
+  /** Custom domains `sinth deploy` attaches to the project, like ["app.example.com"]. */
+  domains?: string[];
 }
+
+/** A host name such as app.example.com (no scheme, port or path). */
+export const DOMAIN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 export interface SecurityConfig {
   headers: boolean;
@@ -112,6 +117,7 @@ function validate(raw: Record<string, unknown>, file: string, warnings: string[]
   const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   check("redirects", 'an object like { "/old": "/new" } (status 301, 302, 303, 307 or 308)', v => isObj(v) && Object.entries(v).every(([from, to]) =>
     from.startsWith("/") && (typeof to === "string" || (isObj(to) && typeof to.to === "string" && (to.status === undefined || REDIRECT_STATUSES.includes(to.status as number))))));
+  check("cloudflare", 'an object; "domains" must be host names like ["app.example.com"]', v => isObj(v) && (v.domains === undefined || (Array.isArray(v.domains) && v.domains.every(d => typeof d === "string" && DOMAIN.test(d.toLowerCase())))));
   check("allowedHosts", "an array of host names or true", v => v === true || (Array.isArray(v) && v.every(x => typeof x === "string")));
   check("headers", 'an object like { "/api/*": { "Cache-Control": "no-store" } }', v => isObj(v) && Object.entries(v).every(([p, h]) =>
     p.startsWith("/") && isObj(h) && Object.entries(h).every(([k, x]) => /^[A-Za-z0-9-]+$/.test(k) && typeof x === "string" && !/[\r\n]/.test(x))));

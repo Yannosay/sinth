@@ -29,6 +29,8 @@ Div(html: markdownToHtml(post.body))   -- same, on an element
 
 ## When a component has an element's name
 
+Every name in the table above is the native HTML element unless the file imports or defines a component with that name. A page that does not import `sinth:ui` gets a native `<button>` from `Button`.
+
 A component you define or import replaces the element of the same name in that file. Inside `component Button`, `Button(...)` still means the native element so the component can wrap it. Everywhere else, write `Html.Button(...)` to get the native element:
 
 ```sinth

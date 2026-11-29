@@ -174,6 +174,22 @@ export function el(tag: string): HTMLElement {
   return document.createElement(tag);
 }
 
+/**
+ * Browsers only honor `autofocus` while the page loads. Elements that appear later (inside `if`
+ * or `for`, or when a page hydrates) are focused once they are in the document.
+ */
+export function autofocus(node: HTMLElement): void {
+  let tries = 0;
+  const run = (): void => {
+    if (!node.isConnected) {
+      if (++tries < 3) requestAnimationFrame(run);
+      return;
+    }
+    if (document.activeElement !== node) node.focus();
+  };
+  queueMicrotask(run);
+}
+
 export function svg(tag: string): Element {
   return document.createElementNS(SVG_NS, tag);
 }

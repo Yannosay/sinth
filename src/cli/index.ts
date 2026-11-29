@@ -250,11 +250,11 @@ const commands: Record<string, Command> = {
   },
   create: {
     summary: "Create a new Sinth project",
-    usage: "sinth create [name] [--template starter|minimal|blank] [--yes]",
+    usage: "sinth create [name | .] [--template starter|minimal|blank] [--yes] [--force]",
     flags: {
       template: { type: "string", alias: "t", description: "Template: starter, minimal or blank" },
       yes: { type: "boolean", alias: "y", description: "Accept defaults without prompting" },
-      force: { type: "boolean", description: "Write into a non-empty directory" },
+      force: { type: "boolean", description: "Overwrite files the template would replace" },
     },
     async run(args) {
       return createProject(args);
@@ -388,15 +388,32 @@ async function createProject(args: ParsedArgs): Promise<number> {
       template = TEMPLATES[await choose(TEMPLATES.map(t => ({ label: t.label.padEnd(8), description: t.description })))].name;
     } else template = "starter";
   }
-  if (fs.existsSync(dir) && fs.readdirSync(dir).length && !args.flags.force) {
-    throw new SinthError("E1305", `Directory '${name}' is not empty`, undefined, "Choose another name or pass --force");
-  }
   const files = templateFiles(template, pkgName, VERSION);
+  // An existing folder is fine (a git checkout, .claude/, notes): a README there is kept, missing
+  // .gitignore lines are appended, and only project files the template would replace stop it.
+  const kept: string[] = [];
+  const conflicts = Object.keys(files).filter(rel => rel !== "README.md" && rel !== ".gitignore" && fs.existsSync(path.join(dir, rel)));
+  if (conflicts.length && !args.flags.force) {
+    throw new SinthError("E1305", `${conflicts.length === 1 ? "A file" : `${conflicts.length} files`} in '${name}' would be overwritten: ${conflicts.slice(0, 5).join(", ")}${conflicts.length > 5 ? ", ..." : ""}`, undefined,
+      "Move them, choose another folder, or pass --force to overwrite them");
+  }
   for (const [rel, contents] of Object.entries(files)) {
     const full = path.join(dir, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
+    if (fs.existsSync(full) && !args.flags.force && rel === "README.md") {
+      kept.push(rel);
+      continue;
+    }
+    if (fs.existsSync(full) && !args.flags.force && rel === ".gitignore") {
+      const current = fs.readFileSync(full, "utf-8");
+      const have = new Set(current.split(/\r?\n/).map(l => l.trim()));
+      const missing = contents.split("\n").filter(l => l.trim() && !have.has(l.trim()));
+      if (missing.length) fs.appendFileSync(full, (current.endsWith("\n") || !current ? "" : "\n") + missing.join("\n") + "\n");
+      continue;
+    }
     fs.writeFileSync(full, contents);
   }
+  if (kept.length) log.step(c.gray(`Kept your ${kept.join(", ")}`));
   console.log();
   log.success(`Created ${c.bold(pkgName)} ${c.gray(`(${template})`)} in ${c.cyan(path.relative(process.cwd(), dir) || ".")}`);
   console.log(`\n  ${c.bold("Next steps")}\n`);

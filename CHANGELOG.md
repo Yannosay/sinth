@@ -1,5 +1,28 @@
 # Changelog
 
+## 5.5.0
+
+Fixes and additions from an AI agent's report of building and shipping a real app with Sinth.
+
+### Fixed
+
+- **`undefined` is JavaScript's `undefined` again.** It compiled to `null`, so `sinth check` passed code that then failed in the browser: `new Date().toLocaleDateString(undefined, { ... })` threw on every render, and `x == undefined` never matched an unset value. Prerendered pages now evaluate `undefined` too, instead of leaving the content empty.
+- **`autofocus` works on fields that appear later**, inside `if` or `for` or after hydration. Browsers only honor it while the page loads, so edit-in-place fields silently stayed unfocused. Combine it with `onFocus: e.target.select()` to select the text.
+- `sinth deploy` on Windows no longer prints Node's DEP0190 warning about shell arguments.
+
+### Custom domains
+
+- **`"cloudflare": { "domains": ["app.example.com"] }`** in `sinth.config.json`. On Cloudflare Pages, `sinth deploy` attaches each domain after a production deploy and, for zones in your account, creates the proxied CNAME to `<project>.pages.dev`. Existing DNS records are never changed. A plain `wrangler login` cannot edit DNS, so it attaches the domain and prints the one record to add; a `CLOUDFLARE_API_TOKEN` with Zone DNS Edit does everything. On Cloudflare Workers the domains become Worker custom domains, and Wrangler creates the DNS records.
+
+### Projects
+
+- **`sinth create .`** scaffolds into the current folder, even one that already holds `.git/`, `.claude/` or a README. Your README is kept, missing `.gitignore` lines are appended, and it stops only when a project file would be overwritten (it lists them; `--force` overwrites).
+
+### AI agents
+
+- The skill says plainly that `Button`, `Input`, `Form` and other element names are native HTML unless a component with that name is imported or defined, and how to start in the current folder with `--template minimal`.
+- The install guide (`agents.md`) asks agents to include the closing message instead of replying with it alone, so it no longer clashes with agents that are told to report their work.
+
 ## 5.4.0
 
 ### Desktop apps

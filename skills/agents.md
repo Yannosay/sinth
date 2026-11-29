@@ -44,7 +44,7 @@ If your tool reads a different rules file (for example `.cursor/rules/` or `.git
 
 ## 5. Tell the user
 
-Reply with exactly this message, filled in, and nothing else. Do not describe the steps you took, the files you fetched or the checks you ran.
+Include this message, filled in, in your reply. Lead with it, and keep anything you add to a line or two (for example, what you checked); skip the step-by-step account of fetching files.
 
 > **Sinth is ready.** I can now build, check and deploy Sinth sites in this project (skill v`<version from the manifest>`, installed in `<folder>`).
 >

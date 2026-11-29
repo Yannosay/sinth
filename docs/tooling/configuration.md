@@ -30,7 +30,7 @@ description: All sinth.config.json options.
   "redirects": { "/old": "/new", "/blog/:slug": "/posts/:slug" },
   "headers": { "/api/*": { "Cache-Control": "no-store" } },
   "allowedHosts": [".ngrok.app"],
-  "cloudflare": { "projectName": "my-site", "accountId": "…", "productionBranch": "main" },
+  "cloudflare": { "projectName": "my-site", "accountId": "…", "productionBranch": "main", "domains": ["www.example.com"] },
   "development": { "sourcemap": true },
   "production": { "minify": true }
 }
@@ -58,7 +58,7 @@ description: All sinth.config.json options.
 | `redirects` | `{}` | [Redirects](#redirects), applied the same way in `sinth dev`, `sinth preview` and on every platform |
 | `headers` | `{}` | [Custom response headers](#custom-headers) by path pattern |
 | `allowedHosts` | `[]` | Host names the dev and preview servers answer to besides `localhost` and IP addresses. A leading dot allows subdomains (`".ngrok.app"`); `true` allows any host |
-| `cloudflare` | `{}` | Deployment settings (see [Deploying](../production/deploy.md)) |
+| `cloudflare` | `{}` | Deployment settings: `projectName`, `accountId`, `productionBranch` and `domains`, custom domains `sinth deploy` attaches (see [Deploying](../production/deploy.md#custom-domains)) |
 | `development` / `production` | none | Overrides per mode |
 
 Command-line flags override the config file. Unknown keys produce a warning; wrong types produce an error. The Sinth 4 options `sharedRuntime`, `inlineJS` and `inlineCSS` are accepted and ignored, since splitting and bundling are automatic.
