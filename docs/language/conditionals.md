@@ -17,6 +17,16 @@ if loggedIn {
 
 Parentheses around the condition are optional. `else if` and `elif` are equivalent. Only the active branch exists in the DOM.
 
+To choose between several values of one thing, `match` reads better than a chain of `elif` (see [match](./expressions.md#match)):
+
+```sinth
+match view {
+  "grid" => ProductGrid(items: products)
+  "list" => ProductList(items: products)
+  else => EmptyState(title: "Pick a view")
+}
+```
+
 Modifiers go between the condition and the block:
 
 ```sinth

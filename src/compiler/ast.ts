@@ -26,7 +26,8 @@ export type Expr =
   | { k: "array"; items: ArrayItem[]; loc: Loc }
   | { k: "object"; props: ObjectProp[]; loc: Loc }
   | { k: "arrow"; params: Param[]; body: Expr | Stmt[]; async: boolean; loc: Loc }
-  | { k: "range"; args: Expr[]; loc: Loc };
+  | { k: "range"; args: Expr[]; loc: Loc }
+  | { k: "regex"; pattern: string; flags: string; loc: Loc };
 
 export type BinaryOp =
   | "+" | "-" | "*" | "/" | "%" | "**"

@@ -24,10 +24,24 @@ export function registerSource(file: string, source: string): void {
   sourceCache.set(file, source);
 }
 
+/**
+ * Hyphenated names (`hello-world`) are written with '$_' in the generated JavaScript, where '-' is
+ * not allowed in names. Diagnostics turn them back into the name the author wrote.
+ */
+export function mangleName(name: string): string {
+  return name.replace(/-/g, "$_");
+}
+
+export function demangleNames(text: string): string {
+  return text.replace(/([A-Za-z0-9_])\$_(?=[A-Za-z_$])/g, "$1-");
+}
+
 export class SinthError extends Error {
   readonly diagnostic: Diagnostic;
 
   constructor(code: string, message: string, loc?: Span, hint?: string) {
+    message = demangleNames(message);
+    hint = hint === undefined ? undefined : demangleNames(hint);
     super(message);
     this.name = "SinthError";
     this.diagnostic = { severity: "error", code, message, loc, hint };
@@ -51,6 +65,8 @@ export class DiagnosticBag {
   readonly items: Diagnostic[] = [];
 
   warn(code: string, message: string, loc?: Span, hint?: string): void {
+    message = demangleNames(message);
+    hint = hint === undefined ? undefined : demangleNames(hint);
     const key = `${code}|${message}|${loc?.file}|${loc?.line}|${loc?.col}`;
     if (this.items.some(d => `${d.code}|${d.message}|${d.loc?.file}|${d.loc?.line}|${d.loc?.col}` === key)) return;
     this.items.push({ severity: "warning", code, message, loc, hint });

@@ -31,6 +31,9 @@ Sinth code is short when it uses the language instead of working around it. Befo
 | A value derived from state | `computed num total = items.length` | a `watch` that copies state into another `var` |
 | Form input | `model: name` | `onInput` handlers that assign `e.target.value` |
 | Empty list message | `for item in items { ... } else { ... }` | a separate `if items.length == 0` |
+| Several outcomes of one value | `match status { "paid" => ...  "open", "late" => ...  else => ... }` (also in markup) | `elif` chains, nested `? :`, or `switch` (not supported) |
+| Replacing or checking text | `replaceAll("-", "/")`, or a pattern: `s.replace(/\s+/g, " ")`, `/^\d+$/.test(s)` | `split().join()` tricks or `new RegExp("...")` strings |
+| Several values from an object | `const { id, name } = order` | one `const` per property |
 | State shared across pages | a module file with top-level `var`s (a store) | passing values through many components |
 | Navigation | files in `pages/` and `Link(href: ...)` | a router package or `onClick` + `location` |
 | Config values for the browser | `import { PUBLIC_API } from "sinth:env"` | hard-coded URLs |

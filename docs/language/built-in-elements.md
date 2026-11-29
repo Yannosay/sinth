@@ -11,7 +11,7 @@ Every built-in element maps to an HTML tag.
 |---|---|
 | Layout | `Main Header Footer Nav Section Article Aside Div Span Search Hgroup` |
 | Layout with class | `Hero` (section.hero), `Container`, `Grid`, `Flex`, `Stack`, `Row`, `Column` (div.col), `CardGrid` |
-| Text | `Heading`(h1–h6 via `level`), `H1`…`H6`, `Paragraph`/`P`, `Lead`, `SubHeading`, `Small`, `Strong`, `Bold`, `Em`, `Italic`, `Underline`, `Code`, `Pre`, `Blockquote`, `Quote`, `Mark`, `Label`, `Abbr`, `Del`, `Ins`, `Sub`, `Sup`, `Time`, `Kbd`, `Samp`, `Var`, `Cite`, `Dfn`, `Address`, `Data`, `S`, `Ruby`, `Rt`, `Rp`, `Bdi`, `Bdo` |
+| Text | `Heading`(h1–h6 via `level`, a number or a variable such as a component parameter), `H1`…`H6`, `Paragraph`/`P`, `Lead`, `SubHeading`, `Small`, `Strong`, `Bold`, `Em`, `Italic`, `Underline`, `Code`, `Pre`, `Blockquote`, `Quote`, `Mark`, `Label`, `Abbr`, `Del`, `Ins`, `Sub`, `Sup`, `Time`, `Kbd`, `Samp`, `Var`, `Cite`, `Dfn`, `Address`, `Data`, `S`, `Ruby`, `Rt`, `Rp`, `Bdi`, `Bdo` |
 | Interactive | `Button` (type="button"), `SubmitButton` (type="submit"), `Link`/`A`, `NavLink` (a.nav-link), `Form`, `Input`, `Textarea`, `Select`, `Option`, `Optgroup`, `Checkbox`, `Radio`, `Fieldset`, `Legend`, `Datalist`, `Details`, `Summary`, `Dialog`, `Progress`, `Meter`, `Output`, `Menu` |
 | Media | `Img`/`Image`, `Logo`, `Picture`, `Source`, `Track`, `Video`, `Audio`, `Figure`, `Figcaption`, `Canvas`, `IFrame`, `Embed`, `Object`, `Map`, `Area` |
 | Lists | `Ul`, `Ol`, `Li`, `List` (ul), `ListItem` (li), `Dl`, `Dt`, `Dd` |

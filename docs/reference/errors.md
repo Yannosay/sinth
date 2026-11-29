@@ -8,6 +8,7 @@ description: Every error and warning code.
 | Code | Meaning |
 |---|---|
 | E0001 | Invalid character, string or number |
+| E0003 | Invalid pattern: unterminated, unknown flags, or a pattern the regular expression engine rejects (the message says why) |
 | E0100 | Syntax error |
 | E0102 | Reserved word used as a name |
 | E0103 | Invalid assignment target |
@@ -62,6 +63,7 @@ description: Every error and warning code.
 | E1405 | The Tauri build failed |
 | W0101 | Markup outside a component in a module file |
 | W0201 | `int` is deprecated |
+| W0202 | `replace` with plain text changes only the first occurrence (use `replaceAll`, or a pattern without `g` on purpose) |
 | W0301 | Unescaped dynamic HTML |
 | W0302 | Unknown event name such as `onClik` (likely typo; other names listen for custom events) |
 | W0331 | Children of a void element such as `Input` in static markup (ignored; in dynamic markup this is E0331) |

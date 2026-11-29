@@ -113,6 +113,12 @@
           "title": "Comments",
           "order": 12,
           "description": "Line and block comments."
+        },
+        {
+          "slug": "naming",
+          "title": "Naming conventions",
+          "order": 13,
+          "description": "The official naming conventions for Sinth 5 projects."
         }
       ]
     },
