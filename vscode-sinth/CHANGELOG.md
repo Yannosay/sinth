@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.5.0
+
+- The `sinth.config.json` schema knows `cloudflare.domains`.
+
 ## 5.4.0
 
 - `sinth:desktop` in import completions.

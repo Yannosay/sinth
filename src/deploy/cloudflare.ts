@@ -4,6 +4,7 @@ import * as path from "path";
 import { SinthError } from "../compiler/diagnostics";
 import { c, log } from "../cli/ui";
 import { Platform, SinthConfig } from "../project/config";
+import { attachPagesDomains, describeDomainError } from "./domains";
 import { DEPLOY_DIR, userWranglerConfig } from "./platforms";
 
 const PROJECT_NAME = /^[a-z0-9][a-z0-9-]{0,56}[a-z0-9]$/;
@@ -39,18 +40,36 @@ function sanitizeName(name: string): string {
   return cleaned.length >= 2 ? cleaned : "sinth-site";
 }
 
-/** Runs a host's CLI through npx, so it does not have to be installed. */
-export function runNpx(pkg: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
+function npxCommand(pkg: string, args: string[]): { cmd: string; args: string[]; shell: boolean } {
   for (const a of args) {
     if (!/^[A-Za-z0-9@._/:=\\ -]+$/.test(a)) throw new SinthError("E1100", `Refusing to pass unsafe argument to ${pkg}: ${a}`);
   }
-  const isWin = process.platform === "win32";
-  const cmd = isWin ? "npx.cmd" : "npx";
-  const quoted = isWin ? ["--yes", pkg, ...args].map(a => (/\s/.test(a) ? `"${a}"` : a)) : ["--yes", pkg, ...args];
+  const all = ["--yes", pkg, ...args];
+  // npx is a .cmd script on Windows and needs a shell. The arguments are checked above and quoted
+  // here, and passed as one command line, so Node does not warn about unescaped shell arguments.
+  if (process.platform === "win32") return { cmd: ["npx.cmd", ...all.map(a => (/\s/.test(a) ? `"${a}"` : a))].join(" "), args: [], shell: true };
+  return { cmd: "npx", args: all, shell: false };
+}
+
+/** Runs a host's CLI through npx, so it does not have to be installed. */
+export function runNpx(pkg: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
+  const { cmd, args: argv, shell } = npxCommand(pkg, args);
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, quoted, { cwd, env, stdio: "inherit", shell: isWin });
+    const child = spawn(cmd, argv, { cwd, env, stdio: "inherit", shell });
     child.on("error", reject);
     child.on("exit", code => resolve(code ?? 1));
+  });
+}
+
+/** Like runNpx, but returns stdout instead of printing it (stderr is discarded). */
+export function runNpxCapture(pkg: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<{ code: number; stdout: string }> {
+  const { cmd, args: argv, shell } = npxCommand(pkg, args);
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, argv, { cwd, env, stdio: ["ignore", "pipe", "ignore"], shell });
+    let stdout = "";
+    child.stdout?.on("data", d => { stdout += String(d); });
+    child.on("error", reject);
+    child.on("exit", code => resolve({ code: code ?? 1, stdout }));
   });
 }
 
@@ -117,6 +136,15 @@ export async function deployToCloudflare(root: string, outDir: string, config: S
     throw new SinthError("E1105", "Cloudflare deployment failed", undefined, `Check the output above. Not logged in? Run: npx ${WRANGLER} login. New project? Run: sinth deploy --create`);
   }
   log.success(`Deployed to Cloudflare Pages (${projectName})`);
+  const domains = cf.domains ?? [];
+  if (domains.length && !opts.preview && branch === (cf.productionBranch ?? "main")) {
+    log.info(`Setting up ${domains.length === 1 ? "custom domain" : "custom domains"} ${domains.map(d => c.bold(d)).join(", ")}`);
+    try {
+      await attachPagesDomains(root, projectName, domains, env, cf.accountId);
+    } catch (err) {
+      throw describeDomainError(err);
+    }
+  }
 }
 
 async function deployToWorkers(root: string, config: SinthConfig, opts: DeployOptions): Promise<void> {

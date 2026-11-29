@@ -130,6 +130,9 @@ async function writeWorker(project: Project, routes: ReturnType<typeof scanFunct
     assets,
   };
   if (!fs.existsSync(path.join(project.root, "node_modules", "wrangler"))) delete config.$schema;
+  // Wrangler attaches these and creates their DNS records on deploy.
+  const domains = cfg.cloudflare.domains ?? [];
+  if (domains.length) config.routes = domains.map(d => ({ pattern: d.toLowerCase(), custom_domain: true }));
   if (routes.length) {
     await bundleWorker(project, routes, path.join(dir, "worker.js"));
     config.main = "worker.js";

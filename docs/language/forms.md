@@ -30,3 +30,20 @@ Select(multiple: true, model: toppings) { ... }
 ```
 
 Bindings also work on object fields and array items: `Checkbox(model: todo.done)`, `Input(model: rows[i].name)`.
+
+## Focus
+
+`autofocus: true` focuses a field when it appears, also inside `if` and `for`, where browsers on their own only honor it while the page loads. That makes edit-in-place a few lines:
+
+```sinth
+var bool editing = false
+var str title = "Groceries"
+
+Main {
+  if editing {
+    Input(model: title, autofocus: true, onFocus: e.target.select(), onBlur: editing = false, onKeyDown.enter: editing = false)
+  } else {
+    Heading(level: 2, onClick: editing = true) { title }
+  }
+}
+```

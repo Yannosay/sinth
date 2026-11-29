@@ -257,6 +257,7 @@ export class Prerenderer {
       case "id": {
         const cell = env.find(e.name);
         if (cell) return cell.value;
+        if (e.name === "undefined") return undefined;
         return SAFE_GLOBALS[e.name] ?? UNKNOWN;
       }
       case "member": {

@@ -48,11 +48,23 @@ Server routes in `functions/` are deployed together with the site as Pages Funct
 - `projectName` defaults to your `package.json` name (lowercase letters, numbers and dashes).
 - In CI, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead of logging in.
 
+### Custom domains
+
+```json
+{ "cloudflare": { "projectName": "my-site", "domains": ["www.example.com", "shop.example.com"] } }
+```
+
+After a production deploy, `sinth deploy` attaches each domain to the project. When the domain belongs to a Cloudflare zone in the same account, it also creates the DNS record (a proxied CNAME to `<project>.pages.dev`). Existing DNS records are never changed: if one already exists and points elsewhere, `sinth deploy` says so and leaves it. Cloudflare issues the certificate within a few minutes.
+
+Creating the DNS record needs a token with **Zone DNS Edit**: set `CLOUDFLARE_API_TOKEN` (permissions **Cloudflare Pages Edit** and **Zone DNS Edit**). With only `wrangler login`, which cannot edit DNS, the domain is still attached and `sinth deploy` prints the one record to add. For domains outside Cloudflare, add the printed CNAME at your DNS provider.
+
 ## Cloudflare Workers
 
 ```json
-{ "platform": "cloudflare-workers", "cloudflare": { "projectName": "my-site" } }
+{ "platform": "cloudflare-workers", "cloudflare": { "projectName": "my-site", "domains": ["app.example.com"] } }
 ```
+
+`domains` become Worker custom domains: Wrangler attaches them and creates their DNS records on deploy (the zone must be in your Cloudflare account).
 
 ```bash
 npx wrangler@4 login
@@ -65,7 +77,7 @@ The site is served with [Workers Static Assets](https://developers.cloudflare.co
 - Without `functions/`, the Worker only serves files, so requests never run code.
 - With `functions/`, the routes are bundled into `.sinth/deploy/worker.js`. They keep the Pages Functions conventions (`onRequestGet`, `[id]`, `[[path]]`, `_middleware`, `next()`, `env.ASSETS`), and the Worker only runs for URLs that a function can answer. Everything else is served straight from the assets.
 
-To add bindings (KV, D1, R2, secrets, a custom domain), keep your own `wrangler.jsonc` (or `wrangler.json`/`wrangler.toml`) in the project root. `sinth deploy` uses it instead of the generated one. Point it at the build:
+To add bindings (KV, D1, R2, secrets), keep your own `wrangler.jsonc` (or `wrangler.json`/`wrangler.toml`) in the project root. `sinth deploy` uses it instead of the generated one. Point it at the build:
 
 ```jsonc
 {

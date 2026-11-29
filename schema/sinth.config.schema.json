@@ -72,7 +72,8 @@
       "properties": {
         "projectName": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,56}[a-z0-9]$" },
         "accountId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
-        "productionBranch": { "type": "string", "default": "main" }
+        "productionBranch": { "type": "string", "default": "main" },
+        "domains": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9.-]+\\.[A-Za-z]{2,63}$" }, "uniqueItems": true, "description": "Custom domains sinth deploy attaches, like [\"app.example.com\"]. On Cloudflare zones in your account the DNS record is created too" }
       }
     },
     "development": { "$ref": "#/definitions/options" },

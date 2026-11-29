@@ -1182,7 +1182,8 @@ export class Parser {
       case "ident":
         this.next();
         if (t.value === "true" || t.value === "false") return { k: "lit", value: t.value === "true", loc: t.loc };
-        if (t.value === "null" || t.value === "undefined") return { k: "lit", value: null, loc: t.loc };
+        // undefined stays the JS global: APIs such as toLocaleDateString(undefined, ...) treat it differently from null.
+        if (t.value === "null") return { k: "lit", value: null, loc: t.loc };
         return { k: "id", name: t.value, loc: t.loc };
       case "punct":
         if (t.value === "(") {

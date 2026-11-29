@@ -734,6 +734,8 @@ class ModuleCompiler {
   private genDynamicAttrs(node: ElementNode, v: string, tag: string, ctx: RenderCtx): string[] {
     const lines: string[] = [];
     const scope = ctx.scope;
+    const focus = node.attrs.find(a => a.name === "autofocus" && !a.handler);
+    if (focus && (focus.value === null || (focus.value.k === "lit" && focus.value.value === true))) lines.push(`$$.autofocus(${v});`);
     for (const a of node.attrs) {
       if (a.name === "level" && node.name === "Heading") continue;
       if (a.handler) {

@@ -12,12 +12,14 @@ Docs: https://sinth.yannosay.com/docs · All docs in one file: https://sinth.yan
 ## Workflow
 
 1. **Orient.** Pages live in `pages/` (or `app/pages/` when the project uses an `app/` folder). `npx sinth info` prints the source folder, page count and output folder.
-2. **New project:** `npx @yannosay/sinth create my-site --yes`, then `npm install` in it.
+2. **New project:** `npx @yannosay/sinth create my-site --yes`, then `npm install` in it. In the current folder (even one with `.git/`, `.claude/` or a README): `create . --yes`. Use `--template minimal` (one page, no `sinth:ui`) or `--template blank` when the user does not want the starter layout.
 3. **Edit, then check.** After each change run `npx sinth check --json` and fix every error before moving on. Each diagnostic has a `code`, `message`, `loc` (file, line, col) and usually a `hint` with the fix. Codes: https://sinth.yannosay.com/docs/reference/errors
 4. **Run it:** `npx sinth dev` serves http://localhost:3000 with hot reload. `npx sinth build` and `npx sinth preview` show the production build.
 5. **Deploy only when asked:** `npx sinth deploy` (target from `"platform"` in `sinth.config.json`). Read [references/project-and-deploy.md](references/project-and-deploy.md) first.
 
 New files: `npx sinth new page <path>`, `npx sinth new component <Name>`.
+
+Element names like `Button`, `Input`, `Form` and `Link` are native HTML unless the file imports or defines a component with that name; there is no need to write `Html.Button` otherwise.
 
 ## Write lean Sinth
 
