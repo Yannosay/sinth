@@ -11,7 +11,10 @@ description: What Sinth can and cannot do, how it compares, and how it is licens
 Those are for building interfaces; you add a router, prerendering, a component library and deployment yourself or with a framework on top. Sinth is a language with all of that in one compiler, which also checks types, accessibility, licenses and external hosts. In return, their ecosystems are far larger: more ready-made components, more answers online and more developers who know them.
 
 **What is Sinth not made for?**
-Pages that the server must render differently for each request or visitor. Sinth renders pages when you build. Content that changes per visitor is loaded in the browser from a server route. See [Fetching data](../full-stack/data-fetching.md).
+Projects that depend on the React or Vue ecosystem, and native phone apps. Teams that need paid support or many developers who already know the tool are better served elsewhere, too.
+
+**Can pages be different for each visitor?**
+Yes. Pages are rendered when you build, and a page with a `.server.ts` file next to it is rendered on the server for each request. See [Pages on request](../full-stack/pages-on-request.md).
 
 **Is it ready for production?**
 Sinth 5 is stable and follows semantic versioning. It is maintained by one person, without paid support. [Using Sinth in a company](../production/company-use.md) lists what to check before you decide.

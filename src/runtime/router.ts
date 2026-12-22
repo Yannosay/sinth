@@ -172,6 +172,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
     saveScroll();
     history.pushState({ sinth: true, scroll: 0 } satisfies HistoryState, "", url.href);
   }
+  else if (res.redirected) history.replaceState(history.state, "", url.href);
   await syncHead(doc);
   if (id !== token) return;
   g.__sinth_app__?.dispose(false);

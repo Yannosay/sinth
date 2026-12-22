@@ -71,7 +71,7 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     const fileFor = (url?: string): Uint8Array | undefined => (url ? out.files.get(url.slice(cfg.base.length))?.contents : undefined);
     return {
       route: p.page.route, js: p.js, css: p.css, jsHash: hash(fileFor(p.js)), cssHash: hash(fileFor(p.css)),
-      head: hash(p.html.slice(0, headEnd).replace(/\?t=\d+/g, "")), body: hash(p.html.slice(headEnd)), onRequest: p.onRequest,
+      head: hash(p.html.slice(0, headEnd).replace(/\?t=\d+/g, "")), body: hash(p.onRequest ? [...out.pageRoutes.values()].join() : p.html.slice(headEnd)), onRequest: p.onRequest,
     };
   });
 

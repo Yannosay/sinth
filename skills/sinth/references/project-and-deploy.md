@@ -89,6 +89,17 @@ export const onRequestGet = ({ request, env }) => {
 
 Self-hosting (`platform: "node"` or `sinth serve`): settings in `"server": { port, host, trustProxy, maxBodyMb, drainSeconds, external }`, overridden by `PORT`, `HOST`, `SINTH_TRUST_PROXY`, `SINTH_DRAIN_SECONDS` and `SINTH_LOG` (`json`, `text`, `off`). Health check at `/_sinth/health`. Prometheus metrics at `/_sinth/metrics` when `SINTH_METRICS_TOKEN` is set (bearer token). Sign-in: `cookieSession(request, env.SESSION_SECRET)` from `@yannosay/sinth/server` has `read()`, `save(data)` and `clear()`; the last two return a `Set-Cookie` value. `sameOrigin(request)` in `_middleware.ts` blocks cross-site changes. Native npm modules go into `server.external`. Set `trustProxy` only behind a proxy that sets `X-Forwarded-*`.
 
+### Pages on request
+
+Pages are prerendered. For a page that depends on the visitor, put `account.server.ts` next to `pages/account.sinth`. It exports `load`, whose return value is `data` in the page; the server renders the page for each request.
+
+```ts
+import type { PageLoad } from "@yannosay/sinth/server";
+export const load: PageLoad = async ({ request, params, env, response, next }) => ({ name: "Ada" });
+```
+
+Return a `Response` to redirect, `next()` for a 404. Set `response.status` and `response.headers` for the page. Export `onRequestPost` for forms: check `sameOrigin(request)`, then `render(data)` to show errors or answer with a 303 redirect. `load` must not change data (links are fetched ahead of the click) and must return only what this visitor may see. Default is `Cache-Control: private, no-store`. No `paths` on such pages (E0713), not for the 404 page (E0715), not on GitHub Pages (E0717).
+
 ### Live updates
 
 ```ts

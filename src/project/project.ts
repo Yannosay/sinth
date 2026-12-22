@@ -139,6 +139,13 @@ export class Project {
     return ["ts", "js", "mjs"].map(ext => base + ext).find(f => fs.existsSync(f));
   }
 
+  /** Why a file must not be bundled for the browser, when it is the server file of a page. */
+  serverOnly(file: string): string | undefined {
+    const page = path.resolve(file).replace(/\.server\.(ts|js|mjs)$/, ".sinth");
+    if (page === path.resolve(file) || !fs.existsSync(page)) return undefined;
+    return `${path.relative(this.root, file).replace(/\\/g, "/")} runs on the server and cannot be imported for the browser`;
+  }
+
   /**
    * A file is a page when it lives in the pages folder (or, without one, in the source folder: the
    * project root or app/),
@@ -271,6 +278,13 @@ export class Project {
   }
 
   private resolveImport(decl: ImportDecl, file: SinthFile): ResolvedImport {
+    const resolved = this.resolveSource(decl, file);
+    const reason = resolved.kind === "module" ? this.serverOnly(resolved.specifier) : undefined;
+    if (reason) throw new SinthError("E0718", reason, decl.loc, "Return the values from 'load' and read them as 'data', or move shared code to a file of its own");
+    return resolved;
+  }
+
+  private resolveSource(decl: ImportDecl, file: SinthFile): ResolvedImport {
     const from = file.path;
     let source = decl.source;
     if (decl.kind === "library") {
@@ -456,10 +470,11 @@ export class Project {
         if (imp.kind === "font") fonts.push(imp.specifier);
       }
     }
-    const host: PrerenderHost = { getFile: f => this.getFile(f), getImports: f => this.resolveImports(f) };
+    const file = this.getFile(page.file);
+    const imports = (f: SinthFile): ResolvedImport[] => (file.server ? this.resolveImports(f).map(i => (i.json === undefined ? i : { ...i, json: structuredClone(i.json) })) : this.resolveImports(f));
+    const host: PrerenderHost = { getFile: f => this.getFile(f), getImports: imports };
     const { accessibility } = this.config;
     if (accessibility && !this.dev) host.isLibrary = f => f.startsWith(LIB_ROOT + path.sep) || /[\\/]node_modules[\\/]/.test(f);
-    const file = this.getFile(page.file);
     const instances: PageInstance[] = [];
     const constants: Record<string, unknown>[] = [];
     const server = file.server ? this.serverFile(page.file) : undefined;

@@ -73,11 +73,11 @@ function compilePage(bundle: PageBundle): Page {
   page.server = true;
   const resolveAsset = (value: string): string => bundle.metaAssets[value] ?? (/^([a-z]+:|\/|#)/i.test(value) ? value : bundle.base + value.replace(/^\.\//, ""));
 
+  let reported = false;
   return (params, data) => {
     const imports = new Map<string, ResolvedImport[]>();
     const host: PrerenderHost = {
       getFile,
-      // Imported data is copied for each request: a page that changes it must not affect the next visitor.
       getImports: file => {
         let list = imports.get(file.path);
         if (!list) {
@@ -93,6 +93,10 @@ function compilePage(bundle: PageBundle): Page {
     const result = prerenderPage(page, host, params, { data });
     if (result.error && !bundle.interactive) throw result.error;
     if (result.error) console.error(`${bundle.name}: the page could not be rendered on the server and is rendered in the browser`, result.error);
+    if (!result.complete && !bundle.interactive && !reported) {
+      reported = true;
+      console.error(`${bundle.name}: some values could not be computed on the server and stay empty. Compute them in load`);
+    }
     const head = buildHead(result.meta.filter(m => m.known), resolveAsset);
     const inlineHead = bundle.interactive
       ? [...bundle.assets.inlineHead, `<script type="application/json" id="sinth-params">${JSON.stringify({ ...params, "": { data } }).replace(/</g, "\\u003c")}</script>`]

@@ -17,10 +17,10 @@ export interface WorkerOutput {
   outputs: esbuild.Metafile["outputs"];
 }
 
-export function workerPlugin(options: Pick<esbuild.BuildOptions, "target" | "minify" | "define" | "loader" | "absWorkingDir">, base: string, dev: boolean, result: WorkerOutput): esbuild.Plugin {
+export function workerPlugin(options: Pick<esbuild.BuildOptions, "target" | "minify" | "define" | "loader" | "absWorkingDir" | "plugins">, base: string, dev: boolean, result: WorkerOutput): esbuild.Plugin {
   const built = new Map<string, Promise<string>>();
   const build = async (file: string): Promise<string> => {
-    const out = await esbuild.build({ ...options, entryPoints: [file], bundle: true, format: "iife", platform: "browser", write: false, metafile: true, logLevel: "silent", outdir: "/", legalComments: "none", plugins: [workerPlugin(options, base, dev, result)] });
+    const out = await esbuild.build({ ...options, entryPoints: [file], bundle: true, format: "iife", platform: "browser", write: false, metafile: true, logLevel: "silent", outdir: "/", legalComments: "none", plugins: [...(options.plugins ?? []), workerPlugin(options, base, dev, result)] });
     const script = out.outputFiles.find(f => f.path.endsWith(".js")) ?? out.outputFiles[0];
     const stem = path.basename(file).replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "-");
     const name = `_sinth/workers/${stem}-${crypto.createHash("sha256").update(script.contents).digest("hex").slice(0, 8).toUpperCase()}.js`;

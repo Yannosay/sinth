@@ -87,6 +87,19 @@ function writeLibraryCss(css: LibraryCss, outDir: string, dev: boolean, minify: 
   return name;
 }
 
+/** Stops the build when browser code imports the server file of a page, however indirectly. */
+function serverFilePlugin(project: Project): esbuild.Plugin {
+  return {
+    name: "sinth-server-files",
+    setup(b) {
+      b.onLoad({ filter: /\.server\.(ts|js|mjs)$/ }, a => {
+        const reason = project.serverOnly(a.path);
+        return reason ? { errors: [{ text: reason, detail: "E0718" }] } : undefined;
+      });
+    },
+  };
+}
+
 function sinthPlugin(project: Project, entries: Map<string, string>, injectCss = false, libraryCss?: LibraryCss): esbuild.Plugin {
   const cssFiles = new Map<string, string>();
   return {
@@ -198,7 +211,7 @@ export async function buildCustomElements(project: Project): Promise<esbuild.Out
       entryPoints, bundle: true, format: "esm", platform: "browser", target: project.config.target,
       outdir: project.config.outDir, entryNames: "[dir]/[name]", minify: project.config.minify, write: false,
       logLevel: "silent", charset: "utf8", legalComments: "none", loader: { ...ASSET_LOADERS, ".svg": "dataurl", ".png": "dataurl" },
-      plugins: [sinthPlugin(project, entries, true)], absWorkingDir: project.root,
+      plugins: [serverFilePlugin(project), sinthPlugin(project, entries, true)], absWorkingDir: project.root,
     });
     return result.outputFiles;
   } catch (err) {
@@ -231,7 +244,7 @@ function esbuildErrorToSinth(err: unknown, project: Project): SinthError {
       `Generated line ${loc?.line}: ${loc?.lineText?.trim().slice(0, 200)}. Please report this at https://github.com/Yannosay/sinth/issues`);
   }
   return new SinthError(
-    "E0800",
+    first.detail === "E0718" ? first.detail : "E0800",
     first.text,
     file && !isGenerated ? { file, line: loc?.line ?? 1, col: (loc?.column ?? 0) + 1 } : undefined,
     hint,
@@ -376,7 +389,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       legalComments: cfg.minify ? "none" : "eof",
       loader: ASSET_LOADERS,
       define: nodeEnv,
-      plugins: [sinthPlugin(project, entries, false, libraryCss), workerPlugin({ target: cfg.target, minify: cfg.minify, loader: ASSET_LOADERS, define: nodeEnv, absWorkingDir: project.root }, cfg.base, project.dev, workers)],
+      plugins: [serverFilePlugin(project), sinthPlugin(project, entries, false, libraryCss), workerPlugin({ plugins: [serverFilePlugin(project)], target: cfg.target, minify: cfg.minify, loader: ASSET_LOADERS, define: nodeEnv, absWorkingDir: project.root }, cfg.base, project.dev, workers)],
       absWorkingDir: project.root,
     });
   } catch (err) {
@@ -397,7 +410,6 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
   const uiCss = libraryCss.get(cssModuleId(project, UI_LIBRARY_PATH));
   if (uiCss && !project.dev) {
     const scripts = [...files.entries()].filter(([name]) => name.endsWith(".js")).map(([, f]) => Buffer.from(f.contents).toString("utf-8"));
-    // The data of a page rendered for each request decides what it shows, so all of its markup counts.
     const markup = compiled.flatMap(c => (c.server ? c.graph.map(f => project.compile(f).js) : c.instances.map(i => i.prerendered)));
     libraryCss.set(cssModuleId(project, UI_LIBRARY_PATH), removeUnusedUiCss(uiCss, [...scripts, ...markup]));
   }
