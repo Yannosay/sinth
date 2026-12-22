@@ -55,6 +55,8 @@ Sinth for larger sites and stricter teams: content from anywhere, functions on m
 ### Fixed
 
 - The list of components (SBOM) attached to a release named the wrong packages.
+- Dev server: a changed start value, such as `var num count = 5` or an item in a list, shows up after saving instead of being replaced by the kept state.
+- Dev server: changed text on pages that need no code of their own shows up after saving.
 
 ## 5.8.0
 

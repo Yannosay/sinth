@@ -100,7 +100,7 @@ function apply(pages) {
   const prev = state.hashes && state.hashes.find(p => p.route === route);
   state.hashes = pages;
   if (!me || !prev) return;
-  if (me.head !== prev.head || (!!me.js) !== (!!prev.js) || (!me.js && me.body !== prev.body)) {
+  if (me.head !== prev.head || (!!me.js) !== (!!prev.js) || (me.jsHash === prev.jsHash && me.body !== prev.body)) {
     reload();
     return;
   }

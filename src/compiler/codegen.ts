@@ -227,10 +227,13 @@ class ModuleCompiler {
     if (file.scripts.length) this.interactive = true;
 
     const body: string[] = [];
+    /** A changed start value changes the key, so hot reload does not bring the old value back. */
+    const stateKeys = new Map<string, string>();
     for (const p of file.params ?? []) body.push(`const ${p} = $$.param(${JSON.stringify(p)});`);
     for (const v of file.vars) {
       this.checkDuplicate(this.moduleScope, v.name, v.loc);
       const code = this.genVarDecl(v, this.moduleScope, true);
+      stateKeys.set(v.name, JSON.stringify(`${v.name}:${hashString(code).slice(0, 6)}`));
       const known = this.opts.pageData?.get(v.name);
       body.push(known === undefined ? code : `const ${v.name} = ${known};`);
     }
@@ -271,8 +274,8 @@ class ModuleCompiler {
       renderBody.push(...this.genLifecycle(file.lifecycle, file.watchers, ctx.scope));
       renderBody.push(this.genNodes(file.body, "$$root", ctx));
       body.push(`export function render($$root) {\n${indent(renderBody.filter(Boolean).join("\n"))}\n}`);
-      body.push(`export function state() { return { ${stateVars.map(v => `${JSON.stringify(v.name)}: ${v.name}`).join(", ")} }; }`);
-      const restore = stateVars.map(v => `if (${JSON.stringify(v.name)} in $$s) ${v.name} = $$s[${JSON.stringify(v.name)}];`);
+      body.push(`export function state() { return { ${stateVars.map(v => `${stateKeys.get(v.name)}: ${v.name}`).join(", ")} }; }`);
+      const restore = stateVars.map(v => `if (${stateKeys.get(v.name)} in $$s) ${v.name} = $$s[${stateKeys.get(v.name)}];`);
       body.push(`export function restore($$s) {${restore.length ? "\n" + indent(restore.join("\n")) + "\n" : " "}}`);
       if (stateVars.length || file.lifecycle.length || file.watchers.length) this.usesState = true;
       if (stateVars.some(v => v.persist) || file.lifecycle.length || file.watchers.length) this.interactive = true;
