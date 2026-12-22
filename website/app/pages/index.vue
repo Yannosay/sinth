@@ -6,8 +6,7 @@
           <SinthLogo class="hero__logo" />
           <h1 class="hero__title">One language for the whole website</h1>
           <p class="hero__tagline">
-            Markup, state, styles and server routes, checked together by one compiler. Every page is prerendered to HTML
-            and ships only the JavaScript it needs.
+            Its compiler catches wrong types, inaccessible pages and uninvited trackers. Before your visitors do.
           </p>
           <div class="hero__cta">
             <UiButton href="/docs/getting-started/introduction" :external="false" variant="accent">Get started</UiButton>
