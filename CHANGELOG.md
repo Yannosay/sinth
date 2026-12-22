@@ -1,5 +1,25 @@
 # Changelog
 
+## 5.8.0
+
+Sign-in, metrics and calmer restarts for sites that companies run themselves.
+
+### Added
+
+- **`cookieSession()`** in `@yannosay/sinth/server` keeps sign-ins in encrypted cookies, with time limits and replaceable secrets, on Node.js and Cloudflare. **`sameOrigin()`** detects changes sent from other websites. Guide: https://sinth.yannosay.com/docs/full-stack/sessions
+- **Metrics** for Prometheus at `/_sinth/metrics` on self-hosted servers, once `SINTH_METRICS_TOKEN` is set.
+- **`server.drainSeconds`**: after `SIGTERM` the health check reports 503 while the server keeps answering, so load balancers can move visitors first.
+- Releases include a CycloneDX list of components (SBOM).
+- Guide for legal, security and operations teams: https://sinth.yannosay.com/docs/production/company-use
+
+### Fixed
+
+- Projects opened through a symbolic link, which includes temporary folders on macOS, lost scoped styles and stored `persist` variables under a different name.
+
+### License
+
+- The runtime exception now names the server code that `sinth build` places in `server.mjs` and `worker.js`, so it is clear that your deployed server is covered too.
+
 ## 5.7.0
 
 Sinth sites can now run on your own server and show changes as they happen. `sinth:ui` has a new look, and a round of testing with unusual input fixed bugs in the runtime, the compiler and the servers.

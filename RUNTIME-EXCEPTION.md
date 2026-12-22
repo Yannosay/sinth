@@ -6,7 +6,7 @@ This is an additional permission under section 7 of the GNU Affero General Publi
 
 ## Definitions
 
-- **"Runtime Code"** means the files in `src/runtime/` and `lib/` of Sinth, in source or compiled form, including copies that the Sinth compiler places in its output, and any code that the Sinth compiler generates from your input.
+- **"Runtime Code"** means the files in `src/runtime/` and `lib/` of Sinth, and those files of `src/server/` and `src/deploy/` that `sinth build` places in a deployable server or Worker (such as `server.mjs` and `worker.js`), in source or compiled form, including copies that the Sinth compiler places in its output, and any code that the Sinth compiler generates from your input.
 - **"Output"** means the files written by the Sinth compiler and its commands (for example `sinth build`, `sinth dev`, `sinth preview` and `sinth deploy`, or the `compileFiles` API): HTML, CSS, JavaScript and other assets, together with any Runtime Code they contain.
 - **"Your Input"** means the `.sinth` files, components, styles, scripts and other files that the compiler processes, other than Sinth itself.
 

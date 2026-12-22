@@ -29,6 +29,8 @@ export interface ServerConfig {
   trustProxy: boolean;
   /** Largest accepted request body in megabytes. */
   maxBodyMb: number;
+  /** Seconds the server keeps answering after SIGTERM while its health check already reports 503. */
+  drainSeconds: number;
   /** npm packages functions/ loads from node_modules instead of bundling them (native modules such as better-sqlite3). */
   external: string[];
 }
@@ -106,7 +108,7 @@ export const DEFAULT_CONFIG: SinthConfig = {
   redirects: [],
   headers: {},
   allowedHosts: [],
-  server: { port: 3000, host: "0.0.0.0", trustProxy: false, maxBodyMb: 10, external: [] },
+  server: { port: 3000, host: "0.0.0.0", trustProxy: false, maxBodyMb: 10, drainSeconds: 0, external: [] },
   budgets: {},
 };
 
@@ -148,7 +150,7 @@ function validate(raw: Record<string, unknown>, file: string, warnings: string[]
   const known = (v: unknown, rules: Record<string, (x: unknown) => boolean>): boolean => isObj(v) && Object.entries(v).every(([k, x]) => rules[k]?.(x));
   const positive = (v: unknown): boolean => typeof v === "number" && v > 0;
   check("security", 'an object with "headers", "hsts" (true or false) and "csp" (true, false or a policy)', v => known(v, { headers: x => typeof x === "boolean", hsts: x => typeof x === "boolean", csp: x => typeof x === "boolean" || typeof x === "string" }));
-  check("server", 'an object with "port", "host", "trustProxy", "maxBodyMb" and "external" (package names)', v => known(v, { port: isPort, host: str, trustProxy: x => typeof x === "boolean", maxBodyMb: positive, external: strArr }));
+  check("server", 'an object with "port", "host", "trustProxy", "maxBodyMb", "drainSeconds" (0 to 300) and "external" (package names)', v => known(v, { port: isPort, host: str, trustProxy: x => typeof x === "boolean", maxBodyMb: positive, drainSeconds: x => typeof x === "number" && x >= 0 && x <= 300, external: strArr }));
   check("budgets", 'an object with sizes in kB, like { "js": 60, "css": 30 }', v => known(v, { js: positive, css: positive, html: positive }));
   check("allowedHosts", "an array of host names or true", v => v === true || (Array.isArray(v) && v.every(x => typeof x === "string")));
   check("headers", 'an object like { "/api/*": { "Cache-Control": "no-store" } }', v => isObj(v) && Object.entries(v).every(([p, h]) =>
@@ -159,7 +161,17 @@ function normalizeRedirects(raw: Partialish["redirects"]): Redirect[] {
   return Object.entries(raw ?? {}).map(([from, to]) => (typeof to === "string" ? { from, to, status: 301 } : { from, to: to.to, status: to.status ?? 301 }));
 }
 
-export function loadConfig(root: string, mode: "development" | "production"): LoadedConfig {
+/** The project folder without symbolic links, since esbuild reports files by their real path. */
+export function realRoot(root: string): string {
+  try {
+    return fs.realpathSync(root);
+  } catch {
+    return path.resolve(root);
+  }
+}
+
+export function loadConfig(projectRoot: string, mode: "development" | "production"): LoadedConfig {
+  const root = realRoot(projectRoot);
   const warnings: string[] = [];
   const file = path.join(root, "sinth.config.json");
   let raw: Partialish = {};

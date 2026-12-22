@@ -21,7 +21,7 @@ import { compareRoutes, dispatch, FunctionModule, isFunctionFile, LoadedRoute, r
 
 export const FUNCTIONS_DIR = "functions";
 /** `@yannosay/sinth/server` resolves to this installation, also when Sinth runs through npx. */
-export const SERVER_ALIAS = { "@yannosay/sinth/server": path.join(__dirname, "live.js") };
+export const SERVER_ALIAS = { "@yannosay/sinth/server": path.join(__dirname, "index.js") };
 export type { FunctionContext } from "./functions-router";
 
 /** Serves a static file or page for `next()` and `env.ASSETS`. */

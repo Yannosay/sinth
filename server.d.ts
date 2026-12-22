@@ -1,1 +1,1 @@
-export * from "./dist/server/live";
+export * from "./dist/server/index";

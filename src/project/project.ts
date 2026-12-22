@@ -8,7 +8,7 @@ import { evaluatePaths, prerenderPage, PrerenderHost } from "../compiler/prerend
 import { MetaValue } from "../compiler/html";
 import { parseSinth } from "../compiler/parser";
 import { ScssCompiler } from "../compiler/style";
-import { SinthConfig, staticDirPath } from "./config";
+import { realRoot, SinthConfig, staticDirPath } from "./config";
 import { PUBLIC_PREFIX, publicEnv } from "./env";
 
 export const PACKAGE_ROOT = path.resolve(__dirname, "..", "..");
@@ -53,7 +53,11 @@ export class Project {
   private readonly resolved = new Map<string, ResolvedImport[]>();
   private scssCompiler: ScssCompiler | undefined | null = null;
 
-  constructor(readonly root: string, readonly config: SinthConfig, readonly dev: boolean) {}
+  readonly root: string;
+
+  constructor(root: string, readonly config: SinthConfig, readonly dev: boolean) {
+    this.root = realRoot(root);
+  }
 
   invalidate(): void {
     this.compiled = new Map();

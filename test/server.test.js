@@ -188,7 +188,7 @@ test("platform node writes a self-contained server that runs without node_module
   const dir = makeProject({});
   fs.cpSync(path.join(p.root, ".sinth/deploy"), dir, { recursive: true });
   assert.match(fs.readFileSync(path.join(dir, "Dockerfile"), "utf-8"), /EXPOSE 4010/);
-  const child = spawn(process.execPath, [path.join(dir, "server.mjs")], { cwd: require("os").tmpdir(), env: { ...process.env, PORT: "0", HOST: "127.0.0.1", API_KEY: "k", SINTH_LOG: "json" } });
+  const child = spawn(process.execPath, [path.join(dir, "server.mjs")], { cwd: require("os").tmpdir(), env: { ...process.env, PORT: "0", HOST: "127.0.0.1", API_KEY: "k", SINTH_LOG: "json", SINTH_DRAIN_SECONDS: "1", SINTH_METRICS_TOKEN: "m" } });
   t.after(() => child.kill());
   const lines = [];
   child.stdout.on("data", d => lines.push(String(d)));
@@ -198,9 +198,13 @@ test("platform node writes a self-contained server that runs without node_module
   assert.equal((await get(port, "/api/hi")).body.toString(), '{"key":"k"}');
   assert.match((await get(port, "/about")).body.toString(), /About/);
   assert.equal((await get(port, "/old")).headers.location, "/about");
+  assert.match((await get(port, "/_sinth/metrics", { headers: { authorization: "Bearer m" } })).body.toString(), /sinth_http_requests_total/);
   if (process.platform === "win32") return;
   const exited = new Promise(r => child.once("exit", r));
   child.kill("SIGTERM");
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal((await get(port, "/_sinth/health")).status, 503, "the health check fails first");
+  assert.equal((await get(port, "/about")).status, 200, "visitors are still served");
   assert.equal(await exited, 0, "SIGTERM ends the server cleanly");
 });
 

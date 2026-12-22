@@ -201,21 +201,27 @@
           "description": "API routes and server code in functions/, from development to Cloudflare or your own server."
         },
         {
+          "slug": "sessions",
+          "title": "Sign-in and sessions",
+          "order": 3,
+          "description": "Keep visitors signed in with encrypted cookies and block requests from other websites."
+        },
+        {
           "slug": "live-data",
           "title": "Live data",
-          "order": 3,
+          "order": 4,
           "description": "Push updates from the server to every open page with channels and server-sent events."
         },
         {
           "slug": "environment",
           "title": "Environment variables",
-          "order": 4,
+          "order": 5,
           "description": "Public build-time variables for pages and secrets for server functions."
         },
         {
           "slug": "desktop",
           "title": "Desktop apps",
-          "order": 5,
+          "order": 6,
           "description": "Ship a Sinth project as a signed native app for Windows, macOS and Linux."
         }
       ]
@@ -260,6 +266,12 @@
           "title": "Security",
           "order": 6,
           "description": "Escaping, CSP and security headers."
+        },
+        {
+          "slug": "company-use",
+          "title": "Using Sinth in a company",
+          "order": 7,
+          "description": "License, updates, supply chain, operations and a checklist before launch."
         }
       ]
     },

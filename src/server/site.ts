@@ -8,6 +8,7 @@ import * as zlib from "zlib";
 import { matchRedirect, Redirect } from "../deploy/redirects";
 import { dispatch, LoadedRoute } from "./functions-router";
 import { BodyTooLargeError, clientClosed, sendResponse, toRequest } from "./http";
+import { bearerMatches, Metrics, METRICS_PATH } from "./metrics";
 import { decodePath, fileIfExists, forbiddenHost, hostAllowed, mimeType, routeCandidates, safeJoin, stripBase } from "./static";
 
 /**
@@ -39,10 +40,14 @@ export interface SiteOptions {
   /** Restricts the Host header (local preview). Without it any host is served. */
   allowedHosts?: string[] | true;
   log?: (entry: LogEntry) => void;
+  /** Serves Prometheus metrics to requests that send this bearer token. Without it there are none. */
+  metricsToken?: string;
 }
 
 export interface SiteServer {
   server: http.Server;
+  /** Reports 503 from the health check while still answering, so load balancers stop sending visitors. */
+  drain(): void;
   /** Stops accepting connections, ends live streams, waits for running requests and `waitUntil` work. */
   close(timeoutMs?: number): Promise<void>;
 }
@@ -150,6 +155,9 @@ export function createSiteServer(opts: SiteOptions): SiteServer {
   const cache = new BodyCache();
   const background = new Set<Promise<unknown>>();
   const shutdown = new AbortController();
+  const metrics = opts.metricsToken ? new Metrics() : undefined;
+  let draining = false;
+  if (!globalThis.crypto) (globalThis as { crypto?: unknown }).crypto = crypto.webcrypto;
   const log = (level: LogEntry["level"], msg: string, fields: Record<string, unknown> = {}): void => opts.log?.({ time: new Date().toISOString(), level, msg, ...fields });
 
   const headersFor = (urlPath: string): Record<string, string> => {
@@ -251,8 +259,12 @@ export function createSiteServer(opts: SiteOptions): SiteServer {
     const urlPath = decodePath(req.url);
     if (!urlPath) return plain(res, 400, "Bad request");
     if (urlPath === HEALTH_PATH) {
-      const body = JSON.stringify({ status: shutdown.signal.aborted ? "stopping" : "ok", uptime: Math.round(process.uptime()) });
-      return plain(res, shutdown.signal.aborted ? 503 : 200, body, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      const body = JSON.stringify({ status: draining ? "stopping" : "ok", uptime: Math.round(process.uptime()) });
+      return plain(res, draining ? 503 : 200, body, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    }
+    if (metrics && opts.metricsToken && urlPath === METRICS_PATH) {
+      if (!bearerMatches(req.headers.authorization, opts.metricsToken)) return plain(res, 401, "Unauthorized", { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" });
+      return plain(res, 200, metrics.render(), { "Content-Type": "text/plain; version=0.0.4; charset=utf-8", "Cache-Control": "no-store" });
     }
     const search = (req.url ?? "").match(/\?[^#]*/)?.[0] ?? "";
     const sitePath = stripBase(urlPath, opts.base);
@@ -283,11 +295,17 @@ export function createSiteServer(opts: SiteOptions): SiteServer {
     const incoming = opts.trustProxy ? req.headers["x-request-id"] : undefined;
     const requestId = typeof incoming === "string" && /^[\w.-]{1,128}$/.test(incoming) ? incoming : crypto.randomUUID();
     res.setHeader("X-Request-Id", requestId);
-    if (shutdown.signal.aborted) res.setHeader("Connection", "close");
+    if (draining) res.setHeader("Connection", "close");
     const pathname = (req.url ?? "/").split("?")[0];
+    const internal = pathname === HEALTH_PATH || pathname === METRICS_PATH;
+    if (metrics && !internal) metrics.active++;
     res.on("close", () => {
-      if (pathname === HEALTH_PATH) return;
+      if (internal) return;
       const ms = Number(process.hrtime.bigint() - started) / 1e6;
+      if (metrics) {
+        metrics.active--;
+        metrics.record(req.method, res.statusCode, ms / 1000, String(res.getHeader("content-type")).startsWith("text/event-stream"));
+      }
       log("info", "request", { requestId, method: req.method, path: pathname, status: res.statusCode, ms: Math.round(ms * 10) / 10, aborted: res.writableFinished ? undefined : true });
     });
     handle(req, res, requestId).catch((err: unknown) => {
@@ -304,7 +322,11 @@ export function createSiteServer(opts: SiteOptions): SiteServer {
 
   return {
     server,
+    drain() {
+      draining = true;
+    },
     async close(timeoutMs = 10_000) {
+      draining = true;
       shutdown.abort();
       const closed = new Promise<void>(resolve => server.close(() => resolve()));
       server.closeIdleConnections?.();
@@ -334,14 +356,21 @@ export function logger(format: LogFormat): ((entry: LogEntry) => void) | undefin
   };
 }
 
-/** Closes the server on SIGTERM and SIGINT; a second signal exits at once. */
-export function closeOnSignals(site: SiteServer, log?: (entry: LogEntry) => void): void {
+/** Milliseconds to keep answering after SIGTERM: the environment variable, then the configured seconds. */
+export function drainMs(variable: string | undefined, seconds: number): number {
+  const value = variable ? Number(variable) : seconds;
+  return (Number.isFinite(value) && value >= 0 ? Math.min(value, 300) : seconds) * 1000;
+}
+
+/** Closes the server on SIGTERM (after `drain` milliseconds) and SIGINT; a second signal exits at once. */
+export function closeOnSignals(site: SiteServer, log?: (entry: LogEntry) => void, drain = 0): void {
   let closing = false;
   const stop = (signal: string): void => {
     if (closing) process.exit(1);
     closing = true;
     log?.({ time: new Date().toISOString(), level: "info", msg: "Shutting down", signal });
-    void site.close().then(() => process.exit(0));
+    site.drain();
+    setTimeout(() => void site.close().then(() => process.exit(0)), signal === "SIGTERM" ? drain : 0);
   };
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));

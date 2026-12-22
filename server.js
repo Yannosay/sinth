@@ -1,2 +1,2 @@
 "use strict";
-module.exports = require("./dist/server/live.js");
+module.exports = require("./dist/server/index.js");

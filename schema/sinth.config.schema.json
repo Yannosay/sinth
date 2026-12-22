@@ -63,6 +63,7 @@
             "host": { "type": "string", "default": "0.0.0.0", "description": "Overridden by the HOST environment variable" },
             "trustProxy": { "type": "boolean", "default": false, "description": "Read the client address, scheme and host from X-Forwarded-* headers. Only behind a proxy that sets them" },
             "maxBodyMb": { "type": "number", "exclusiveMinimum": 0, "default": 10, "description": "Largest accepted request body in megabytes" },
+            "drainSeconds": { "type": "number", "minimum": 0, "maximum": 300, "default": 0, "description": "Seconds the server keeps answering after SIGTERM while its health check already reports 503. Overridden by SINTH_DRAIN_SECONDS" },
             "external": { "type": "array", "items": { "type": "string" }, "description": "npm packages functions/ loads from node_modules instead of bundling them" }
           }
         },

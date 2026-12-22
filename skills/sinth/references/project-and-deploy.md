@@ -85,7 +85,7 @@ export const onRequestGet = ({ request, env }) => {
 
 `[id].ts` gives `params.id`, `[[path]].ts` catches the rest as an array, `_middleware.ts` runs before routes below its folder and calls `next()`. Functions run in `sinth dev` and `sinth preview` too.
 
-Self-hosting (`platform: "node"` or `sinth serve`): settings in `"server": { port, host, trustProxy, maxBodyMb, external }`, overridden by `PORT`, `HOST`, `SINTH_TRUST_PROXY` and `SINTH_LOG` (`json`, `text`, `off`). Health check at `/_sinth/health`. Native npm modules go into `server.external`. Set `trustProxy` only behind a proxy that sets `X-Forwarded-*`.
+Self-hosting (`platform: "node"` or `sinth serve`): settings in `"server": { port, host, trustProxy, maxBodyMb, drainSeconds, external }`, overridden by `PORT`, `HOST`, `SINTH_TRUST_PROXY`, `SINTH_DRAIN_SECONDS` and `SINTH_LOG` (`json`, `text`, `off`). Health check at `/_sinth/health`. Prometheus metrics at `/_sinth/metrics` when `SINTH_METRICS_TOKEN` is set (bearer token). Sign-in: `cookieSession(request, env.SESSION_SECRET)` from `@yannosay/sinth/server` has `read()`, `save(data)` and `clear()`; the last two return a `Set-Cookie` value. `sameOrigin(request)` in `_middleware.ts` blocks cross-site changes. Native npm modules go into `server.external`. Set `trustProxy` only behind a proxy that sets `X-Forwarded-*`.
 
 ### Live updates
 

@@ -77,7 +77,7 @@ export const onRequestPatch = async ({ params, request }) => {
 
 In-memory data like this map resets when the server restarts. For persistent data, use a database binding such as Cloudflare D1 or KV through `env`, or any HTTP API.
 
-To push changes to open pages, see [Live data](live-data.md).
+For sign-in, see [Sign-in and sessions](sessions.md). To push changes to open pages, see [Live data](live-data.md).
 
 ## Routing rules
 

@@ -1,7 +1,11 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { build, compilePage, expectError } = require("./helpers");
+const fs = require("fs");
+const { build, compilePage, expectError, makeProject } = require("./helpers");
+const { loadConfig } = require("../dist/project/config");
+const { Project } = require("../dist/project/project");
+const { buildProject } = require("../dist/project/build");
 const { run } = require("./dom");
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -100,4 +104,25 @@ test("functions can be declared inside functions and call themselves", async () 
 test("a heading level from text gives the same heading in the prerendered page", async () => {
   const { text } = await build({ "pages/index.sinth": 'const str level = "3"\nMain { Heading(level: level) { "x" } }' });
   assert.match(text("index.html"), /<h3>x<\/h3>/);
+});
+
+test("a project opened through a linked folder builds the same as through its real path", async t => {
+  const files = {
+    "sinth.config.json": '{ "minify": false }',
+    "stores/theme.sinth": 'persist var str theme = "light"\nfunction flip() { theme = "dark" }\n',
+    "components/Card.sinth": 'component Card() { Div { $slot } }\nstyle { div { color: "red" } }\n',
+    "pages/index.sinth": 'import { theme, flip } from "../stores/theme.sinth"\nimport { Card } from "../components/Card.sinth"\nMain { Card { P { theme } } Button(onClick: flip()) { "x" } }\n',
+  };
+  const real = fs.realpathSync(makeProject(files));
+  const link = `${real}-link`;
+  fs.symlinkSync(real, link, "junction");
+  t.after(() => fs.unlinkSync(link));
+  const outputs = [];
+  for (const root of [real, link]) {
+    const { config } = loadConfig(root, "production");
+    const out = await buildProject(new Project(root, config, false), { write: false });
+    outputs.push(Object.fromEntries([...out.files].map(([rel, f]) => [rel, Buffer.from(f.contents).toString()])));
+  }
+  assert.deepEqual(outputs[1], outputs[0]);
+  assert.match(Object.values(outputs[1]).join("\n"), /"sinth:stores\/theme:theme"/);
 });

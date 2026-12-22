@@ -5,7 +5,7 @@ import { c, log } from "../cli/ui";
 import type { SinthConfig } from "../project/config";
 import { openBrowser } from "./dev";
 import { FunctionsHost } from "./functions";
-import { closeOnSignals, createSiteServer, HEALTH_PATH, LogEntry, LogFormat, logger, SiteServer } from "./site";
+import { closeOnSignals, createSiteServer, drainMs, HEALTH_PATH, LogEntry, LogFormat, logger, SiteServer } from "./site";
 import { displayHost, listen } from "./static";
 
 function requireBuild(outDir: string): void {
@@ -62,13 +62,13 @@ export async function startServer(root: string, config: SinthConfig, opts: Serve
   const write = logger(opts.log);
   const site = createSiteServer({
     dir: config.outDir, base: config.base, redirects: config.redirects, env: { ...functions.env(), ...process.env }, routes: () => functions.load(),
-    trustProxy: opts.trustProxy, maxBodyBytes: config.server.maxBodyMb * 1024 * 1024, log: write,
+    trustProxy: opts.trustProxy, maxBodyBytes: config.server.maxBodyMb * 1024 * 1024, metricsToken: process.env.SINTH_METRICS_TOKEN, log: write,
   });
   await listen(site.server, opts.port, opts.host, 0).catch((err: NodeJS.ErrnoException) => {
     if (err.code === "EADDRINUSE") throw new SinthError("E0805", `Port ${opts.port} is already in use`, undefined, "Stop the other server on that port, or set another one with --port or PORT");
     throw err;
   });
-  closeOnSignals(site, write);
+  closeOnSignals(site, write, drainMs(process.env.SINTH_DRAIN_SECONDS, config.server.drainSeconds));
   write?.({ time: new Date().toISOString(), level: "info", msg: "Listening", host: opts.host, port: opts.port, health: HEALTH_PATH });
   return site;
 }

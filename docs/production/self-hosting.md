@@ -64,8 +64,10 @@ npx sinth serve --port 3000
 | `host` | `0.0.0.0` | `HOST` | Address to listen on. Use `127.0.0.1` when a proxy runs on the same machine |
 | `trustProxy` | `false` | `SINTH_TRUST_PROXY` | Read the client address, scheme and host from `X-Forwarded-*`. Turn it on only behind a proxy that sets these headers, because clients can send them too |
 | `maxBodyMb` | `10` | | Largest request body. Larger ones get status 413 |
+| `drainSeconds` | `0` | `SINTH_DRAIN_SECONDS` | How long to keep answering after `SIGTERM`, see [Restarts](#health-checks-and-restarts) |
 | `external` | `[]` | | npm packages to load from `node_modules` instead of bundling, needed for native modules |
 | | JSON | `SINTH_LOG` | Log format: `json`, `text` or `off` |
+| | off | `SINTH_METRICS_TOKEN` | Turns on [metrics](#metrics) for requests with this token |
 
 Functions read every variable of the process on `env`. Set secrets there; they are not written into the build.
 
@@ -81,7 +83,35 @@ Functions read every variable of the process on `env`. Set secrets there; they a
 
 `GET /_sinth/health` answers `200` with `{"status":"ok"}` and is not logged. Point your load balancer or orchestrator at it.
 
-On `SIGTERM` or `SIGINT` the server stops accepting connections, closes live streams (pages reconnect to the next instance), and waits up to 10 seconds for running requests and `waitUntil` work. Then it exits, so a rolling update drops no requests.
+On `SIGTERM` or `SIGINT` the server stops accepting connections, closes live streams (pages reconnect to the next instance), and waits up to 10 seconds for running requests and `waitUntil` work. Then it exits.
+
+A load balancer needs a moment to notice that an instance is going away. With `"drainSeconds": 10`, the health check answers `503` at once while the server keeps serving visitors for 10 more seconds, so a rolling update drops no requests. In Kubernetes:
+
+```yaml
+terminationGracePeriodSeconds: 30
+containers:
+  - name: site
+    image: my-site
+    env:
+      - { name: SINTH_DRAIN_SECONDS, value: "10" }
+    readinessProbe:
+      httpGet: { path: /_sinth/health, port: 3000 }
+      periodSeconds: 3
+```
+
+Keep `terminationGracePeriodSeconds` at least 10 seconds longer than the drain time.
+
+## Metrics
+
+Set `SINTH_METRICS_TOKEN` to a long random value, and `GET /_sinth/metrics` returns request counts by method and status, response times, open requests and memory in the Prometheus format. Requests without the token get `401`, and without the variable the address does not exist.
+
+```yaml
+scrape_configs:
+  - job_name: my-site
+    metrics_path: /_sinth/metrics
+    authorization: { credentials: the-token }
+    static_configs: [{ targets: ["my-site:3000"] }]
+```
 
 ## Behind a proxy
 

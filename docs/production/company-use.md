@@ -1,0 +1,65 @@
+---
+title: Using Sinth in a company
+description: License, updates, supply chain, operations and a checklist before launch.
+---
+
+# Using Sinth in a company
+
+What legal, security and operations teams usually ask before a tool is approved.
+
+## License
+
+What you build is yours. Sinth is licensed under the AGPL-3.0 with a [runtime exception](https://github.com/Yannosay/sinth/blob/main/RUNTIME-EXCEPTION.md): the output of the compiler, including the Sinth code inside your pages, your server file and your Worker, may be used in closed-source products. The AGPL applies when you change or redistribute Sinth itself.
+
+## Support
+
+Sinth is maintained by one person. There is no paid support and no guaranteed response time for bugs. Security reports are handled as described in the [security policy](https://github.com/Yannosay/sinth/blob/main/SECURITY.md), which also lists the supported versions.
+
+If the project ever stopped, your site would keep running: the build is plain HTML, CSS and JavaScript, and the server is one file that needs only Node.js.
+
+## Updates
+
+Pin the exact version, so every computer and build server uses the same compiler:
+
+```bash
+npm install --save-dev --save-exact @yannosay/sinth
+```
+
+Versions follow semantic versioning. Read the [changelog](https://github.com/Yannosay/sinth/blob/main/CHANGELOG.md), update in a branch, and let `sinth check` and `sinth build` run there.
+
+## Supply chain
+
+- The npm package has two direct dependencies, `acorn` and `esbuild`.
+- Releases are built on GitHub and published with provenance. `npm audit signatures` verifies that the package you installed came from this repository.
+- Each [release](https://github.com/Yannosay/sinth/releases) from 5.8.0 on includes a list of all components (SBOM) in CycloneDX format.
+- Sinth sends no telemetry. The command line asks the npm registry for a newer version now and then; set `SINTH_NO_UPDATE_CHECK=1` to stop that. It never does this in CI. `sinth deploy` runs Cloudflare's Wrangler, which has [its own telemetry setting](https://developers.cloudflare.com/workers/wrangler/configuration/).
+
+## A build pipeline
+
+```yaml
+# .github/workflows/ci.yml
+name: CI
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx sinth check
+      - run: npx sinth build
+```
+
+[`budgets`](../tooling/configuration.md) fail the build when a page grows past a size you set.
+
+## Before launch
+
+- [Security headers](security.md) are on, and `hsts` is set once the whole domain uses HTTPS.
+- Secrets are environment variables of the server, not files in the repository.
+- Private routes check a [session](../full-stack/sessions.md), and middleware rejects requests from other websites.
+- The sign-in route has a rate limit in the proxy or at Cloudflare.
+- The [health check](self-hosting.md) is connected to the load balancer, logs are collected, and metrics are on.
+- With more than one server, live data uses `live()` or a shared service, because [channels](../full-stack/live-data.md) live in one process.
+- Your database has backups, and someone has tried to restore one. Sinth stores no data itself.

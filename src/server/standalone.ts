@@ -2,7 +2,7 @@ import type { AddressInfo } from "net";
 import * as path from "path";
 import type { Redirect } from "../deploy/redirects";
 import { LoadedRoute } from "./functions-router";
-import { closeOnSignals, createSiteServer, LogFormat, logger } from "./site";
+import { closeOnSignals, createSiteServer, drainMs, LogFormat, logger } from "./site";
 
 /** Entry of `platform: "node"` builds: configured by the build, overridable with environment variables. */
 export interface StandaloneConfig {
@@ -13,6 +13,7 @@ export interface StandaloneConfig {
   host: string;
   trustProxy: boolean;
   maxBodyMb: number;
+  drainSeconds: number;
   routes: LoadedRoute[];
 }
 
@@ -26,9 +27,9 @@ export function serveStandalone(config: StandaloneConfig): void {
     dir: path.resolve(config.dir), base: config.base, redirects: config.redirects, env: { ...env }, log,
     routes: async () => config.routes,
     trustProxy: env.SINTH_TRUST_PROXY ? /^(1|true)$/.test(env.SINTH_TRUST_PROXY) : config.trustProxy,
-    maxBodyBytes: config.maxBodyMb * 1024 * 1024,
+    maxBodyBytes: config.maxBodyMb * 1024 * 1024, metricsToken: env.SINTH_METRICS_TOKEN,
   });
-  closeOnSignals(site, log);
+  closeOnSignals(site, log, drainMs(env.SINTH_DRAIN_SECONDS, config.drainSeconds));
   site.server.on("error", err => {
     process.stderr.write(`Cannot listen on ${host}:${port}: ${err.message}\n`);
     process.exit(1);

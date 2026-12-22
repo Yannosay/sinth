@@ -3,7 +3,7 @@ import * as path from "path";
 import * as readline from "readline";
 import { setDisplayRoot, SinthError, suggest } from "../compiler/diagnostics";
 import { buildProject, checkProject } from "../project/build";
-import { loadConfig, Platform, PLATFORMS } from "../project/config";
+import { loadConfig, Platform, PLATFORMS, realRoot } from "../project/config";
 import { Project } from "../project/project";
 import { deploy } from "../deploy/cloudflare";
 import { startDevServer } from "../server/dev";
@@ -31,7 +31,7 @@ const ROOT_FLAG: Record<string, FlagSpec> = {
 };
 
 function projectRoot(args: ParsedArgs): string {
-  return path.resolve(String(args.flags.root ?? process.cwd()));
+  return realRoot(String(args.flags.root ?? process.cwd()));
 }
 
 function portFlag(args: ParsedArgs, fallback: number, env?: string): number {
