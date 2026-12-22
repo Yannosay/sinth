@@ -1,48 +1,56 @@
 ---
 title: FAQ
-description: Frequently asked questions.
+description: What Sinth can and cannot do, how it compares, and how it is licensed and maintained.
 ---
 
 # FAQ
 
-**Does Sinth need a framework or runtime on the server?**
-No. The output is HTML, CSS and JavaScript that any web host can serve. If your project has server functions, they run on [your own server](../production/self-hosting.md), Cloudflare, Vercel or Netlify.
+## Choosing Sinth
 
-**Can I use npm packages?**
-Yes. Install them and import them. They are bundled and tree-shaken.
+**How does Sinth differ from React, Vue or Svelte?**
+Those are for building interfaces; you add a router, prerendering, a component library and deployment yourself or with a framework on top. Sinth is a language with all of that in one compiler, which also checks types, accessibility, licenses and external hosts. In return, their ecosystems are far larger: more ready-made components, more answers online and more developers who know them.
 
-**Can I use TypeScript?**
-Import `.ts` files directly; they are compiled during bundling. Sinth itself has its own type annotations.
+**What is Sinth not made for?**
+Pages that the server must render differently for each request or visitor. Sinth renders pages when you build. Content that changes per visitor is loaded in the browser from a server route. See [Fetching data](../full-stack/data-fetching.md).
 
-**How do I fetch data?**
-With `query()` from `sinth:data`, or with `fetch` in `onMount`, an event handler or an `async function`. See [Fetching data](../full-stack/data-fetching.md).
+**Is it ready for production?**
+Sinth 5 is stable and follows semantic versioning. It is maintained by one person, without paid support. [Using Sinth in a company](../production/company-use.md) lists what to check before you decide.
 
-**Can Sinth do server-side code and APIs?**
-Yes. Files in `functions/` are API routes that run in the dev server, on your own server, and on Cloudflare, Vercel and Netlify. See [Server functions](../full-stack/functions.md).
+**Which browsers does it support?**
+Chrome, Edge and Firefox from version 90 and Safari from 15. Change this with [`target`](../tooling/configuration.md).
 
-**Can pages update in real time?**
-Yes. A server route publishes to a channel and every open page receives it. See [Live data](../full-stack/live-data.md).
+## Building
 
-**Can I use Sinth components on a site that is not built with Sinth?**
-Yes. Declare a component `as <my-tag>` and include the built script. See [Custom elements](../components/custom-elements.md).
+**Can I use npm packages and TypeScript?**
+Yes, import both directly. Only the parts you use are bundled. Your editor or `tsc` checks the types inside `.ts` files; the Sinth build only compiles them.
 
-**How do I share layouts?**
-Make a `Layout` component with `$slot` and wrap each page in it. The starter template does this.
+**Can I use React, Vue or Svelte components?**
+Not as Sinth components. Plain JavaScript libraries and web components work.
 
-**Why is my page shipping JavaScript?**
-Every page loads the small navigation script unless `"router": false` is set. A page ships its own code when it has an event, binding, script, watcher, lifecycle hook, persisted variable, JS import, or a value that can only be computed in the browser.
+**Can I use Sinth in a website I already have?**
+Yes. Export a component as a [custom element](../components/custom-elements.md) and use it as an HTML tag in any page, CMS or framework.
 
-**Do links reload the whole page?**
-No. Links between your pages are swapped in place, with prefetching. Add `dataReload: true` to a link, or set `"router": false`, for full page loads.
+**Can pages come from Markdown, a CMS or a database?**
+Yes, when you build. A module imported with `?build` loads the content, and a [dynamic route](../getting-started/pages-and-routing.md#dynamic-routes) makes a page for each entry. New content appears after the next build. See [Content](../components/imports.md#content-from-markdown-a-cms-or-a-database).
 
-**Can I host under a subfolder?**
-Set `"base": "/docs/"`. The dev server and `sinth preview` serve the site under that path too.
+**Why does my page load JavaScript when nothing on it is interactive?**
+It is the navigation script (2 kB gzipped), which makes links open without a full reload. Set `"router": false` to leave it out. See [Rendering and performance](../production/performance.md).
 
-**How does Sinth compare to React, Vue or Svelte?**
-Sinth is a language and toolchain rather than a library: routing, prerendering, scoped styles, type checking, a component library and deployment are built in, and the output is plain HTML with a runtime of at most 6 kB gzipped. Like Svelte it compiles components ahead of time; like Astro it prerenders every page; like Vue it makes state reactive without extra API calls.
+## Hosting
+
+**Do I need a server?**
+Not for pages: they are plain files for any web host. Only `functions/` need a host that runs them: [your own server or a container](../production/self-hosting.md), Cloudflare, Vercel or Netlify.
+
+**Can the site be in a subfolder?**
+Yes. Set `"base": "/docs/"` in `sinth.config.json`.
+
+## License and help
 
 **Do I have to open-source my site because Sinth is AGPL?**
-No. Sinth is licensed under the AGPL-3.0 with a [runtime exception](https://github.com/Yannosay/sinth/blob/main/RUNTIME-EXCEPTION.md): the HTML, CSS and JavaScript that Sinth generates, including the Sinth code bundled into your pages and your server, can be used and licensed however you like. The AGPL applies when you modify or redistribute Sinth itself.
+No. A [runtime exception](https://github.com/Yannosay/sinth/blob/main/RUNTIME-EXCEPTION.md) lets you use everything Sinth generates under any license, including the Sinth code inside your pages and your server. The AGPL applies when you change or redistribute Sinth itself.
 
-**Where do I report bugs?**
-[github.com/Yannosay/sinth/issues](https://github.com/Yannosay/sinth/issues). Include the output of `sinth info`.
+**Does Sinth collect data?**
+No. The command line only asks the npm registry for new versions; `SINTH_NO_UPDATE_CHECK=1` turns that off.
+
+**Where do I report a bug?**
+In the [GitHub issues](https://github.com/Yannosay/sinth/issues), with the output of `sinth info`. Report security problems [privately](https://github.com/Yannosay/sinth/blob/main/SECURITY.md) instead.
