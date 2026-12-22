@@ -37,7 +37,7 @@ const groups = [
   { title: 'Product', links: [
     { text: 'Documentation', href: '/docs' },
     { text: 'Playground', href: '/playground' },
-    { text: 'Sinth IDE', href: 'https://github.com/Yannosay/sinth-ide' },
+    { text: 'Sinth IDE', href: '/download' },
     { text: 'npm', href: 'https://www.npmjs.com/package/@yannosay/sinth' }
   ] },
   { title: 'For companies', links: [

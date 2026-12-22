@@ -16,12 +16,14 @@ Download `sinth-vscode-*.vsix` from the [latest release](https://github.com/Yann
 A desktop editor for Windows, macOS and Linux built for Sinth:
 
 - Sinth highlighting, completions and hover docs
-- inline diagnostics on save and a Problems list
-- one-click **Run**, **Build**, **Preview** and **Deploy**; Run opens the site in your browser and turns into **Stop** while the server runs
+- a setup at the first start that gets Node.js and Sinth ready
+- new projects that open with their first page
+- inline diagnostics on save and a list of problems
+- **Run** with a preview beside your code that updates on every save, and **Build and deploy** in one menu
 - an integrated terminal where links open with Ctrl+click
 - managed compiler versions and signed automatic updates
 
-Download it from [Sinth IDE releases](https://github.com/Yannosay/sinth-ide/releases/latest).
+[Download Sinth IDE](https://sinth.yannosay.com/download).
 
 ## Playground
 

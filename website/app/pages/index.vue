@@ -126,21 +126,21 @@
         <div v-reveal="{ from: 'left' }" class="ide-section__text">
           <h2 id="ide-heading" class="heading">Sinth IDE</h2>
           <p class="body">
-            A desktop editor made for Sinth. Open a folder and press Run: the page appears in a built-in preview next to
+            A desktop editor made for Sinth. It sets up Sinth, creates your first site, and you press Run: the page appears in a built-in preview next to
             your code and updates on every save. Errors from <code>sinth check</code> appear inline, and completions know
             every element, <code>sinth:ui</code> component and attribute.
           </p>
           <ul class="ide-section__points">
-            <li>Run, Build, Preview, Check and Deploy from the title bar or the command palette</li>
+            <li>Build, check and deploy from the title bar or the command palette</li>
             <li>Quick open for every file, and phone and tablet sizes in the preview</li>
             <li>Picks up edits from git and AI agents, and never closes unsaved work</li>
             <li>Signed automatic updates for Windows, macOS and Linux</li>
           </ul>
           <div class="ide-section__cta">
-            <UiButton href="https://github.com/Yannosay/sinth-ide/releases/latest" variant="filled">Download Sinth IDE</UiButton>
-            <UiButton href="/docs/tooling/editors" :external="false" variant="ghost">VS Code extension</UiButton>
+            <IdeDownload fallback="/download" />
+            <UiButton href="/download" :external="false" variant="ghost">All systems</UiButton>
           </div>
-          <p class="ide-section__note">Free and open source. Feedback is welcome on GitHub.</p>
+          <p class="ide-section__note">Free and open source. Prefer VS Code? There is <NuxtLink to="/docs/tooling/editors">an extension</NuxtLink>.</p>
         </div>
         <IdeShowcase v-reveal="{ from: 'tilt' }" class="ide-section__shot" />
       </div>
@@ -152,7 +152,7 @@
         <pre v-reveal class="start__commands"><code v-html="startHtml" /></pre>
         <p v-reveal class="body">
           Needs Node.js 18.17 or newer. Works with the <a href="https://github.com/Yannosay/sinth/releases/latest" target="_blank" rel="noopener">VS Code extension</a>
-          and <a href="https://github.com/Yannosay/sinth-ide/releases/latest" target="_blank" rel="noopener">Sinth IDE</a>.
+          and <NuxtLink to="/download">Sinth IDE</NuxtLink>.
         </p>
         <p v-reveal class="body">
           <NuxtLink to="/docs/getting-started/pages-and-routing">Routing</NuxtLink>,
@@ -177,6 +177,7 @@ import SinthLogo from '~/components/SinthLogo.vue'
 import SinthPlayground from '~/components/playground/SinthPlayground.vue'
 import AgentPrompt from '~/components/AgentPrompt.vue'
 import AgentLogos from '~/components/AgentLogos.vue'
+import IdeDownload from '~/components/IdeDownload.vue'
 import IdeShowcase from '~/components/IdeShowcase.vue'
 import ordersServer from '~~/samples/orders.ts.txt?highlight'
 import ordersPage from '~~/samples/orders.sinth.txt?highlight'

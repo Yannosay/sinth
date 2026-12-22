@@ -97,7 +97,7 @@ export default defineNuxtConfig({
     prerender: {
       autoSubfolderIndex: false,
       crawlLinks: true,
-      routes: ['/', '/docs', '/playground', '/embed', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/agents.md', '/skills/sinth/manifest.json', ...skillRoutes(skillsDir)],
+      routes: ['/', '/docs', '/playground', '/download', '/embed', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/agents.md', '/skills/sinth/manifest.json', ...skillRoutes(skillsDir)],
       failOnError: true
     }
   },

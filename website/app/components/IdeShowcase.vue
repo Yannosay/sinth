@@ -6,15 +6,12 @@
         <span class="ide__project">my-shop <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg></span>
         <span class="ide__actions">
           <span class="ide__stop"><b />Stop</span>
-          <span class="ide__action">Build</span>
-          <span class="ide__action">Preview</span>
-          <span class="ide__action">Check</span>
-          <span class="ide__action">Deploy</span>
+          <span class="ide__action">Build and deploy</span>
           <span class="ide__url"><i />localhost:3000</span>
         </span>
         <span class="ide__search">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          Search my-shop
+          Find a file
           <kbd>Ctrl+P</kbd>
         </span>
         <span class="ide__right">
@@ -29,7 +26,7 @@
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
         </div>
         <div class="ide__explorer">
-          <div class="ide__panel-title">Explorer</div>
+          <div class="ide__panel-title">Files</div>
           <div v-for="item in tree" :key="item.name + item.depth" class="ide__node" :class="{ 'is-active': item.active, 'is-dir': item.dir }" :style="{ paddingLeft: 0.7 + item.depth * 0.8 + 'rem' }">
             <span class="ide__icon" :class="item.icon" />{{ item.name }}
           </div>
@@ -624,4 +621,6 @@ svg {
 .t-dim { color: #71717a; }
 .t-green { color: #4ade80; }
 .t-cyan { color: #67e8f9; }
+.ide__action, .ide__project { white-space: nowrap; }
+@media (max-width: 639px) { .ide__action { display: none; } }
 </style>

@@ -102,7 +102,7 @@ component TodoList(str title = "Todos") {
 ## Editors
 
 - VS Code: download `sinth-vscode-*.vsix` from the [latest release](https://github.com/Yannosay/sinth/releases/latest) and run **Extensions: Install from VSIX**.
-- [Sinth IDE](https://github.com/Yannosay/sinth-ide/releases/latest): a desktop editor for Sinth (Windows, macOS, Linux). Early development.
+- [Sinth IDE](https://sinth.yannosay.com/download): a desktop editor for Sinth (Windows, macOS, Linux). Early development.
 
 ## AI agents
 

@@ -40,7 +40,7 @@ Inside a project, the scripts in `package.json` use the project's own Sinth vers
 ## Editor setup
 
 - **VS Code**: install the extension from the [latest release](https://github.com/Yannosay/sinth/releases/latest) (`sinth-vscode-*.vsix`, then **Extensions: Install from VSIX**). It adds highlighting, completions, hover docs, go to definition and inline errors.
-- **Sinth IDE**: a desktop editor built for Sinth, with one-click Run, Build, Preview and Deploy. Download it from [Sinth IDE releases](https://github.com/Yannosay/sinth-ide/releases/latest).
+- **Sinth IDE**: a desktop editor built for Sinth, with a setup that gets Node.js and Sinth ready. [Download it](https://sinth.yannosay.com/download) for Windows, macOS or Linux.
 
 See [Editor support](../tooling/editors.md) for details.
 

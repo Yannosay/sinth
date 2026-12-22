@@ -2,7 +2,7 @@ import { flattenManifest, readManifest } from '../utils/content'
 
 export default defineEventHandler(async (event) => {
   const site = String(useRuntimeConfig().public.siteUrl).replace(/\/+$/, '')
-  const paths = ['/', '/docs', '/playground', ...flattenManifest(await readManifest()).map(p => `/docs/${p.sectionSlug}/${p.slug}`)]
+  const paths = ['/', '/docs', '/playground', '/download', ...flattenManifest(await readManifest()).map(p => `/docs/${p.sectionSlug}/${p.slug}`)]
   setHeader(event, 'Content-Type', 'application/xml; charset=utf-8')
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

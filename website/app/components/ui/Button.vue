@@ -2,7 +2,7 @@
   <component
     :is="href ? (external ? 'a' : NuxtLink) : 'button'"
     v-bind="href ? (external ? { href } : { to: href }) : {}"
-    :target="href && external ? '_blank' : undefined"
+    :target="href && external && !sameTab ? '_blank' : undefined"
     :rel="href && external ? 'noopener noreferrer' : undefined"
     :type="href ? undefined : 'button'"
     :class="['si-btn', `si-btn--${variant}`]"
@@ -17,7 +17,8 @@ import { NuxtLink } from '#components'
 defineProps({
   href: { type: String, default: '' },
   variant: { type: String, default: 'ghost' },
-  external: { type: Boolean, default: true }
+  external: { type: Boolean, default: true },
+  sameTab: { type: Boolean, default: false }
 })
 </script>
 
