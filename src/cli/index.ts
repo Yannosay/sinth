@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as readline from "readline";
-import { setDisplayRoot, SinthError, suggest } from "../compiler/diagnostics";
+import { Diagnostic, setDisplayRoot, SinthError, suggest } from "../compiler/diagnostics";
 import { buildProject, checkProject } from "../project/build";
 import { loadConfig, Platform, PLATFORMS, realRoot } from "../project/config";
 import { Project } from "../project/project";
@@ -29,6 +29,10 @@ interface Command {
 const ROOT_FLAG: Record<string, FlagSpec> = {
   root: { type: "string", description: "Project root (default: current directory)" },
 };
+
+function countWarnings(list: Diagnostic[]): number {
+  return list.filter(d => d.severity === "warning").length;
+}
 
 function projectRoot(args: ParsedArgs): string {
   return realRoot(String(args.flags.root ?? process.cwd()));
@@ -228,7 +232,7 @@ const commands: Record<string, Command> = {
           result = { errors: [err], warnings: [] };
         }
         process.stdout.write(JSON.stringify({ version: 1, errors: result.errors.map(e => e.diagnostic), warnings: result.warnings }) + "\n");
-        return result.errors.length || result.warnings.length > maxWarnings ? 1 : 0;
+        return result.errors.length || countWarnings(result.warnings) > maxWarnings ? 1 : 0;
       }
       console.log(`\n  ${brand("check", VERSION)}\n`);
       const project = openProject(args, "production");
@@ -240,11 +244,12 @@ const commands: Record<string, Command> = {
         log.error(`${result.errors.length} error(s) in ${result.pages.length} page(s)`);
         return 1;
       }
-      if (result.warnings.length > maxWarnings) {
-        log.error(`${result.warnings.length} warning(s), more than the allowed ${maxWarnings}`);
+      const warnings = countWarnings(result.warnings);
+      if (warnings > maxWarnings) {
+        log.error(`${warnings} warning(s), more than the allowed ${maxWarnings}`);
         return 1;
       }
-      log.success(`${result.pages.length} page(s) checked, no errors${result.warnings.length ? `, ${result.warnings.length} warning(s)` : ""} ${c.gray(formatMs(Date.now() - started))}`);
+      log.success(`${result.pages.length} page(s) checked, no errors${warnings ? `, ${warnings} warning(s)` : ""} ${c.gray(formatMs(Date.now() - started))}`);
       return 0;
     },
   },

@@ -8,7 +8,8 @@ export interface Span extends Loc {
   length?: number;
 }
 
-export type Severity = "error" | "warning";
+/** A hint points out something valid that may not be meant. It never makes `sinth check --max-warnings` fail. */
+export type Severity = "error" | "warning" | "hint";
 
 export interface Diagnostic {
   severity: Severity;
@@ -65,19 +66,28 @@ export class DiagnosticBag {
   readonly items: Diagnostic[] = [];
 
   warn(code: string, message: string, loc?: Span, hint?: string): void {
+    this.add("warning", code, message, loc, hint);
+  }
+
+  hint(code: string, message: string, loc?: Span, hint?: string): void {
+    this.add("hint", code, message, loc, hint);
+  }
+
+  private add(severity: Severity, code: string, message: string, loc?: Span, hint?: string): void {
     message = demangleNames(message);
     hint = hint === undefined ? undefined : demangleNames(hint);
     const key = `${code}|${message}|${loc?.file}|${loc?.line}|${loc?.col}`;
     if (this.items.some(d => `${d.code}|${d.message}|${d.loc?.file}|${d.loc?.line}|${d.loc?.col}` === key)) return;
-    this.items.push({ severity: "warning", code, message, loc, hint });
+    this.items.push({ severity, code, message, loc, hint });
   }
 
   error(code: string, message: string, loc?: Span, hint?: string): never {
     throw new SinthError(code, message, loc, hint);
   }
 
+  /** Warnings and hints. */
   get warnings(): Diagnostic[] {
-    return this.items.filter(d => d.severity === "warning");
+    return this.items.filter(d => d.severity !== "error");
   }
 }
 
@@ -131,7 +141,7 @@ function displayPath(file: string): string {
 
 export function formatDiagnostic(d: Diagnostic, color = false): string {
   const paint = (code: string, s: string): string => (color ? code + s + ANSI.reset : s);
-  const head = d.severity === "error" ? paint(ANSI.red + ANSI.bold, `error[${d.code}]`) : paint(ANSI.yellow + ANSI.bold, `warning[${d.code}]`);
+  const head = d.severity === "error" ? paint(ANSI.red + ANSI.bold, `error[${d.code}]`) : paint((d.severity === "hint" ? ANSI.cyan : ANSI.yellow) + ANSI.bold, `${d.severity}[${d.code}]`);
   const parts = [`${head}: ${d.message}`];
   if (d.loc) {
     parts.push(paint(ANSI.cyan, `  --> ${displayPath(d.loc.file)}:${d.loc.line}:${d.loc.col}`));

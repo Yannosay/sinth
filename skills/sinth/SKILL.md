@@ -19,7 +19,7 @@ Docs: https://sinth.yannosay.com/docs · All docs in one file: https://sinth.yan
 
 New files: `npx sinth new page <path>`, `npx sinth new component <Name>`.
 
-Element names like `Button`, `Input`, `Form` and `Link` are native HTML unless the file imports or defines a component with that name; there is no need to write `Html.Button` otherwise.
+Element names like `Button`, `Input`, `Form` and `Link` are native HTML unless the file imports or defines a component with that name; there is no need to write `Html.Button` otherwise. One exception: in a file that imports other `sinth:ui` components by name, a plain `Button`, `Select`, `Checkbox`, `Table` or `Kbd` gives hint W0311. Import the component, or write `Html.Button` if the plain element is meant.
 
 ## Write lean Sinth
 

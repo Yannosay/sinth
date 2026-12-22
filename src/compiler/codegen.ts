@@ -194,6 +194,8 @@ class ModuleCompiler {
   readonly diagnostics = new DiagnosticBag();
   private readonly moduleScope = new Scope(null, "module");
   private readonly importLines: string[] = [];
+  /** Components of sinth:ui named like an element that this file did not import, although it imports others. */
+  private readonly libraryNames = new Set<string>();
   private readonly exportsInfo: ModuleExports;
   private readonly fileHash: string;
   private readonly pageCssVars: [string, Expr][] = [];
@@ -321,6 +323,7 @@ class ModuleCompiler {
   }
 
   private declareImports(): void {
+    this.findLibraryNames();
     let n = 0;
     for (const imp of this.imports) {
       const d = imp.decl;
@@ -388,6 +391,19 @@ class ModuleCompiler {
         }
       }
     }
+  }
+
+  private findLibraryNames(): void {
+    const library = this.imports.filter(i => i.decl.source === "sinth:ui" && i.exports);
+    const named = new Set(library.flatMap(i => i.decl.named.map(s => s.name)));
+    const components = library[0]?.exports?.components;
+    if (!components || library.some(i => i.decl.namespace) || ![...named].some(n => components.has(n))) return;
+    for (const name of components.keys()) if (ELEMENTS[name] && !named.has(name)) this.libraryNames.add(name);
+  }
+
+  private hintLibraryName(node: ElementNode): void {
+    if (node.builtin || !this.libraryNames.delete(node.name)) return;
+    this.diagnostics.hint("W0311", `${node.name} is the plain HTML element here, not the component from sinth:ui`, node.loc, `Add ${node.name} to the import from "sinth:ui", or write Html.${node.name} to keep the plain element`);
   }
 
   /** The binding of one export of a Sinth module that is imported as `ns` in the generated code. */
@@ -664,6 +680,7 @@ class ModuleCompiler {
   private staticHtml(node: Node, ctx: RenderCtx): string {
     if (node.k === "text") return node.expr.k === "lit" && node.expr.value !== null ? escapeHtml(String(node.expr.value)) : "";
     if (node.k !== "element") return "";
+    this.hintLibraryName(node);
     this.checkVoidChildren(node, ctx, false);
     const { tag, attrs } = this.elementShape(node, ctx);
     const attrStr = Object.entries(attrs).map(([k, v]) => (v === "" && BOOLEAN_ATTRS.has(k) ? ` ${k}` : ` ${k}="${escapeAttr(v)}"`)).join("");
@@ -743,6 +760,7 @@ class ModuleCompiler {
       }
       this.fail("E0301", `Unknown component '${node.name}'`, node.loc, s ? `Did you mean '${s}'?` : "Import it, e.g. import { " + node.name + " } from \"./components/" + node.name + ".sinth\"");
     }
+    this.hintLibraryName(node);
     if (node.slots.length) this.fail("E0311", "slot(...) fills can only be used inside components that declare $slot", node.slots[0].loc);
     if (!this.isStaticNode(node, ctx)) this.checkVoidChildren(node, ctx, true);
 
