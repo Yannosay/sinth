@@ -1,6 +1,6 @@
 export type System = 'windows' | 'macos' | 'linux'
 
-export interface Installer { file: string, label: string }
+export interface Installer { file: string, label: string, version?: string }
 
 export interface SystemDownload {
   id: System
@@ -12,8 +12,8 @@ export interface SystemDownload {
 
 export const IDE_RELEASES = 'https://github.com/Yannosay/sinth-ide/releases'
 
-/** The release workflow of Sinth IDE publishes these names with every version. */
-export const installerUrl = ({ file }: Installer): string => `${IDE_RELEASES}/latest/download/${file}`
+/** The release workflow of Sinth IDE publishes these names with every version. An installer with a `version` stays at that one. */
+export const installerUrl = ({ file, version }: Installer): string => `${IDE_RELEASES}/${version ? `download/v${version}` : 'latest/download'}/${file}`
 
 export const ideDownloads: [SystemDownload, ...SystemDownload[]] = [
   {
@@ -27,7 +27,7 @@ export const ideDownloads: [SystemDownload, ...SystemDownload[]] = [
     id: 'macos',
     name: 'macOS',
     needs: 'macOS 10.15 or newer, Apple silicon and Intel',
-    installers: [{ file: 'Sinth-IDE-macOS.dmg', label: 'Disk image (.dmg)' }],
+    installers: [{ file: 'Sinth-IDE-macOS.dmg', label: 'Disk image (.dmg)', version: '0.5.0' }],
     firstStart: 'Drag Sinth IDE into Applications and open it. macOS stops the first start because the app is not notarized by Apple yet: go to System Settings, Privacy & Security, and choose Open Anyway.'
   },
   {
