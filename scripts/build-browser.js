@@ -13,12 +13,16 @@ const looks = JSON.stringify(Object.fromEntries(UI_LOOKS.map(look => [look, look
 
 const contents = `
 import { compileFiles as compile } from "./src/browser/compile";
+import { themeCss, themeProblem } from "./src/compiler/theme";
 export { SinthError, formatDiagnostic } from "./src/compiler/diagnostics";
 export const version = ${JSON.stringify(version)};
 export const runtimeSource = ${JSON.stringify(runtime)};
 const looks = ${looks};
 export function compileFiles(files, options = {}) {
-  return compile(files, { ...options, builtinStyles: { "sinth:ui": Object.hasOwn(looks, options.look ?? "") ? looks[options.look] : "", ...options.builtinStyles }, builtins: { ...${builtins}, ...options.builtins } });
+  const problem = options.theme && themeProblem(options.theme);
+  if (problem) throw new TypeError(problem);
+  const look = Object.hasOwn(looks, options.look ?? "") ? looks[options.look] : "";
+  return compile(files, { ...options, builtinStyles: { "sinth:ui": options.theme ? [look, themeCss(options.theme)].join("\\n") : look, ...options.builtinStyles }, builtins: { ...${builtins}, ...options.builtins } });
 }
 `;
 

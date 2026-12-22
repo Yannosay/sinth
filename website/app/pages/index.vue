@@ -34,8 +34,8 @@
         <div v-reveal class="intro">
           <h2 id="facet-heading" class="heading">Facet: glass you can still read</h2>
           <p class="body">
-            The new look of the built-in component library. Bars, menus and panels let the page shine through, and their
-            text stays readable over any background, even pure black or white. Drag the map, open the menu, change the look.
+            The new look of the built-in component library. Give it your color, and the compiler works out
+            readable text, links and dark mode. Drag the map, open the menu, make it yours.
           </p>
         </div>
         <FacetShowcase v-reveal="{ from: 'tilt' }" />

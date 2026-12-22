@@ -1,14 +1,14 @@
 # sinth:ui components
 
-Import what a file uses, `import { Button, Field, Modal } from "sinth:ui"`, or everything as `import * as UI from "sinth:ui"` and write `UI.Button`, `UI.toast(...)`. Both build only what is used. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role, and supports light and dark mode. Theme with custom properties instead of new CSS:
+Import what a file uses, `import { Button, Field, Modal } from "sinth:ui"`, or everything as `import * as UI from "sinth:ui"` and write `UI.Button`, `UI.toast(...)`. Both build only what is used. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role, and supports light and dark mode. Set the design once in `sinth.config.json`, not with new CSS:
 
-```sinth
-style {
-  :root { --ui-accent: "#7a3e0b"; --ui-accent-hover: "#5c2e08"; --ui-radius: "4px"; --ui-font: "'Inter', system-ui, sans-serif" }
-}
+```json
+{ "ui": { "theme": { "accent": "#0a7d5a", "radius": "8px", "density": "normal", "font": "Inter, sans-serif" } } }
 ```
 
-Tokens: `--ui-bg --ui-surface --ui-surface-2 --ui-text --ui-muted --ui-border --ui-accent --ui-accent-hover --ui-accent-text --ui-success --ui-warning --ui-danger --ui-info --ui-radius --ui-radius-lg --ui-shadow --ui-font --ui-mono`.
+Text, hover and link colors for light and dark mode are derived from `accent`. More options: `neutral` (tints the grays), `headingFont`, `monoFont`, `mode` (`auto` `light` `dark` `switch`; `switch` obeys `data-theme` on `<html>`) and `tokens` (`{ "--ui-button-radius": "99px" }`).
+
+Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated --ui-text --ui-muted --ui-border --ui-border-strong --ui-overlay --ui-accent --ui-accent-text --ui-accent-hover --ui-accent-strong --ui-success --ui-warning --ui-danger --ui-info --ui-radius --ui-radius-lg --ui-button-radius --ui-field-radius --ui-card-radius --ui-toggle-radius --ui-border-width --ui-control --ui-space --ui-width --ui-shadow --ui-shadow-lg --ui-card-shadow --ui-ring --ui-edge --ui-font --ui-heading-font --ui-mono --ui-text-size --ui-weight --ui-heading-weight --ui-ease`. Use them in your own styles too. `class` and `style` on a component go to its root element.
 
 ## Actions and feedback
 

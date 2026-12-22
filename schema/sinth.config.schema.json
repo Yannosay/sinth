@@ -4,6 +4,7 @@
   "type": "object",
   "additionalProperties": false,
   "definitions": {
+    "hex": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" },
     "options": {
       "type": "object",
       "properties": {
@@ -92,7 +93,23 @@
           "type": "object",
           "additionalProperties": false,
           "description": "Options of the sinth:ui library",
-          "properties": { "look": { "enum": ["plain", "facet", "clear", "frosted"], "default": "plain", "description": "plain: solid surfaces. facet: glass on bars, menus, notifications and panels. clear: thin glass with large corners, dialogs too. frosted: milky glass, dialogs too" } }
+          "properties": { "look": { "enum": ["plain", "facet", "clear", "frosted"], "default": "plain", "description": "plain: solid surfaces. facet: glass on bars, menus, notifications and panels. clear: thin glass with large corners, dialogs too. frosted: milky glass, dialogs too" },
+            "theme": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Your design for sinth:ui. One accent color is enough; readable variants for light and dark mode are derived",
+              "properties": {
+                "accent": { "description": "Brand color as hex, or one per mode", "oneOf": [{ "$ref": "#/definitions/hex" }, { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "light": { "$ref": "#/definitions/hex" }, "dark": { "$ref": "#/definitions/hex" } } }] },
+                "neutral": { "$ref": "#/definitions/hex", "description": "Color that tints the grays" },
+                "radius": { "type": "string", "pattern": "^(0|\\d*\\.?\\d+(px|rem|em))$", "description": "Corner radius, like \"0\", \"8px\" or \"0.5rem\"" },
+                "density": { "enum": ["compact", "normal", "spacious"], "default": "normal" },
+                "font": { "type": "string" },
+                "headingFont": { "type": "string" },
+                "monoFont": { "type": "string" },
+                "mode": { "enum": ["auto", "light", "dark", "switch"], "default": "auto", "description": "auto: the visitor's system. switch: the system, or data-theme on <html>" },
+                "tokens": { "type": "object", "description": "Single --ui-* properties, as a value or { light, dark }", "propertyNames": { "pattern": "^--ui-" }, "additionalProperties": { "oneOf": [{ "type": "string" }, { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "light": { "type": "string" }, "dark": { "type": "string" } } }] } }
+              }
+            } }
         },
         "errorReporting": { "type": ["boolean", "string"], "default": false, "description": "Send errors in visitors' browsers to the log of the Sinth server (true) or to a route like \"/api/errors\"" },
         "allowedHosts": {

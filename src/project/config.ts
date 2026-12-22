@@ -1,4 +1,5 @@
 import { UI_LOOKS, UiLook } from "../compiler/looks";
+import { themeProblem, UiTheme } from "../compiler/theme";
 import * as fs from "fs";
 import * as path from "path";
 import { SinthError } from "../compiler/diagnostics";
@@ -79,7 +80,7 @@ export interface SinthConfig {
   policy: PolicyConfig;
   /** Sends errors in visitors' browsers to the Sinth server (true) or to a route of the site. */
   errorReporting: boolean | string;
-  ui: { look: UiLook };
+  ui: { look: UiLook; theme: UiTheme };
 }
 
 export interface PolicyConfig {
@@ -128,7 +129,7 @@ export const DEFAULT_CONFIG: SinthConfig = {
   accessibility: "warn",
   policy: {},
   errorReporting: false,
-  ui: { look: "plain" },
+  ui: { look: "plain", theme: {} },
 };
 
 const KNOWN_KEYS = new Set([
@@ -173,7 +174,9 @@ function validate(raw: Record<string, unknown>, file: string, warnings: string[]
   check("server", 'an object with "port", "host", "trustProxy", "maxBodyMb", "drainSeconds" (0 to 300) and "external" (package names)', v => known(v, { port: isPort, host: str, trustProxy: x => typeof x === "boolean", maxBodyMb: positive, drainSeconds: x => typeof x === "number" && x >= 0 && x <= 300, external: strArr }));
   check("budgets", 'an object with sizes in kB, like { "js": 60, "css": 30 }', v => known(v, { js: positive, css: positive, html: positive }));
   check("accessibility", '"warn", "error" or false', v => v === "warn" || v === "error" || v === false);
-  check("ui", `an object with "look": ${UI_LOOKS.map(l => `"${l}"`).join(", ")}`, v => known(v, { look: x => UI_LOOKS.includes(x as UiLook) }));
+  check("ui", `an object with "look" (${UI_LOOKS.map(l => `"${l}"`).join(", ")}) and "theme"`, v => known(v, { look: x => UI_LOOKS.includes(x as UiLook), theme: () => true }));
+  const problem = isObj(raw.ui) && raw.ui.theme !== undefined ? themeProblem(raw.ui.theme) : undefined;
+  if (problem) throw new SinthError("E0900", `${problem} (in ${path.basename(file)})`, { file, line: 1, col: 1 });
   check("errorReporting", 'true, false or a path on this site like "/api/errors"', v => typeof v === "boolean" || (typeof v === "string" && /^\/(?!\/)[^\s?#]*$/.test(v)));
   check("policy", 'an object with "licenses", "licenseExceptions" (arrays of names) and "hosts" (host names like "cdn.example.com" or "*.example.com")', v => known(v, {
     licenses: strArr, licenseExceptions: strArr, hosts: x => Array.isArray(x) && x.every(h => typeof h === "string" && /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?$/i.test(h)),

@@ -1,3 +1,5 @@
+import { themeCss, themeProblem, type UiTheme } from "../../../src/compiler/theme.ts";
+
 export type Look = "plain" | "facet" | "clear" | "frosted";
 
 const schemes = new WeakMap<CSSMediaRule, "dark" | "light">();
@@ -21,21 +23,21 @@ function applyMode(dark: boolean): void {
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
 }
 
-/** Applies the look the surrounding page asks for with `postMessage({ look, dark })`. */
+/** Applies the look the surrounding page asks for with `postMessage({ look, dark, theme })`. */
 export function stage(css: Record<Look, string>, initial: Look): () => void {
   const style = document.head.appendChild(document.createElement("style"));
-  const apply = (look: Look, dark: boolean): void => {
-    style.textContent = css[look];
+  const apply = (look: Look, dark: boolean, theme: UiTheme): void => {
+    style.textContent = `${css[look]}\n${themeCss(theme)}`;
     applyMode(dark);
   };
-  const onMessage = (event: MessageEvent<{ look?: Look; dark?: boolean }>): void => {
-    const { look, dark } = event.data ?? {};
-    if (event.origin !== location.origin || event.source !== parent || !look || !Object.hasOwn(css, look)) return;
-    const change = (): void => apply(look, !!dark);
+  const onMessage = (event: MessageEvent<{ look?: Look; dark?: boolean; theme?: UiTheme }>): void => {
+    const { look, dark, theme = {} } = event.data ?? {};
+    if (event.origin !== location.origin || event.source !== parent || !look || !Object.hasOwn(css, look) || themeProblem(theme)) return;
+    const change = (): void => apply(look, !!dark, theme);
     if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(change);
     else change();
   };
-  apply(initial, false);
+  apply(initial, false, {});
   addEventListener("message", onMessage);
   if (parent !== window) parent.postMessage({ stage: "ready" }, location.origin);
   return () => removeEventListener("message", onMessage);

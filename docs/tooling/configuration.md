@@ -35,7 +35,7 @@ description: All sinth.config.json options.
   "accessibility": "warn",
   "policy": { "licenses": ["MIT", "Apache-2.0", "ISC", "BSD-3-Clause"], "hosts": ["cdn.example.com"] },
   "errorReporting": false,
-  "ui": { "look": "plain" },
+  "ui": { "look": "plain", "theme": {} },
   "cloudflare": { "projectName": "my-site", "accountId": "…", "productionBranch": "main", "domains": ["www.example.com"] },
   "development": { "sourcemap": true },
   "production": { "minify": true }
@@ -70,6 +70,7 @@ description: All sinth.config.json options.
 | `accessibility` | `"warn"` | [Accessibility checks](../production/accessibility.md): `"warn"`, `"error"` (fails `sinth check` and `sinth build`) or `false` |
 | `policy` | `{}` | [Licenses and hosts](#policy) the site may use |
 | `ui.look` | `"plain"` | Look of `sinth:ui`: `plain`, `facet`, `clear` or `frosted` (see [Looks](../components/sinth-ui.md#looks)) |
+| `ui.theme` | `{}` | Your design for `sinth:ui`: color, corners, spacing, fonts and tokens (see [Your own design](../components/sinth-ui.md#your-own-design)) |
 | `errorReporting` | `false` | Sends errors in visitors' browsers to the log of the Sinth server (`true`) or to a route such as `"/api/errors"` (see [Browser errors](../production/self-hosting.md#browser-errors)) |
 | `cloudflare` | `{}` | Deployment settings: `projectName`, `accountId`, `productionBranch` and `domains`, custom domains `sinth deploy` attaches (see [Deploying](../production/deploy.md#custom-domains)) |
 | `development` / `production` | none | Overrides per mode |

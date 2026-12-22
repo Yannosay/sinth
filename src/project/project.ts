@@ -1,4 +1,5 @@
 import { lookStyles } from "../compiler/looks";
+import { themedCss } from "../compiler/theme";
 import * as fs from "fs";
 import * as path from "path";
 import { createRequire } from "module";
@@ -400,7 +401,8 @@ export class Project {
   css(file: string): string {
     const css = this.compile(file).css;
     if (path.resolve(file) !== UI_LIBRARY_PATH) return css;
-    return [css, ...lookStyles(this.config.ui.look).map(name => fs.readFileSync(path.join(LIB_ROOT, "ui", "looks", name + ".css"), "utf-8"))].join("\n");
+    const look = lookStyles(this.config.ui.look).map(name => fs.readFileSync(path.join(LIB_ROOT, "ui", "looks", name + ".css"), "utf-8")).join("\n");
+    return themedCss(css, look, this.config.ui.theme);
   }
 
   private compileOptions(file: SinthFile): CodegenOptions {

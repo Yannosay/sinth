@@ -4,9 +4,21 @@
       <UiSegmented v-model="look" label="Look" :options="LOOKS" />
       <button type="button" class="facet__mode" :aria-pressed="dark" @click="dark = !dark">Dark</button>
     </div>
+    <div class="facet__controls">
+      <div class="facet__colors" role="group" aria-label="Your color">
+        <button
+          v-for="color in COLORS" :key="color.name" type="button" class="facet__color" :style="{ '--swatch': color.value || '#1756b8' }"
+          :aria-label="color.name" :aria-pressed="accent === color.value" @click="accent = color.value"
+        />
+        <label class="facet__own" :class="{ 'facet__own--on': !COLORS.some(c => c.value === accent) }">Your color
+          <input type="color" :value="accent || '#1756b8'" @input="pick">
+        </label>
+      </div>
+      <UiSegmented v-model="radius" label="Corners" :options="CORNERS" />
+    </div>
     <iframe ref="frame" class="facet__stage" src="/demo/" title="An app made with sinth:ui, to try the looks" loading="lazy" @load="send" />
-    <p class="facet__line"><code>{ "ui": { "look": "<span :key="look" class="facet__value">{{ look }}</span>" } }</code></p>
-    <p class="facet__note" aria-live="polite">{{ current }} <NuxtLink to="/docs/components/sinth-ui#looks">About the looks</NuxtLink></p>
+    <p class="facet__line"><code>{{ config }}</code></p>
+    <p class="facet__note" aria-live="polite">{{ current }} <NuxtLink to="/docs/components/sinth-ui#your-own-design">Everything you can change</NuxtLink></p>
   </div>
 </template>
 
@@ -21,20 +33,40 @@ const LOOKS = [
   { id: 'plain', label: 'Plain', text: 'Solid surfaces, for tools where nothing should shine through.' }
 ] as const
 
+const COLORS = [
+  { name: 'Blue, the default', value: '' },
+  { name: 'Yellow', value: '#ffd400' },
+  { name: 'Green', value: '#0a7d5a' },
+  { name: 'Red', value: '#d62839' },
+  { name: 'Black', value: '#1a1a1a' }
+]
+const CORNERS = [{ id: '0', label: 'Square' }, { id: '', label: 'Soft' }, { id: '14px', label: 'Round' }]
+
 const look = ref<string>('facet')
+const accent = ref('')
+const radius = ref('')
+const theme = computed(() => ({ ...(accent.value && { accent: accent.value }), ...(radius.value && { radius: radius.value }) }))
+const config = computed(() => {
+  const own = Object.entries(theme.value).map(([key, value]) => `"${key}": "${value}"`).join(', ')
+  return `"ui": { "look": "${look.value}"${own && `, "theme": { ${own} }`} }`
+})
 const dark = ref(false)
 const frame = ref<HTMLIFrameElement | null>(null)
 const current = computed(() => LOOKS.find(l => l.id === look.value)?.text)
 
+function pick(event: Event): void {
+  accent.value = (event.target as HTMLInputElement).value
+}
+
 function send(): void {
-  frame.value?.contentWindow?.postMessage({ look: look.value, dark: dark.value }, location.origin)
+  frame.value?.contentWindow?.postMessage({ look: look.value, dark: dark.value, theme: { ...theme.value } }, location.origin)
 }
 
 function onMessage(event: MessageEvent<{ stage?: string }>): void {
-  if (event.source === frame.value?.contentWindow && event.data?.stage === 'ready' && (dark.value || look.value !== 'facet')) send()
+  if (event.source === frame.value?.contentWindow && event.data?.stage === 'ready' && (dark.value || look.value !== 'facet' || accent.value || radius.value)) send()
 }
 
-watch([look, dark], send)
+watch([look, dark, theme], send)
 onMounted(() => window.addEventListener('message', onMessage))
 onBeforeUnmount(() => window.removeEventListener('message', onMessage))
 </script>
@@ -67,6 +99,43 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 
+.facet__colors { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35rem; }
+
+.facet__color {
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0;
+  border: 0.5rem solid var(--bg-elevated);
+  border-radius: 50%;
+  background: var(--swatch) padding-box;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), 0 0 0 0 var(--fg);
+  cursor: pointer;
+  transition: border-width 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out);
+
+  &:hover { border-width: 0.35rem; }
+  &[aria-pressed='true'] { border-width: 0.35rem; box-shadow: 0 0 0 2px var(--fg); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+}
+
+.facet__own {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.6rem;
+  margin-left: 0.4rem;
+  padding: 0 0.5rem 0 0.9rem;
+  font-size: 0.97rem;
+  font-weight: 550;
+  color: var(--fg-body);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  cursor: pointer;
+
+  &:hover, &--on { color: var(--fg); border-color: var(--fg-muted); }
+  &:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input { width: 2rem; height: 1.7rem; padding: 0; background: none; border: 0; cursor: pointer; }
+}
+
 .facet__stage {
   display: block;
   width: 100%;
@@ -77,9 +146,6 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   box-shadow: 0 0 0 1px var(--line-strong), 0 40px 80px -40px #000;
 }
 
-.facet__line { margin-top: 1.5rem; font-family: var(--font-mono); font-size: 1rem; color: var(--fg-muted); }
-.facet__value { display: inline-block; color: var(--accent-bright); animation: value-in 0.4s var(--ease-out); }
+.facet__line { margin-top: 1.5rem; font-family: var(--font-mono); font-size: 1rem; color: var(--accent-bright); overflow-wrap: anywhere; }
 .facet__note { margin-top: 0.5rem; a { color: var(--accent-soft); } }
-
-@keyframes value-in { from { opacity: 0; transform: translateY(0.6em); } }
 </style>

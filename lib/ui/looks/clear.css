@@ -1,5 +1,4 @@
-:root { --ui-glass-opacity: 56%; --ui-glass-blur: 6px; --ui-glass-saturate: 1.7; --ui-glass-radius: 24px; --ui-glass-radius-sm: 16px; }
+:root { --ui-glass-opacity: 56%; --ui-glass-blur: 6px; --ui-glass-saturate: 1.7; --ui-glass-radius: 24px; --ui-glass-radius-sm: 16px; --ui-button-radius: 99px; }
 @media (prefers-color-scheme: dark) { :root { --ui-glass-opacity: 73%; } }
 .ui-navbar { top: 0.75rem; margin-inline: 0.75rem; }
 .ui-navbar::before { border-radius: 2rem; box-shadow: inset 0 1px 0 var(--ui-glass-line), 0 0 0 1px var(--ui-glass-rim), 0 14px 34px -14px rgb(0 0 0 / 0.42); }
-.ui-btn { border-radius: 99px; }

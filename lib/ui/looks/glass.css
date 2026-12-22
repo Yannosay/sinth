@@ -1,8 +1,8 @@
 :root {
   --ui-glass: var(--ui-elevated);
   --ui-glass-line: rgb(255 255 255 / 0.85);
-  --ui-glass-rim: rgb(16 25 29 / 0.16);
-  --ui-glass-fill: rgb(16 25 29 / 0.07);
+  --ui-glass-rim: rgb(0 0 0 / 0.16);
+  --ui-glass-fill: rgb(0 0 0 / 0.07);
 }
 @media (prefers-color-scheme: dark) {
   :root {

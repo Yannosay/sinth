@@ -5,24 +5,97 @@ description: The built-in component library.
 
 # The sinth:ui library
 
-`sinth:ui` ships with Sinth: 31 components and a `toast()` function for forms, overlays, data and layout, written in Sinth itself. Import single components, `import { Button, Field, Modal } from "sinth:ui"`, or all of them under one name, `import * as UI from "sinth:ui"`, and write `UI.Button`. The build is the same: only the components you use end up in it. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role, follows the system light or dark mode, and shares one set of sizes, so a page built only from `sinth:ui` looks finished without custom CSS. Theme it with custom properties instead of new CSS:
+`sinth:ui` ships with Sinth: 31 components and a `toast()` function for forms, overlays, data and layout, written in Sinth itself. Import single components, `import { Button, Field, Modal } from "sinth:ui"`, or all of them under one name, `import * as UI from "sinth:ui"`, and write `UI.Button`. The build is the same: only the components you use end up in it. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role, follows the system light or dark mode, and shares one set of sizes, so a page built only from `sinth:ui` looks finished without custom CSS. Out of the box it is deliberately plain, so that it can take on your design.
 
-```sinth
-style {
-  :root { --ui-accent: "#7a3e0b"; --ui-accent-hover: "#5c2e08"; --ui-radius: "4px"; --ui-font: "'Inter', system-ui, sans-serif" }
+## Your own design
+
+Set your design once in `sinth.config.json`. One color is enough:
+
+```json
+{ "ui": { "theme": { "accent": "#ffd400" } } }
+```
+
+Buttons use exactly this color; only a color too dark to see in dark mode is lightened there. The compiler derives the rest for light and dark mode: black or white text on it, the hover color, and a variant for links, focus rings and thin lines that is readable on your background. A yellow brand color therefore gives yellow buttons with black text, and dark yellow links.
+
+```json
+{
+  "ui": {
+    "theme": {
+      "accent": "#0a7d5a",
+      "neutral": "#6b7f99",
+      "radius": "0",
+      "density": "compact",
+      "font": "Inter, sans-serif",
+      "headingFont": "'Playfair Display', serif",
+      "tokens": { "--ui-button-radius": "99px", "--ui-bg": { "light": "#fffdf8", "dark": "#12100c" } }
+    }
+  }
 }
 ```
 
-Tokens:
+| Option | |
+|---|---|
+| `accent` | Brand color as hex, or `{ "light": "...", "dark": "..." }` to choose both yourself |
+| `neutral` | A color that tints the grays |
+| `radius` | Corners of controls, like `"0"`, `"8px"` or `"0.5rem"`. Cards, dialogs and glass follow |
+| `density` | `compact`, `normal` or `spacious`: control height and inner spacing |
+| `font`, `headingFont`, `monoFont` | Font lists. Load the files with [`import font`](imports.md) or your own `@font-face` |
+| `mode` | `auto` follows the visitor's system. `light` or `dark` is fixed. `switch` follows the system until you set `data-theme` |
+| `tokens` | Any single token from the table below, as one value or per mode |
+
+A misspelled option or token stops the build and lists the valid names.
+
+### A light and dark switch
+
+With `"mode": "switch"`, set `data-theme` on the `<html>` element:
+
+```sinth
+import { Toggle } from "sinth:ui"
+
+var bool dark = false persist
+watch dark { document.documentElement.dataset.theme = dark ? "dark" : "light" }
+
+Toggle(checked: dark, label: "Dark mode")
+```
+
+Use the tokens in your own styles, such as `background: "var(--ui-surface)"`, and they follow the switch. `dark { ... }` blocks follow only the system.
+
+### Tokens
 
 | Group | Tokens |
 |---|---|
-| Color | `--ui-bg --ui-surface --ui-surface-2 --ui-elevated --ui-text --ui-muted --ui-border --ui-border-strong` |
-| Accent and status | `--ui-accent --ui-accent-hover --ui-accent-text --ui-success --ui-warning --ui-danger --ui-info` |
-| Shape and depth | `--ui-radius --ui-radius-lg --ui-control` (control height) `--ui-ring` (focus ring) `--ui-shadow --ui-shadow-lg` |
-| Type and motion | `--ui-font --ui-mono --ui-ease` |
+| Color | `--ui-bg --ui-surface --ui-surface-2 --ui-elevated --ui-text --ui-muted --ui-border --ui-border-strong --ui-overlay` (behind dialogs) |
+| Accent and status | `--ui-accent --ui-accent-text --ui-accent-hover --ui-accent-strong` (links, focus, thin lines) `--ui-success --ui-warning --ui-danger --ui-info` |
+| Corners and lines | `--ui-radius --ui-radius-lg --ui-button-radius --ui-field-radius --ui-card-radius --ui-toggle-radius --ui-border-width` |
+| Size | `--ui-control` (control height) `--ui-space` (factor for inner spacing) `--ui-width` (widest content) |
+| Depth | `--ui-shadow --ui-shadow-lg --ui-card-shadow --ui-ring` (focus ring) `--ui-edge` (lower edge of buttons) |
+| Type and motion | `--ui-font --ui-heading-font --ui-mono --ui-text-size --ui-weight --ui-heading-weight --ui-ease` |
 
-Set them on `:root` for the whole site, or on any element to theme just that part. The default colors have a contrast of at least 4.5:1 in both modes; check yours when you change them, and set the dark values inside `dark { ... }`.
+Tokens are CSS custom properties, so you can also set them in CSS, for the whole site or for one part of it. Everything inside follows, focus rings and hover colors included:
+
+```sinth
+style {
+  .sale { --ui-accent: "#b3261e"; --ui-accent-text: "#ffffff"; --ui-button-radius: "99px" }
+}
+```
+
+In CSS nothing is derived for you except the hover color, so check the contrast there yourself. If the config sets an `accent`, also set `--ui-accent-hover` and `--ui-accent-strong` for the part, because the site then has values for them.
+
+### One component
+
+`class`, `style` and other attributes go to the root element of a component:
+
+```sinth
+import { Button } from "sinth:ui"
+
+Main {
+  Button(class: "buy") { "Buy now" }
+}
+
+style {
+  .buy { textTransform: "uppercase"; letterSpacing: "0.05em" }
+}
+```
 
 ## Looks
 
@@ -139,10 +212,10 @@ Content(width: "sm") {
 
 ## Size
 
-Components you do not use are left out, however you import them: their JavaScript is removed from each page, and their styles from the stylesheet of the site. A `Button` adds almost nothing over a plain button; a page that uses all 31 components, markup included, ships about 14 kB of gzipped JavaScript. With all of them the stylesheet is 5.2 kB gzipped; a site that only uses `Button` gets 1.7 kB. It is built once as a shared, content-hashed file (`_sinth/lib-<hash>.css`), so a site downloads it once no matter how many pages use the library. Pages that do not import `sinth:ui` do not load it.
+Components you do not use are left out, however you import them: their JavaScript is removed from each page, and their styles from the stylesheet of the site. A `Button` adds almost nothing over a plain button; a page that uses all 31 components, markup included, ships about 14 kB of gzipped JavaScript. With all of them the stylesheet is 5.3 kB gzipped, and up to 1 kB more with a look and a theme; a site that only uses `Button` gets 1.5 kB. It is built once as a shared, content-hashed file (`_sinth/lib-<hash>.css`), so a site downloads it once no matter how many pages use the library. Pages that do not import `sinth:ui` do not load it.
 
 ## Using a plain element inside a component
 
 A component named after an element, like a `component Button` in your own library, replaces that element everywhere in its file. Write `Html.Button(...)` when you need the native element anyway; `Html.` works with every built-in element.
 
-The library also sets a light base style for `body`, links and focus rings.
+The library also sets a small base style for `body`, links and focus rings.

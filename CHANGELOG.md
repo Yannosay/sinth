@@ -2,7 +2,7 @@
 
 ## 5.9.0
 
-Sinth for larger sites and stricter teams: content from anywhere, functions on more hosts, rules that the build enforces, and a new glass look for `sinth:ui`.
+Sinth for larger sites and stricter teams: content from anywhere, functions on more hosts, rules that the build enforces, and a `sinth:ui` that takes on your design.
 
 ### Security
 
@@ -34,6 +34,9 @@ Sinth for larger sites and stricter teams: content from anywhere, functions on m
 ### Components
 
 - **`import * as UI from "sinth:ui"`** imports a whole file under one name: `UI.Button`, `UI.Card`. Only what a page uses is built in.
+- **Your own design for `sinth:ui`**: `"ui": { "theme": { "accent": "#ffd400" } }`. From one brand color the compiler derives readable text, hover and link colors for light and dark mode. Corners, spacing, fonts, tinted grays, a light and dark switch and every single token can be set, too. Guide: https://sinth.yannosay.com/docs/components/sinth-ui#your-own-design
+- **`sinth:ui` has a neutral default design**: plain grays, one blue, the system font and flat buttons, instead of colors and details of its own. Your own tokens keep working. To keep the old colors, set `"accent": { "light": "#0b5a7a", "dark": "#7cc7e2" }` and `"neutral": "#4d8096"`.
+- Tokens set on a part of a page now reach focus rings and hover colors there. For this, `--ui-accent-hover` and `--ui-ring` have no default value any more: if your own CSS reads them, set them or add a fallback.
 - **Glass looks for `sinth:ui`**: `"ui": { "look": "facet" }` makes bars, menus, notifications and panels translucent, with CSS only and readable text over any background. `clear` and `frosted` go further. New projects from the starter template use `facet`; existing sites keep `plain`. Guide: https://sinth.yannosay.com/docs/components/sinth-ui#looks
 - **`Panel`**: a surface for controls that float over a map or a picture.
 - Styles of `sinth:ui` components that a page does not use are left out.
