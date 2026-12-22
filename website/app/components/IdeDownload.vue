@@ -1,5 +1,5 @@
 <template>
-  <UiButton v-if="download" :key="download.id" :href="installerUrl(download.installers[0].file)" same-tab variant="accent">
+  <UiButton v-if="download" :key="download.id" :href="installerUrl(download.installers[0])" same-tab variant="accent">
     <DownloadIcon />Download for {{ download.name }}
   </UiButton>
   <UiButton v-else-if="fallback" :href="fallback" :external="false" variant="accent">
