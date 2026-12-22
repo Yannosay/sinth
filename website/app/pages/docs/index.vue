@@ -164,7 +164,7 @@ const sections = computed(() => data.value?.sections ?? [])
   font-weight: 500;
   color: var(--fg);
   letter-spacing: -0.005em;
-  transition: color 0.15s;
+  transition: color 0.15s, transform 0.25s var(--ease-out);
 }
 
 .docs-entry__description {
@@ -173,20 +173,8 @@ const sections = computed(() => data.value?.sections ?? [])
   line-height: 1.55;
 }
 
-.docs-entry__arrow {
-  flex: 0 0 auto;
-  font-family: var(--font-mono);
-  font-size: 0.9rem;
-  color: var(--fg-dim);
-  transition: color 0.15s, transform 0.15s;
-}
-
 .docs-entry:hover .docs-entry__title {
+  transform: translateX(4px);
   color: var(--accent-soft);
-}
-
-.docs-entry:hover .docs-entry__arrow {
-  color: var(--accent-soft);
-  transform: translateX(3px);
 }
 </style>

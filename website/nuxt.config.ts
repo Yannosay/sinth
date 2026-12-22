@@ -39,6 +39,8 @@ export default defineNuxtConfig({
     'sinth-compiler': fileURLToPath(new URL('../dist/browser/sinth.js', import.meta.url))
   },
 
+  experimental: { viewTransition: true },
+
   runtimeConfig: {
     public: { siteUrl, sinthVersion }
   },

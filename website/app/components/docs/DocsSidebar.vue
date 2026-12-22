@@ -112,6 +112,7 @@ const filteredSections = computed<ApiSection[]>(() => {
 }
 
 .docs-nav__link {
+  position: relative;
   display: block;
   padding: 0.4rem 0.7rem;
   margin-left: -0.7rem;
@@ -136,7 +137,15 @@ const filteredSections = computed<ApiSection[]>(() => {
 
 .docs-nav__link--active {
   color: var(--accent-soft);
-  background-color: var(--accent-dim);
   font-weight: 500;
+}
+
+.docs-nav__link--active::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  background-color: var(--accent-dim);
+  view-transition-name: docs-nav-active;
 }
 </style>

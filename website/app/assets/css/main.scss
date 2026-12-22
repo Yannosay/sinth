@@ -49,6 +49,7 @@
   --muted: var(--fg-muted);
   --muted-dim: var(--fg-dim);
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.2, 0.9, 0.3, 1);
 
   --font-display: 'Unbounded', system-ui, sans-serif;
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -64,6 +65,20 @@
   --code-inline-bg: rgba(197, 139, 255, 0.1);
   --code-border: var(--line);
 }
+
+::view-transition-old(root) { animation-duration: 0.09s; }
+::view-transition-new(root) { animation-duration: 0.22s; animation-delay: 0.07s; animation-fill-mode: both; }
+::view-transition-group(site-logo) { z-index: 1; }
+
+::view-transition-group(site-header),
+::view-transition-group(site-logo),
+::view-transition-group(site-nav-active),
+::view-transition-group(docs-nav-active) {
+  animation-duration: 0.36s;
+  animation-timing-function: var(--ease-out);
+}
+
+html:active-view-transition { scroll-behavior: auto; }
 
 * {
   margin: 0;
@@ -178,7 +193,14 @@ button {
     border: 1px solid var(--line);
     border-radius: 10px;
     background: var(--code-bg);
+    transition: height 0.36s var(--ease-out), opacity 0.2s;
+
+    @starting-style { height: 0; opacity: 0; }
   }
+
+  td:first-child code { white-space: nowrap; overflow-wrap: normal; }
+
+  .live-embed--closing { height: 0; opacity: 0; }
 
   .code-block__copy {
     padding: 0.28rem 0.6rem;

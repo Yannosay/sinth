@@ -13,10 +13,7 @@
             <UiButton href="/docs/getting-started/introduction" :external="false" variant="accent">Get started</UiButton>
             <UiButton href="/playground" :external="false" variant="ghost">Open the playground</UiButton>
           </div>
-          <button type="button" class="command" :aria-label="`Copy: ${installCommand}`" @click="copyInstall">
-            <code v-html="installHtml" />
-            <span class="command__hint">{{ copied ? 'Copied' : 'Copy' }}</span>
-          </button>
+          <CopyCommand :command="installCommand" :html="installHtml" />
         </div>
         <div class="hero__demo">
           <ClientOnly>
@@ -51,6 +48,8 @@
             <NuxtLink to="/docs/production/self-hosting">Self-hosting</NuxtLink>
           </p>
         </div>
+        <LiveDemo />
+        <p class="live__note">Place an order in either window. The demo is simulated in your browser; this is the code behind it:</p>
         <div class="live__code">
           <figure>
             <figcaption>functions/api/orders.ts</figcaption>
@@ -90,10 +89,7 @@
           build with <code>sinth:ui</code> instead of piling up custom code.
         </p>
         <div class="agents__install">
-          <button type="button" class="command" :aria-label="`Copy: ${skillCommand}`" @click="copySkill">
-            <code v-html="skillHtml" />
-            <span class="command__hint">{{ skillCopied ? 'Copied' : 'Copy' }}</span>
-          </button>
+          <CopyCommand :command="skillCommand" :html="skillHtml" />
           <p class="agents__or">in a Sinth project, or paste this into your agent:</p>
           <AgentPrompt class="agents__prompt" />
         </div>
@@ -141,8 +137,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
 import UiButton from '~/components/ui/Button.vue'
+import CopyCommand from '~/components/ui/CopyCommand.vue'
+import LiveDemo from '~/components/LiveDemo.vue'
 import SinthLogo from '~/components/SinthLogo.vue'
 import SinthPlayground from '~/components/playground/SinthPlayground.vue'
 import AgentPrompt from '~/components/AgentPrompt.vue'
@@ -156,22 +153,6 @@ import startHtml from '~~/samples/start.sh.txt?highlight'
 
 const installCommand = 'npx @yannosay/sinth create my-site'
 const skillCommand = 'npx sinth skill'
-const copied = ref(false)
-const skillCopied = ref(false)
-
-async function copyText(text: string, flag: typeof copied): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text)
-    flag.value = true
-    setTimeout(() => { flag.value = false }, 1800)
-  } catch {
-    flag.value = false
-  }
-}
-
-const copyInstall = (): Promise<void> => copyText(installCommand, copied)
-const copySkill = (): Promise<void> => copyText(skillCommand, skillCopied)
-
 const stack = [
   { need: 'Reactive components', how: 'Assign to a variable and only the affected parts of the page update.', href: '/docs/language/variables' },
   { need: 'Type checking', how: 'Unknown names, wrong types and missing parameters are errors that say how to fix them.', href: '/docs/reference/errors' },
@@ -318,26 +299,6 @@ useHead({
   a { color: var(--accent-soft); }
 }
 
-.command {
-  margin-top: 1.25rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 1rem;
-  max-width: 100%;
-  padding: 0.65rem 0.9rem;
-  color: var(--fg);
-  background: var(--code-bg);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  cursor: pointer;
-
-  code { font-family: var(--font-mono); font-size: 0.88rem; overflow-x: auto; white-space: nowrap; }
-  &:hover { border-color: var(--line-strong); }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-}
-
-.command__hint { font-size: 0.85rem; color: var(--fg-muted); }
-
 .band { padding: clamp(3.5rem, 7vw, 6rem) 1.5rem; }
 .band--raised { background: var(--bg-elevated); }
 
@@ -379,8 +340,10 @@ useHead({
   a { color: var(--accent-soft); }
 }
 
+.live__note { margin-top: 1.25rem; text-align: center; font-size: 0.95rem; color: var(--fg-muted); }
+
 .live__code {
-  margin-top: 2.5rem;
+  margin-top: 2rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
@@ -416,6 +379,7 @@ useHead({
 }
 
 .stack__row {
+  position: relative;
   display: grid;
   gap: 0.15rem 1.5rem;
   padding: 1rem 0;
@@ -425,6 +389,20 @@ useHead({
 
   dt { font-weight: 600; }
   dt a { color: var(--accent-soft); text-underline-offset: 0.2em; }
+  dt a::after { content: ''; position: absolute; inset: 0; }
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -1px 0 auto;
+    height: 1px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.4s var(--ease-out);
+  }
+
+  &:is(:hover, :focus-within)::before { transform: none; }
 }
 
 .agents__container, .start__container {

@@ -1,7 +1,7 @@
 <template>
   <component
-    :is="href ? 'a' : 'button'"
-    :href="href || undefined"
+    :is="href ? (external ? 'a' : NuxtLink) : 'button'"
+    v-bind="href ? (external ? { href } : { to: href }) : {}"
     :target="href && external ? '_blank' : undefined"
     :rel="href && external ? 'noopener noreferrer' : undefined"
     :type="href ? undefined : 'button'"
@@ -12,6 +12,8 @@
 </template>
 
 <script setup lang="ts">
+import { NuxtLink } from '#components'
+
 defineProps({
   href: { type: String, default: '' },
   variant: { type: String, default: 'ghost' },
@@ -36,10 +38,15 @@ defineProps({
   text-decoration: none;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.2s var(--ease-out);
   user-select: none;
   -webkit-user-select: none;
   white-space: nowrap;
+}
+
+.si-btn:active {
+  transform: scale(0.96);
+  transition-duration: 0.12s, 0.12s, 0.12s, 0.05s;
 }
 
 .si-btn:focus-visible {

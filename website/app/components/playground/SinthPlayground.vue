@@ -25,7 +25,8 @@
       </section>
 
       <section class="playground__pane playground__pane--output" aria-label="Output">
-        <div class="playground__tabs" role="tablist">
+        <div ref="tabList" class="playground__tabs" role="tablist">
+          <span class="playground__marker" :style="marker" aria-hidden="true" />
           <button
             v-for="tab in tabs"
             :key="tab.id"
@@ -94,11 +95,13 @@ const code = ref(props.initialCode || DEFAULT_CODE)
 const exampleId = ref('')
 const activeTab = ref<(typeof tabs)[number]['id']>('preview')
 const version = ref('')
+const tabList = ref<HTMLElement | null>(null)
 const status = ref<'loading' | 'ok' | 'error'>('loading')
 const error = ref('')
 const warnings = ref<string[]>([])
 const logs = ref<{ level: string; text: string }[]>([])
 const output = ref({ html: '', js: '', css: '' })
+const marker = useMarker(tabList, '.playground__tab--active', [activeTab, () => logs.value.length])
 const shareLabel = ref('Share')
 const frame = ref<HTMLIFrameElement | null>(null)
 const previewHtml = previewDocument()
@@ -252,6 +255,9 @@ onBeforeUnmount(() => {
   padding: 0.35rem 0.65rem;
   cursor: pointer;
   text-decoration: none;
+  transition: border-color 0.15s, background-color 0.15s, transform 0.2s var(--ease-out);
+
+  &:active { transform: scale(0.96); }
 
   &:hover {
     border-color: var(--line-strong);
@@ -271,6 +277,8 @@ onBeforeUnmount(() => {
 .playground__status {
   font-size: 0.75rem;
   color: var(--fg-muted);
+
+  transition: color 0.2s;
 
   &--ok { color: #86efac; }
   &--error { color: #f87171; }
@@ -324,7 +332,17 @@ onBeforeUnmount(() => {
   }
 }
 
+.playground__marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 5px;
+  background: rgba(197, 139, 255, 0.14);
+  transition: transform 0.28s var(--ease-out), width 0.28s var(--ease-out);
+}
+
 .playground__tabs {
+  position: relative;
   display: flex;
   gap: 0.25rem;
   padding: 0.35rem 0.5rem;
@@ -333,6 +351,8 @@ onBeforeUnmount(() => {
 }
 
 .playground__tab {
+  position: relative;
+  transition: color 0.15s;
   font: inherit;
   font-size: 0.78rem;
   color: var(--fg-muted);
@@ -346,7 +366,6 @@ onBeforeUnmount(() => {
 
   &--active {
     color: var(--fg);
-    background: rgba(197, 139, 255, 0.14);
   }
 }
 

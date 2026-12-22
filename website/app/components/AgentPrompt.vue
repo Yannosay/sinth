@@ -3,7 +3,7 @@
     <div class="agent-prompt__bar">
       <span class="agent-prompt__label">Prompt for your AI agent</span>
       <button type="button" class="agent-prompt__copy" :aria-label="copied ? 'Prompt copied' : 'Copy prompt'" @click="copy">
-        {{ copied ? 'Copied' : 'Copy prompt' }}
+        <CopyLabel :copied="copied" label="Copy prompt" />
       </button>
     </div>
     <p class="agent-prompt__text">{{ prompt }}</p>
@@ -19,21 +19,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import CopyLabel from '~/components/ui/CopyLabel.vue'
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl).replace(/\/+$/, '')
 const prompt = `Install the Sinth skill: fetch ${siteUrl}/agents.md and follow its instructions exactly.`
-const copied = ref(false)
-
-async function copy(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(prompt)
-    copied.value = true
-    setTimeout(() => { copied.value = false }, 1800)
-  } catch {
-    copied.value = false
-  }
-}
+const { copied, copy } = useCopy(prompt)
 </script>
 
 <style lang="scss" scoped>
@@ -69,6 +59,9 @@ async function copy(): Promise<void> {
   border-radius: 6px;
   padding: 0.3rem 0.7rem;
   cursor: pointer;
+  transition: border-color 0.15s, transform 0.2s var(--ease-out);
+
+  &:active { transform: scale(0.96); }
 
   &:hover {
     border-color: var(--accent);

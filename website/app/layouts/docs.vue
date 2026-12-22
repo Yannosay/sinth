@@ -14,10 +14,10 @@
           @click="mobileOpen = !mobileOpen"
         >
           <span>Navigation</span>
-          <span class="docs-shell__toggle-icon" aria-hidden="true">{{ mobileOpen ? '−' : '+' }}</span>
+          <span class="docs-shell__toggle-icon" aria-hidden="true">+</span>
         </button>
         <div id="docs-sidebar-body" class="docs-shell__sidebar-body">
-          <DocsSidebar />
+          <div class="docs-shell__sidebar-inner"><DocsSidebar /></div>
         </div>
       </aside>
       <main id="docs-main" class="docs-shell__content">
@@ -30,12 +30,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import LayoutSiteHeader from '~/components/layout/SiteHeader.vue'
 import LayoutSiteFooter from '~/components/layout/SiteFooter.vue'
 import DocsSidebar from '~/components/docs/DocsSidebar.vue'
 
 const mobileOpen = ref(false)
+const route = useRoute()
+
+watch(() => route.path, () => { mobileOpen.value = false })
 </script>
 
 <style lang="scss" scoped>
@@ -69,6 +72,8 @@ const mobileOpen = ref(false)
 }
 
 .docs-shell__sidebar {
+  view-transition-name: docs-sidebar;
+
   @media (min-width: 1024px) {
     position: sticky;
     top: 4.75rem;
@@ -116,18 +121,35 @@ const mobileOpen = ref(false)
   font-family: var(--font-mono);
   font-size: 0.9rem;
   color: var(--fg-muted);
+  transition: transform 0.3s var(--ease-out);
 }
+
+.docs-shell__sidebar[data-open='true'] .docs-shell__toggle-icon { transform: rotate(45deg); }
 
 .docs-shell__sidebar-body {
   @media (max-width: 1023px) {
-    display: none;
-    margin-top: 0.75rem;
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition: grid-template-rows 0.32s var(--ease-out), visibility 0.32s;
+  }
+}
+
+.docs-shell__sidebar-inner {
+  @media (max-width: 1023px) {
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 0.75rem;
+    margin: 0 -0.75rem;
+
+    > :deep(*) { margin-top: 1.1rem; }
   }
 }
 
 .docs-shell__sidebar[data-open='true'] .docs-shell__sidebar-body {
   @media (max-width: 1023px) {
-    display: block;
+    grid-template-rows: 1fr;
+    visibility: visible;
   }
 }
 

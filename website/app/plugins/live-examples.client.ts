@@ -5,6 +5,8 @@ import { encodeCode } from '~/playground/share'
  * example, loaded on demand so pages stay light.
  */
 export default defineNuxtPlugin(() => {
+  const removals = new WeakMap<Element, ReturnType<typeof setTimeout>>()
+
   document.addEventListener('click', async (event) => {
     const button = (event.target as Element | null)?.closest?.('[data-run-code]')
     if (!(button instanceof HTMLButtonElement)) return
@@ -13,8 +15,10 @@ export default defineNuxtPlugin(() => {
 
     const existing = block.nextElementSibling
     if (existing?.classList.contains('live-embed')) {
-      existing.remove()
-      button.textContent = 'Try it'
+      const closing = existing.classList.toggle('live-embed--closing')
+      button.textContent = closing ? 'Try it' : 'Close'
+      clearTimeout(removals.get(existing))
+      if (closing) removals.set(existing, setTimeout(() => existing.remove(), 360))
       return
     }
 

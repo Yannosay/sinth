@@ -1,12 +1,21 @@
 <template>
-  <div class="logo" role="img" aria-label="Sinth 5">
+  <div :key="plays" class="logo" :class="{ 'logo--still': still }" role="img" aria-label="Sinth 5" @click="replay">
     <span v-for="g in glyphs" :key="g.id" :class="['logo__glyph', `logo__glyph--${g.id}`]" :style="g.style" />
     <span class="logo__star"><span class="logo__star-img" /></span>
   </div>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
+
 const WIDTH = 949
+const plays = ref(0)
+const still = ref(import.meta.client && !useNuxtApp().isHydrating)
+
+function replay(): void {
+  still.value = false
+  plays.value++
+}
 
 const glyphs = [
   { id: 's', left: 0, width: 199 },
@@ -31,7 +40,10 @@ $land: 0.95s;
 .logo {
   position: relative;
   aspect-ratio: 949 / 299;
+  view-transition-name: site-logo;
 }
+
+.logo--still :is(.logo__glyph, .logo__star, .logo__star-img) { animation: none; }
 
 .logo__glyph {
   position: absolute;

@@ -79,5 +79,9 @@ defineProps<{
   font-size: 0.9rem;
   font-weight: 500;
   overflow-wrap: anywhere;
+  transition: transform 0.25s var(--ease-out), color 0.15s;
 }
+
+.docs-pager__link:hover .docs-pager__title { color: var(--accent-soft); transform: translateX(4px); }
+.docs-pager__link--prev:hover .docs-pager__title { transform: translateX(-4px); }
 </style>

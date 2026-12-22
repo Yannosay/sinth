@@ -39,7 +39,7 @@ import DocsTableOfContents from '~/components/docs/DocsTableOfContents.vue'
 
 definePageMeta({
   layout: 'docs',
-  key: route => route.fullPath
+  key: route => route.path
 })
 
 interface ApiHeading {
@@ -204,6 +204,8 @@ useHead(() => ({
     top: 4.75rem;
     align-self: start;
     max-height: calc(100vh - 5.75rem);
+    margin-left: -1rem;
+    padding-left: 1rem;
     overflow-y: auto;
   }
 }

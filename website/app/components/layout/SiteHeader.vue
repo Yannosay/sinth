@@ -1,5 +1,5 @@
 <template>
-  <header class="site-header">
+  <header class="site-header" :class="{ 'site-header--home': route.path === '/' }">
     <nav class="site-nav" aria-label="Primary">
       <NuxtLink to="/" class="site-logo" aria-label="Sinth home">
         <img
@@ -33,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+const route = useRoute()
 </script>
 
 <style lang="scss" scoped>
@@ -43,7 +44,10 @@
   z-index: 50;
   border-bottom: 1px solid var(--line-soft);
   background-color: var(--bg);
+  view-transition-name: site-header;
 }
+
+.site-header:not(.site-header--home) .site-logo__img { view-transition-name: site-logo; }
 
 .site-nav {
   display: flex;
@@ -72,12 +76,32 @@
 }
 
 .site-nav__link {
+  position: relative;
+  padding: 0.3rem 0;
   color: var(--fg-muted);
   text-decoration: none;
   transition: color 0.15s;
 
   &:hover {
     color: var(--fg);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform 0.25s var(--ease-out);
+  }
+
+  &:active::after { transform: scaleX(1); }
+
+  &.site-nav__link--active::after {
+    transform: none;
+    view-transition-name: site-nav-active;
   }
 
   &.site-nav__link--active {

@@ -211,7 +211,7 @@ export function renderDocsMarkdown(source: string, sectionSlug = ''): DocsRender
     const actions = live
       ? '<button type="button" class="code-block__run" data-run-code aria-label="Run this example">Try it</button>'
       : ''
-    return `<div class="code-block"${live ? ' data-live' : ''} data-code-block><pre><code${attrs}>${code}</code></pre><div class="code-block__actions">${actions}<button type="button" class="code-block__copy" data-copy-code aria-label="Copy code">copy</button></div></div>`
+    return `<div class="code-block"${live ? ' data-live' : ''} data-code-block><pre><code${attrs}>${code}</code></pre><div class="code-block__actions">${actions}<button type="button" class="code-block__copy" data-copy-code aria-label="Copy code">Copy</button></div></div>`
   })
 
   return { html, headings }
