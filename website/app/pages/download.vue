@@ -20,7 +20,6 @@
         <div>
           <h2 class="system__name">{{ item.name }}</h2>
           <p class="system__needs">{{ item.needs }}</p>
-          <p v-if="item.note" class="system__needs system__note">{{ item.note }}</p>
         </div>
         <ul class="system__files">
           <li v-for="installer in item.installers" :key="installer.file">
@@ -100,7 +99,6 @@ useHead({
 .system--yours { border-top-color: var(--accent); }
 .system__name { font-size: 1.15rem; font-weight: 650; color: var(--fg); }
 .system__needs { margin-top: 0.25rem; font-size: 0.9rem; line-height: 1.5; color: var(--fg-muted); }
-.system__note { color: var(--fg); }
 .system__files { list-style: none; }
 .system__files a { display: inline-block; padding: 0.2rem 0; }
 .system__start { font-size: 0.95rem; line-height: 1.6; }
