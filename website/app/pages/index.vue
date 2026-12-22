@@ -29,16 +29,16 @@
       </div>
     </section>
 
-    <section class="band band--raised" aria-labelledby="facet-heading">
+    <section class="band band--raised" aria-labelledby="looks-heading">
       <div class="stack">
         <div v-reveal class="intro">
-          <h2 id="facet-heading" class="heading">Facet: glass you can still read</h2>
+          <h2 id="looks-heading" class="heading">Clear: glass you can still read</h2>
           <p class="body">
             The new look of the built-in component library. Give it your color, and the compiler works out
             readable text, links and dark mode. Drag the map, open the menu, make it yours.
           </p>
         </div>
-        <FacetShowcase v-reveal="{ from: 'tilt' }" />
+        <LookShowcase v-reveal="{ from: 'tilt' }" />
       </div>
     </section>
 
@@ -169,7 +169,7 @@
 <script setup lang="ts">
 import UiButton from '~/components/ui/Button.vue'
 import CopyCommand from '~/components/ui/CopyCommand.vue'
-import FacetShowcase from '~/components/FacetShowcase.vue'
+import LookShowcase from '~/components/LookShowcase.vue'
 import CompilerChecks from '~/components/CompilerChecks.vue'
 import HostPicker from '~/components/HostPicker.vue'
 import LiveDemo from '~/components/LiveDemo.vue'

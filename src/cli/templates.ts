@@ -19,7 +19,7 @@ export function templateFiles(template: TemplateName, name: string, version: str
       outDir: "dist",
       pagesDir: "pages",
       cloudflare: { projectName: name },
-      ...(template === "starter" ? { ui: { look: "facet" } } : {}),
+      ...(template === "starter" ? { ui: { look: "clear" } } : {}),
     }, null, 2) + "\n",
     "package.json": JSON.stringify({
       name,

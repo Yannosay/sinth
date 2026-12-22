@@ -52,6 +52,12 @@ test("glass styles of unused components are left out", async () => {
 test("an unknown look is a config error, and only the starter template chooses one", async () => {
   await assert.rejects(css({ look: "shiny" }), err => err.code === "E0900" && /"facet"/.test(err.message));
   const config = template => JSON.parse(templateFiles(template, "a", "1.0.0")["sinth.config.json"]);
-  assert.deepEqual(config("starter").ui, { look: "facet" });
+  assert.deepEqual(config("starter").ui, { look: "clear" });
   assert.equal(config("minimal").ui, undefined);
+});
+
+test("buttons are flat and the corners setting reaches every part of the clear look", async () => {
+  const text = await css({ look: "clear", theme: { radius: "0" } }, 'import { Button, Navbar } from "sinth:ui"\nNavbar(brand: "x")\nMain { Button { "x" } }');
+  assert.doesNotMatch(text, /\.ui-btn--(primary|secondary|danger)[^{}]*\{[^}]*inset 0 -\d/);
+  assert.match(text, /\.ui-navbar::before\s*\{[^}]*border-radius: ?var\(--ui-glass-radius\)/);
 });

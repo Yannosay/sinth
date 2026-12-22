@@ -8,7 +8,7 @@ Import what a file uses, `import { Button, Field, Modal } from "sinth:ui"`, or e
 
 Text, hover and link colors for light and dark mode are derived from `accent`. More options: `neutral` (tints the grays), `headingFont`, `monoFont`, `mode` (`auto` `light` `dark` `switch`; `switch` obeys `data-theme` on `<html>`) and `tokens` (`{ "--ui-button-radius": "99px" }`).
 
-Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated --ui-text --ui-muted --ui-border --ui-border-strong --ui-overlay --ui-accent --ui-accent-text --ui-accent-hover --ui-accent-strong --ui-success --ui-warning --ui-danger --ui-info --ui-radius --ui-radius-lg --ui-button-radius --ui-field-radius --ui-card-radius --ui-toggle-radius --ui-border-width --ui-control --ui-space --ui-width --ui-shadow --ui-shadow-lg --ui-card-shadow --ui-ring --ui-edge --ui-font --ui-heading-font --ui-mono --ui-text-size --ui-weight --ui-heading-weight --ui-ease`. Use them in your own styles too. `class` and `style` on a component go to its root element.
+Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated --ui-text --ui-muted --ui-border --ui-border-strong --ui-overlay --ui-accent --ui-accent-text --ui-accent-hover --ui-accent-strong --ui-success --ui-warning --ui-danger --ui-info --ui-radius --ui-radius-lg --ui-button-radius --ui-field-radius --ui-card-radius --ui-toggle-radius --ui-border-width --ui-control --ui-space --ui-width --ui-shadow --ui-shadow-lg --ui-card-shadow --ui-ring --ui-font --ui-heading-font --ui-mono --ui-text-size --ui-weight --ui-heading-weight --ui-ease`. Use them in your own styles too. `class` and `style` on a component go to its root element.
 
 ## Actions and feedback
 
@@ -55,7 +55,7 @@ Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated -
 | `Navbar` | `brand`, `brandHref`; links as children, slot `brand` |
 | `Panel` | `title`; floating surface for controls over a map or picture |
 
-The look is set once in `sinth.config.json`: `{ "ui": { "look": "facet" } }` (glass for floating surfaces), `"clear"`, `"frosted"` or `"plain"` (default, solid). Do not write your own `backdrop-filter` styles for library components.
+The look is set once in `sinth.config.json`: `{ "ui": { "look": "clear" } }` (thin glass, used by the starter template), `"facet"` (glass only on floating surfaces), `"frosted"` or `"plain"` (without the setting, solid). Do not write your own `backdrop-filter` styles for library components.
 | `Avatar` | `name`, `src`, `size`; initials without `src` |
 | `Kbd` | keyboard key, e.g. `Kbd { "Ctrl" }` |
 
