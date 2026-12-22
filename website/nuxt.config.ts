@@ -28,6 +28,7 @@ export default defineNuxtConfig({
   },
 
   app: {
+    buildAssetsDir: '/_assets/',
     head: {
       titleTemplate: '%s | Sinth',
       htmlAttrs: { lang: 'en' },

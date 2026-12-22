@@ -115,7 +115,7 @@ The skill is also in this package under [`skills/sinth/`](./skills/sinth). See [
 
 ## Links
 
-Documentation source: [docs/](./docs) · [Changelog](./CHANGELOG.md) · [Discord](https://discord.gg/SUvcrafTQm) · [Issues](https://github.com/Yannosay/sinth/issues) · [Security](./SECURITY.md) · [Contributing](./CONTRIBUTING.md)
+Documentation source: [docs/](./docs) · [Changelog](./CHANGELOG.md) · [Issues](https://github.com/Yannosay/sinth/issues) · [Security](./SECURITY.md) · [Contributing](./CONTRIBUTING.md)
 
 ## License
 

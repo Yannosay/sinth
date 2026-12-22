@@ -18,7 +18,6 @@
           <a href="https://github.com/Yannosay/sinth/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="site-footer__nav-link">Changelog</a>
           <a href="https://www.npmjs.com/package/@yannosay/sinth" target="_blank" rel="noopener noreferrer" class="site-footer__nav-link">npm</a>
           <a href="https://github.com/Yannosay/sinth" target="_blank" rel="noopener noreferrer" class="site-footer__nav-link">GitHub</a>
-          <a href="https://discord.gg/SUvcrafTQm" target="_blank" rel="noopener noreferrer" class="site-footer__nav-link">Discord</a>
           <a href="https://yannosay.com" target="_blank" rel="noopener noreferrer" class="site-footer__nav-link">Yannosay</a>
         </div>
       </div>

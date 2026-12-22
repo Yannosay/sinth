@@ -27,14 +27,6 @@
         >
           GitHub
         </a>
-        <a
-          href="https://discord.gg/SUvcrafTQm"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="site-nav__link site-nav__link--optional"
-        >
-          Discord
-        </a>
       </div>
     </nav>
   </header>
@@ -90,12 +82,6 @@
 
   &.site-nav__link--active {
     color: var(--fg);
-  }
-}
-
-.site-nav__link--optional {
-  @media (max-width: 479px) {
-    display: none;
   }
 }
 
