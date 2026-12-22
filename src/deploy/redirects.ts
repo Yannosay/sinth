@@ -62,7 +62,7 @@ export function matchRedirect(rules: Redirect[], sitePath: string, search = ""):
     const m = c.regex.exec(sitePath);
     if (!m) continue;
     let to = r.to;
-    for (const [name, i] of byLength(c.names)) to = to.split(":" + name).join(encodeURI(m[i + 1] ?? ""));
+    for (const [name, i] of byLength(c.names)) to = to.split(":" + name).join(encodeURI(m[i + 1] ?? "").replace(/[?#]/g, encodeURIComponent));
     if (search && !to.includes("?")) to += search;
     return { location: to.replace(/[^\x21-\x7e]+/g, encodeURI), status: r.status };
   }
@@ -74,12 +74,18 @@ export function redirectsFile(rules: Redirect[], base: string): string {
   return rules.map(r => `${withBase(r.from, base)} ${withBase(r.to, base)} ${r.status}`).join("\n") + "\n";
 }
 
-/** Extra rules for a `_headers` file. */
-export function headerRulesFile(rules: HeaderRules, base: string): string {
+/**
+ * Extra rules for a `_headers` file. Cloudflare joins the values of a header that several rules set,
+ * so a rule first removes what an earlier one may have set (`! Name`). Elsewhere the later rule wins.
+ */
+export function headerRulesFile(rules: HeaderRules, base: string, defaults: Iterable<string>, cloudflare: boolean): string {
   const out: string[] = [];
+  const seen = new Set([...defaults].map(name => name.toLowerCase()));
   for (const [pattern, headers] of Object.entries(rules)) {
     out.push(withBase(pattern, base));
+    if (cloudflare) for (const k of Object.keys(headers)) if (seen.has(k.toLowerCase())) out.push(`  ! ${k}`);
     for (const [k, v] of Object.entries(headers)) out.push(`  ${k}: ${v}`);
+    for (const k of Object.keys(headers)) seen.add(k.toLowerCase());
     out.push("");
   }
   return out.join("\n");

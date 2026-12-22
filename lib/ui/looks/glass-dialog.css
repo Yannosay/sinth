@@ -1,0 +1,10 @@
+.ui-modal__dialog {
+  --ui-surface: var(--ui-glass-fill);
+  background: color-mix(in srgb, var(--ui-glass) 88%, transparent);
+  -webkit-backdrop-filter: blur(var(--ui-glass-blur)) saturate(var(--ui-glass-saturate));
+  backdrop-filter: blur(var(--ui-glass-blur)) saturate(var(--ui-glass-saturate));
+  border: 0;
+  border-radius: var(--ui-glass-radius);
+  box-shadow: inset 0 1px 0 var(--ui-glass-line), 0 0 0 1px var(--ui-glass-rim), 0 14px 34px -14px rgb(0 0 0 / 0.42);
+}
+.ui-modal__footer { background: none; }

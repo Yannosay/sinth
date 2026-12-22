@@ -6,7 +6,7 @@ description: Frequently asked questions.
 # FAQ
 
 **Does Sinth need a framework or runtime on the server?**
-No. The output is HTML, CSS and JavaScript that any web host can serve. If your project has server functions, they run on Cloudflare or on [your own server](../production/self-hosting.md).
+No. The output is HTML, CSS and JavaScript that any web host can serve. If your project has server functions, they run on [your own server](../production/self-hosting.md), Cloudflare, Vercel or Netlify.
 
 **Can I use npm packages?**
 Yes. Install them and import them. They are bundled and tree-shaken.
@@ -18,7 +18,7 @@ Import `.ts` files directly; they are compiled during bundling. Sinth itself has
 With `query()` from `sinth:data`, or with `fetch` in `onMount`, an event handler or an `async function`. See [Fetching data](../full-stack/data-fetching.md).
 
 **Can Sinth do server-side code and APIs?**
-Yes. Files in `functions/` are API routes that run in the dev server, on Cloudflare Pages or Workers, and on your own server. See [Server functions](../full-stack/functions.md).
+Yes. Files in `functions/` are API routes that run in the dev server, on your own server, and on Cloudflare, Vercel and Netlify. See [Server functions](../full-stack/functions.md).
 
 **Can pages update in real time?**
 Yes. A server route publishes to a channel and every open page receives it. See [Live data](../full-stack/live-data.md).
@@ -39,7 +39,7 @@ No. Links between your pages are swapped in place, with prefetching. Add `dataRe
 Set `"base": "/docs/"`. The dev server and `sinth preview` serve the site under that path too.
 
 **How does Sinth compare to React, Vue or Svelte?**
-Sinth is a language and toolchain rather than a library: routing, prerendering, scoped styles, type checking, a component library and deployment are built in, and the output is plain HTML with a small runtime. Like Svelte it compiles components ahead of time; like Astro it prerenders every page; like Vue it makes state reactive without extra API calls.
+Sinth is a language and toolchain rather than a library: routing, prerendering, scoped styles, type checking, a component library and deployment are built in, and the output is plain HTML with a runtime of at most 6 kB gzipped. Like Svelte it compiles components ahead of time; like Astro it prerenders every page; like Vue it makes state reactive without extra API calls.
 
 **Do I have to open-source my site because Sinth is AGPL?**
 No. Sinth is licensed under the AGPL-3.0 with a [runtime exception](https://github.com/Yannosay/sinth/blob/main/RUNTIME-EXCEPTION.md): the HTML, CSS and JavaScript that Sinth generates, including the Sinth code bundled into your pages and your server, can be used and licensed however you like. The AGPL applies when you modify or redistribute Sinth itself.

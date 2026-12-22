@@ -30,8 +30,12 @@ description: All sinth.config.json options.
   "redirects": { "/old": "/new", "/blog/:slug": "/posts/:slug" },
   "headers": { "/api/*": { "Cache-Control": "no-store" } },
   "allowedHosts": [".ngrok.app"],
-  "server": { "port": 3000, "host": "0.0.0.0", "trustProxy": false, "maxBodyMb": 10, "external": [] },
+  "server": { "port": 3000, "host": "0.0.0.0", "trustProxy": false, "maxBodyMb": 10, "drainSeconds": 0, "external": [] },
   "budgets": { "js": 60, "css": 30 },
+  "accessibility": "warn",
+  "policy": { "licenses": ["MIT", "Apache-2.0", "ISC", "BSD-3-Clause"], "hosts": ["cdn.example.com"] },
+  "errorReporting": false,
+  "ui": { "look": "plain" },
   "cloudflare": { "projectName": "my-site", "accountId": "…", "productionBranch": "main", "domains": ["www.example.com"] },
   "development": { "sourcemap": true },
   "production": { "minify": true }
@@ -53,7 +57,7 @@ description: All sinth.config.json options.
 | `sourcemap` | `true` in dev | Emit source maps |
 | `port` / `host` | `3000` / `127.0.0.1` | Dev server address |
 | `previewPort` | `4000` | Preview server port |
-| `target` | modern browsers | esbuild targets for JS and CSS |
+| `target` | `es2020`, `chrome90`, `firefox90`, `safari15`, `edge90` | Oldest browsers the output is compiled for (esbuild targets for JS and CSS) |
 | `router` | `true` | [Client-side navigation](../getting-started/pages-and-routing.md#client-side-navigation) between pages; `false` uses full page loads |
 | `security.headers` | `true` | Security and caching headers (`_headers`, or the Vercel config on `platform: "vercel"`) |
 | `security.hsts` | `false` | Send `Strict-Transport-Security` for one year, including subdomains. Turn it on once the whole domain runs on HTTPS |
@@ -63,6 +67,10 @@ description: All sinth.config.json options.
 | `allowedHosts` | `[]` | Host names the dev and preview servers answer to besides `localhost` and IP addresses. A leading dot allows subdomains (`".ngrok.app"`); `true` allows any host |
 | `server` | see above | The production server used by `sinth serve` and `platform: "node"` (see [Self-hosting](../production/self-hosting.md#settings)) |
 | `budgets` | `{}` | Largest size per page in kB, uncompressed: `js`, `css` and `html`. The build fails with E0806 and names the pages when one is exceeded |
+| `accessibility` | `"warn"` | [Accessibility checks](../production/accessibility.md): `"warn"`, `"error"` (fails `sinth check` and `sinth build`) or `false` |
+| `policy` | `{}` | [Licenses and hosts](#policy) the site may use |
+| `ui.look` | `"plain"` | Look of `sinth:ui`: `plain`, `facet`, `clear` or `frosted` (see [Looks](../components/sinth-ui.md#looks)) |
+| `errorReporting` | `false` | Sends errors in visitors' browsers to the log of the Sinth server (`true`) or to a route such as `"/api/errors"` (see [Browser errors](../production/self-hosting.md#browser-errors)) |
 | `cloudflare` | `{}` | Deployment settings: `projectName`, `accountId`, `productionBranch` and `domains`, custom domains `sinth deploy` attaches (see [Deploying](../production/deploy.md#custom-domains)) |
 | `development` / `production` | none | Overrides per mode |
 
@@ -95,7 +103,25 @@ The build writes what each host understands: a `_redirects` file on Cloudflare (
 }
 ```
 
-`*` matches any characters. These headers are added to the security headers on Cloudflare, Netlify and Vercel, and `sinth preview` serves them. A `_headers` file in `public/` is appended to the generated one, so both apply.
+`*` matches any characters. These headers are added to the security headers on Cloudflare, Netlify, Vercel and your own server, and `sinth preview` serves them. When a rule names a header that is already set, such as `Content-Security-Policy`, its value replaces the earlier one for these paths, so a single page can have a looser or stricter policy than the rest of the site. When several rules match, the last one wins. A `_headers` file in `public/` is appended to the generated one, so both apply.
+
+## Policy
+
+```json
+{
+  "policy": {
+    "licenses": ["MIT", "Apache-2.0", "ISC", "BSD-2-Clause", "BSD-3-Clause"],
+    "licenseExceptions": ["some-reviewed-package"],
+    "hosts": ["cdn.example.com", "*.images.example.com"]
+  }
+}
+```
+
+- `licenses`: the build fails (E0807) when an npm package with code in the browser bundle has another license. Names are [SPDX identifiers](https://spdx.org/licenses/); expressions such as `(MIT OR GPL-3.0-only)` are understood. A package that declares no license counts as `UNKNOWN`. Packages used only by `functions/` or by your tools are not checked.
+- `licenseExceptions`: packages allowed regardless, after a review.
+- `hosts`: the build fails (E0808) when a prerendered page loads something from another host. `*.example.com` covers subdomains, not `example.com` itself. Links to other websites are always allowed. Addresses that only a script knows cannot be seen at build time, so the generated Content Security Policy is narrowed to the same hosts and the browser blocks them. A `csp` you write yourself is not changed.
+
+A license check compares names. It does not replace legal advice.
 
 ## Environment variables
 

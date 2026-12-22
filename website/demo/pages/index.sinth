@@ -1,0 +1,89 @@
+import * as UI from "sinth:ui"
+import map from "../lib/map.ts?build"
+import { stage, draggable } from "../lib/stage.ts"
+import glass from "../../../lib/ui/looks/glass.css?raw"
+import dialogs from "../../../lib/ui/looks/glass-dialog.css?raw"
+import fallback from "../../../lib/ui/looks/glass-fallback.css?raw"
+import facet from "../../../lib/ui/looks/facet.css?raw"
+import clear from "../../../lib/ui/looks/clear.css?raw"
+import frosted from "../../../lib/ui/looks/frosted.css?raw"
+
+title = "Looks of sinth:ui"
+robots = "noindex"
+
+var bool traffic = true
+var bool dialog = false
+var str driver = ""
+var num x = 0
+var num y = 0
+var num zoom = 1
+var obj area = null
+
+function clamp(num value, num limit) -> num {
+  return Math.min(limit, Math.max(-limit, value))
+}
+
+onMount {
+  return stage({ plain: "", facet: facet + glass + fallback, clear: glass + clear + dialogs + fallback, frosted: frosted + glass + dialogs + fallback }, "facet")
+}
+onMount { return draggable(area, (dx, dy) => { x = clamp(x + dx, 260 * zoom); y = clamp(y + dy, 120 * zoom) }) }
+
+UI.Navbar(brand: "Nordhafen Tours", brandHref: "#") {
+  UI.Dropdown(label: "Export", align: "end") {
+    UI.Button(variant: "ghost", onClick: UI.toast("Tour list exported", "success")) { "Tour list" }
+    UI.Button(variant: "ghost", onClick: UI.toast("2 tours have no driver", "warning")) { "Driver hours" }
+    UI.Button(variant: "ghost", onClick: UI.toast("Printer not found", "danger")) { "Print" }
+  }
+}
+
+Main {
+  Div(class: { map: true, "map--quiet": !traffic }, ref: area) {
+    -- sinth-ignore W0301: the map is drawn by lib/map.ts in this project
+    Div(class: "map__art", ariaHidden: "true", html: map, style: { transform: f"translate({x}px, {y}px) scale({zoom})" })
+  }
+  Div(class: "tour") {
+    UI.Panel(title: "Tour T-2404") {
+      Paragraph { "4 stops, back at 15:10" }
+      UI.Toggle(label: "Show traffic", checked: traffic)
+      Div(class: "tour__actions") {
+        UI.Button(onClick: dialog = true) { "Assign driver" }
+        UI.Button(variant: "secondary", onClick: UI.toast("Route shared with Mira Novak", "success")) { "Share" }
+      }
+    }
+  }
+  Div(class: "zoom") {
+    UI.Panel {
+      Button(type: "button", ariaLabel: "Zoom in", disabled: zoom >= 1.75, onClick: zoom += 0.25) { "+" }
+      Button(type: "button", ariaLabel: "Zoom out", disabled: zoom <= 1, onClick: zoom -= 0.25) { "−" }
+    }
+  }
+}
+
+UI.Modal(title: "Assign driver", open: dialog, width: "26rem") {
+  Paragraph { "Tour T-2404 starts at 08:30. The driver gets a message with the route." }
+  UI.Select(label: "Driver", value: driver, options: ["Aylin Kaya", "Jonas Weber", "Mira Novak"], placeholder: "Choose a driver")
+  slot(name: "footer") {
+    UI.Button(variant: "secondary", onClick: dialog = false) { "Cancel" }
+    UI.Button(disabled: driver == "", onClick: { dialog = false; UI.toast(driver + " drives T-2404", "success") }) { "Assign" }
+  }
+}
+UI.Toaster()
+
+style {
+  :root { --land: "#e9ece4"; --block: "#dfe3d8"; --park: "#c5d9b7"; --water: "#a9cfe2"; --road: "#ffffff"; --road-edge: "#ccd2c8"; --route: "var(--ui-accent)"; --map-ink: "#46545a" }
+  dark { :root { --land: "#1b2629"; --block: "#223034"; --park: "#234034"; --water: "#16394b"; --road: "#3a4a50"; --road-edge: "#141c1f"; --map-ink: "#b4c3c9" } }
+  html, body { height: "100%"; overflow: "hidden" }
+  main { position: "fixed"; inset: "0" }
+  .map { position: "absolute"; inset: "0"; overflow: "hidden"; background: "var(--land)"; cursor: "grab"; touchAction: "pan-y"; userSelect: "none"; &:active { cursor: "grabbing" } }
+  .map__art { position: "absolute"; inset: "-9rem -20rem"; pointerEvents: "none" }
+  .map .traffic { transition: "opacity 0.25s" }
+  .map--quiet .traffic { opacity: "0" }
+  .map__art svg { display: "block"; width: "100%"; height: "100%"; maxWidth: "none" }
+  .tour { position: "absolute"; left: "clamp(1rem, 4vw, 2.5rem)"; top: "6rem"; width: "min(19rem, calc(100% - 2rem))" }
+  .tour p { margin: "0 0 0.9rem" }
+  .tour__actions { display: "flex"; gap: "0.5rem"; marginTop: "1.1rem" }
+  .zoom { position: "absolute"; right: "clamp(1rem, 4vw, 2.5rem)"; bottom: "1.5rem" }
+  .zoom .ui-panel { padding: "0"; display: "grid" }
+  .zoom button { width: "2.75rem"; height: "2.75rem"; font: "inherit"; fontSize: "1.35rem"; color: "var(--ui-text)"; background: "none"; border: "0"; cursor: "pointer"; &:disabled { opacity: "0.4"; cursor: "default" } }
+  @media (max-width: 600px) { .zoom { bottom: "5.5rem" } }
+}

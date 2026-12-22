@@ -77,6 +77,24 @@
             "html": { "type": "number", "exclusiveMinimum": 0 }
           }
         },
+        "accessibility": { "enum": ["warn", "error", false], "default": "warn", "description": "What to do with accessibility problems found in prerendered pages" },
+        "policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What the site may contain. The build fails when it does not comply",
+          "properties": {
+            "licenses": { "type": "array", "items": { "type": "string" }, "description": "SPDX licenses allowed for npm packages in the browser bundle" },
+            "licenseExceptions": { "type": "array", "items": { "type": "string" }, "description": "Packages that were reviewed and may have another license" },
+            "hosts": { "type": "array", "items": { "type": "string" }, "description": "Hosts besides the site itself that pages may contact, like \"cdn.example.com\" or \"*.example.com\"" }
+          }
+        },
+        "ui": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Options of the sinth:ui library",
+          "properties": { "look": { "enum": ["plain", "facet", "clear", "frosted"], "default": "plain", "description": "plain: solid surfaces. facet: glass on bars, menus, notifications and panels. clear: thin glass with large corners, dialogs too. frosted: milky glass, dialogs too" } }
+        },
+        "errorReporting": { "type": ["boolean", "string"], "default": false, "description": "Send errors in visitors' browsers to the log of the Sinth server (true) or to a route like \"/api/errors\"" },
         "allowedHosts": {
           "description": "Host names the dev and preview servers answer to besides localhost and IP addresses (a leading dot allows subdomains), or true for any",
           "oneOf": [{ "type": "boolean", "const": true }, { "type": "array", "items": { "type": "string" } }]
@@ -89,7 +107,7 @@
     "$schema": { "type": "string" },
     "platform": {}, "srcDir": {}, "outDir": {}, "pagesDir": {}, "publicDir": {}, "staticDirs": {}, "libraryPaths": {}, "site": {}, "base": {},
     "minify": {}, "sourcemap": {}, "port": {}, "host": {}, "previewPort": {}, "target": {}, "router": {}, "security": {},
-    "redirects": {}, "headers": {}, "allowedHosts": {}, "server": {}, "budgets": {},
+    "redirects": {}, "headers": {}, "allowedHosts": {}, "server": {}, "budgets": {}, "accessibility": {}, "policy": {}, "errorReporting": {}, "ui": {},
     "cloudflare": {
       "type": "object",
       "additionalProperties": false,

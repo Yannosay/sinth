@@ -1,11 +1,11 @@
 ---
 title: Server functions
-description: API routes and server code in functions/, from development to Cloudflare or your own server.
+description: API routes and server code in functions/, from development to your own server, Cloudflare, Vercel or Netlify.
 ---
 
 # Server functions
 
-Files in `functions/` are server routes. They run in `sinth dev` and `sinth preview`, and deploy with `sinth deploy`, unchanged, to [Cloudflare Pages Functions](https://developers.cloudflare.com/pages/functions/) or, with `"platform": "cloudflare-workers"`, to a Cloudflare Worker that Sinth bundles for you. With `"platform": "node"` they run on [your own server](../production/self-hosting.md). They use the standard Fetch API (`Request`, `Response`, `URL`, `Headers`), so there is nothing Sinth-specific to learn.
+Files in `functions/` are server routes. They run in `sinth dev` and `sinth preview`, and unchanged on [your own server or container](../production/self-hosting.md), Cloudflare Pages and Workers, Vercel and Netlify. File names and handlers follow the conventions of [Cloudflare Pages Functions](https://developers.cloudflare.com/pages/functions/) on every host. They use the standard Fetch API (`Request`, `Response`, `URL`, `Headers`), so there is nothing Sinth-specific to learn.
 
 ```
 my-site/
@@ -104,7 +104,7 @@ export const onRequest = async ({ next }) => {
 
 ## Secrets and environment variables
 
-Locally, `env` contains the variables in `.dev.vars` (and `.env`), written as `KEY=value` lines. Keep these files out of git. In production, set variables and bindings (KV, D1, R2, ...) in the Cloudflare dashboard or with Wrangler; they appear on `env` with the same names.
+Locally, `env` contains the variables in `.dev.vars` (and `.env`), written as `KEY=value` lines. Keep these files out of git. In production, set variables on your server or in the dashboard of your host; they appear on `env` with the same names, as do Cloudflare bindings (KV, D1, R2, ...).
 
 ```
 # .dev.vars
@@ -133,4 +133,28 @@ export const onRequestGet: PagesFunction<Env> = ({ env }) => new Response(env.AP
 - `sinth preview` serves the production build together with `functions/`.
 - `sinth deploy` uploads `dist/`. On Cloudflare Pages, Wrangler compiles `functions/` into Pages Functions; on Cloudflare Workers, `sinth build` bundles them into `.sinth/deploy/worker.js`, which only runs for URLs a function can answer.
 
-Functions need a host that runs them: Cloudflare Pages, Cloudflare Workers and your own server run them as they are. On Vercel, Netlify and purely static hosts (GitHub Pages, S3, nginx), the build warns (W0810); deploy the API separately and call it by its URL.
+- For Vercel and Netlify, `sinth build` bundles them into one function of that host.
+- For your own server, they are part of `server.mjs`. See [Self-hosting](../production/self-hosting.md).
+
+Purely static hosts (GitHub Pages, S3) cannot run functions, and the build warns (W0810). Deploy the API separately there and call it by its URL.
+
+## Rate limits
+
+`rateLimit()` from `@yannosay/sinth/server` limits how often something may happen, such as sign-in attempts per address:
+
+```ts
+import { rateLimit } from "@yannosay/sinth/server";
+
+const attempts = rateLimit({ limit: 5, window: 60 });
+
+export const onRequestPost = async ({ request }) => {
+  const client = request.headers.get("x-real-ip") ?? "unknown";
+  const { allowed, retryAfter } = attempts.check(client);
+  if (!allowed) return new Response("Too many attempts", { status: 429, headers: { "Retry-After": String(retryAfter) } });
+  return signIn(request);
+};
+```
+
+`check(key)` counts one attempt, and `reset(key)` forgets them, for example after a successful sign-in. Sinth sets `x-real-ip` to the address of the visitor in development, on your own server (behind a proxy, turn on [`trustProxy`](../production/self-hosting.md#settings)), on Vercel and on Netlify. On Cloudflare, use `cf-connecting-ip`.
+
+The counts are kept in the memory of one process. With several instances, and on Cloudflare, Vercel and Netlify, each instance counts for itself, so add a limit in your proxy or at your host there.

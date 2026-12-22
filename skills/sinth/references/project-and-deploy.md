@@ -8,7 +8,7 @@ my-site/
 ├─ components/         reusable components
 ├─ assets/             copied to dist/assets/
 ├─ public/             copied to the output root (robots.txt, favicon.ico)
-├─ functions/          server routes (Cloudflare Pages Functions conventions)
+├─ functions/          server routes, the same on every host that runs functions
 ├─ sinth.config.json   optional
 └─ package.json
 ```
@@ -54,7 +54,7 @@ Redirects and headers work the same in `sinth dev`, `sinth preview` and on every
 
 The dev and preview servers answer only to localhost and IP addresses; tunnels need `"allowedHosts": [".ngrok.app"]`.
 
-Other options: `srcDir`, `outDir` (default `dist`), `pagesDir`, `publicDir`, `staticDirs`, `base`, `minify`, `router`, `security.headers`, `security.csp`, `security.hsts`, `server`, `budgets` (kB per page: `js`, `css`, `html`). Full list: https://sinth.yannosay.com/docs/tooling/configuration
+Other options: `srcDir`, `outDir` (default `dist`), `pagesDir`, `publicDir`, `staticDirs`, `base`, `minify`, `router`, `security.headers`, `security.csp`, `security.hsts`, `server`, `budgets` (kB per page: `js`, `css`, `html`), `accessibility` (`"warn"`, `"error"`, `false`), `policy` (`licenses`, `licenseExceptions`, `hosts`), `ui.look` (`plain`, `facet`, `clear`, `frosted`), `errorReporting` (`true` on `platform: "node"`, or a route such as `"/api/errors"`). `sinth build --report` writes packages, licenses, hosts, sizes and checksums as JSON. Full list: https://sinth.yannosay.com/docs/tooling/configuration
 
 ## Platforms
 
@@ -62,14 +62,16 @@ Other options: `srcDir`, `outDir` (default `dist`), `pagesDir`, `publicDir`, `st
 |---|---|---|---|
 | `cloudflare` (default) | `dist/` with `_headers` | Cloudflare Pages via Wrangler | yes (Pages Functions) |
 | `cloudflare-workers` | `dist/` plus `.sinth/deploy/wrangler.json` (and a Worker when `functions/` exists) | `wrangler deploy` | yes (bundled into the Worker) |
-| `vercel` | `.vercel/output/` (Build Output API: clean URLs, headers, 404) | `vercel deploy --prebuilt` | no |
-| `netlify` | `dist/` with `_headers` | `netlify deploy` | no |
+| `vercel` | `.vercel/output/` (Build Output API: clean URLs, headers, 404) | `vercel deploy --prebuilt` | yes (one Vercel Function) |
+| `netlify` | `dist/` with `_headers`, and `.netlify/v1/` with the function | `netlify deploy` | yes (one Netlify Function) |
 | `github-pages` | `dist/` with `.nojekyll` | none: publish with GitHub Actions | no |
 | `node` | `dist/` plus `.sinth/deploy/` (one `server.mjs` with the functions, the site, a Dockerfile) | none: `node .sinth/deploy/server.mjs` or `docker build .sinth/deploy` | yes |
 | `static` | `dist/` | none: upload `dist/` anywhere | no |
 
 - Deploying needs the user's own login for the host (`npx wrangler@4 login`, `npx vercel login`, `npx netlify-cli login`) or a CI token (`CLOUDFLARE_API_TOKEN` plus `CLOUDFLARE_ACCOUNT_ID`, `VERCEL_TOKEN`, `NETLIFY_AUTH_TOKEN` plus `NETLIFY_SITE_ID`). Never ask the user to paste tokens into the chat.
 - `sinth deploy --preview` makes a preview deployment instead of production.
+- On Vercel and Netlify, a `_middleware` file sends every request through the function; `server.external` is an error there (E0803).
+- `rateLimit({ limit, window })` from `@yannosay/sinth/server`: `check(key)` returns `{ allowed, remaining, retryAfter }`. Counts per process.
 - On GitHub Pages under a repository path, set `"base": "/repo-name/"`.
 - With your own `wrangler.json`/`wrangler.jsonc`/`wrangler.toml` in the root, `sinth deploy` uses it. Point `assets.directory` at `dist`, and for functions set `"main": ".sinth/deploy/worker.js"` and `"assets": { "binding": "ASSETS" }`.
 
@@ -106,3 +108,10 @@ In the page: `onMount { return live("/api/orders", (data) => { orders = data }) 
 ## Desktop apps (opt-in)
 
 `npx sinth desktop init --name "App" --identifier com.acme.app` adds `src-tauri/` (Tauri 2). `sinth desktop dev` opens the app with hot reload; `sinth desktop build` writes installers to `src-tauri/target/release/bundle` (needs Rust). Native features come from `sinth:desktop`: `isDesktop()`, `pickFile(accept)` (resolves `{ name, path, text }` or null), `saveFile(name, contents)`, `notify(title, body)`, `confirmDialog(message, title)`, `setTitle(title)`, `openExternal(url)`. Each also works in a browser, so do not branch on `isDesktop()` just to call them. Keep `capabilities/default.json` minimal; never add broad `fs` scopes.
+
+## Content and generated files
+
+- `import posts from "./posts.ts?build"` runs a module at build time and inlines the plain data it returns. Use it with `paths` for blogs and documentation. A page that only does `const post = posts.find(...)` ships just that post.
+- `pages/feed.xml.ts` with a default export returning text, bytes or an object creates `/feed.xml`.
+- `new Worker(new URL("./x.ts", import.meta.url))` and `await import("./x")` in `.ts` files are bundled into their own files.
+- Accept a checked warning on the line above it: `-- sinth-ignore W0301: reason`. Do not add one to hide a problem.

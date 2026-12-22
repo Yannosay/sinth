@@ -1,0 +1,2 @@
+:root { --ui-glass-opacity: 76%; --ui-glass-blur: 22px; --ui-glass-saturate: 1.5; --ui-glass-radius: 16px; --ui-glass-radius-sm: 12px; }
+@media (prefers-color-scheme: dark) { :root { --ui-glass-opacity: 80%; } }

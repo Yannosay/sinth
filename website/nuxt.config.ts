@@ -18,8 +18,13 @@ function skillRoutes(dir: string, prefix = '/skills'): string[] {
     return dir === skillsDir ? [] : [`${prefix}/${name}`]
   })
 }
-const description = 'Sinth is a compiled, type-checked language for websites and web apps: reactive components, file-based routing, prerendered pages, API routes, live updates and one-command deploys or self-hosting.'
+const description = 'Sinth is a compiled, type-checked language for websites and web apps: reactive components, file-based routing, prerendered pages, API routes, live updates, and builds for your own servers, containers and the common hosts.'
 
+
+/** Highlighted lines of a sample; `.line` elements can be revealed one by one. */
+function highlightLines(code: string, language: string): string[] {
+  return hljs.highlight(code.trimEnd(), { language }).value.split(/\r?\n/)
+}
 
 const highlightedSamples = {
   name: 'sinth-highlighted-samples',
@@ -27,8 +32,11 @@ const highlightedSamples = {
   load(id: string) {
     const [file, query] = id.split('?')
     if (query !== 'highlight' || !file) return
-    const language = file.split('.').at(-2) ?? 'plaintext'
-    const lines = hljs.highlight(readFileSync(file, 'utf-8').trimEnd(), { language }).value.split(/\r?\n/)
+    if (file.endsWith('checks.json')) {
+      const cases = JSON.parse(readFileSync(file, 'utf-8')) as { source: string; fix: string }[]
+      return `export default ${JSON.stringify(cases.map(c => ({ ...c, lines: highlightLines(c.source, 'sinth'), fixed: highlightLines(c.fix, 'sinth')[0] })))}`
+    }
+    const lines = highlightLines(readFileSync(file, 'utf-8'), file.split('.').at(-2) ?? 'plaintext')
     const html = lines.length === 1 ? lines[0] : lines.map((line, i) => `<span class="line" style="--line:${i}">${line}</span>`).join('')
     return `export default ${JSON.stringify(html)}`
   }

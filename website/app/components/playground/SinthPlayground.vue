@@ -1,6 +1,6 @@
 <template>
-  <div class="playground" :class="{ 'playground--compact': compact }">
-    <div class="playground__bar">
+  <div class="playground" :class="[`playground--${options.view}`, { 'playground--compact': compact }]">
+    <div v-if="options.bar" class="playground__bar">
       <template v-if="!compact">
         <label class="playground__select">
           <span class="visually-hidden">Example</span>
@@ -11,8 +11,9 @@
         </label>
         <button type="button" class="playground__btn" @click="share">{{ shareLabel }}</button>
         <button type="button" class="playground__btn" @click="reset">Reset</button>
+        <button type="button" class="playground__btn" @click="embedding = true">Embed</button>
       </template>
-      <span v-else class="playground__title">index.sinth</span>
+      <span v-else class="playground__title">{{ options.title }}</span>
       <span class="playground__status" :class="`playground__status--${status}`">{{ statusText }}</span>
       <span class="playground__spacer" />
       <span v-if="version" class="playground__version">Sinth {{ version }}</span>
@@ -20,12 +21,12 @@
     </div>
 
     <div class="playground__panes">
-      <section class="playground__pane playground__pane--editor" aria-label="Sinth source">
-        <CodeEditor v-model="code" label="Sinth source code" />
+      <section v-if="options.view !== 'preview'" class="playground__pane playground__pane--editor" aria-label="Sinth source">
+        <CodeEditor v-model="code" label="Sinth source code" :readonly="options.readonly" />
       </section>
 
-      <section class="playground__pane playground__pane--output" aria-label="Output">
-        <div ref="tabList" class="playground__tabs" role="tablist">
+      <section v-show="options.view !== 'code'" class="playground__pane playground__pane--output" aria-label="Output">
+        <div v-show="tabs.length > 1" ref="tabList" class="playground__tabs" role="tablist">
           <span class="playground__marker" :style="marker" aria-hidden="true" />
           <button
             v-for="tab in tabs"
@@ -66,34 +67,41 @@
         </div>
       </section>
     </div>
+    <pre v-if="options.view === 'code' && error" class="playground__failure" role="alert">{{ error }}</pre>
+    <EmbedDialog v-if="embedding" :code="code" @close="embedding = false" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CodeEditor from '~/components/playground/CodeEditor.vue'
+import EmbedDialog from '~/components/playground/EmbedDialog.vue'
+import { EMBED_DEFAULTS, type EmbedOptions } from '~/playground/embed'
 import { EXAMPLES } from '~/playground/examples'
 import { bodyOf, previewDocument, type PreviewMessage, type PreviewPayload } from '~/playground/preview'
 import { codeFromHash, encodeCode } from '~/playground/share'
 import type { CompileResponse } from '~/playground/compiler.worker'
 
-const props = withDefaults(defineProps<{ compact?: boolean; initialCode?: string }>(), { compact: false, initialCode: '' })
+const props = withDefaults(defineProps<{ compact?: boolean; initialCode?: string; options?: EmbedOptions }>(), { compact: false, initialCode: '', options: () => EMBED_DEFAULTS })
+const emit = defineEmits<{ status: [ok: boolean, error: string]; change: [code: string] }>()
 
 const route = useRoute()
 const STORAGE_KEY = 'sinth-playground:code'
 const DEFAULT_CODE = EXAMPLES[0]?.code ?? ''
 
-const tabs = [
+const ALL_TABS = [
   { id: 'preview', label: 'Preview' },
   { id: 'html', label: 'HTML' },
   { id: 'js', label: 'JS' },
   { id: 'css', label: 'CSS' },
   { id: 'console', label: 'Console' }
 ] as const
+const tabs = computed(() => ALL_TABS.filter(tab => props.options.tabs.includes(tab.id)))
+const embedding = ref(false)
 
 const code = ref(props.initialCode || DEFAULT_CODE)
 const exampleId = ref('')
-const activeTab = ref<(typeof tabs)[number]['id']>('preview')
+const activeTab = ref<(typeof ALL_TABS)[number]['id']>(tabs.value[0]?.id ?? 'preview')
 const version = ref('')
 const tabList = ref<HTMLElement | null>(null)
 const status = ref<'loading' | 'ok' | 'error'>('loading')
@@ -119,7 +127,7 @@ const statusText = computed(() => (status.value === 'loading' ? 'Compiling…' :
 function compile(): void {
   if (!worker) return
   status.value = 'loading'
-  worker.postMessage({ id: ++requestId, source: code.value })
+  worker.postMessage({ id: ++requestId, source: code.value, look: props.options.look })
 }
 
 function onWorkerMessage(event: MessageEvent): void {
@@ -134,10 +142,12 @@ function onWorkerMessage(event: MessageEvent): void {
   if (!data.ok) {
     status.value = 'error'
     error.value = data.error
+    emit('status', false, data.error)
     return
   }
   status.value = 'ok'
   error.value = ''
+  emit('status', true, '')
   warnings.value = data.warnings
   const entry = data.modules.find(m => m.id === data.entry)
   output.value = { html: data.html, js: entry?.js ?? '', css: data.css }
@@ -187,11 +197,17 @@ async function share(): Promise<void> {
 watch(code, value => {
   clearTimeout(timer)
   timer = setTimeout(compile, 250)
+  emit('change', value)
   if (!props.compact) {
     try { localStorage.setItem(STORAGE_KEY, value) } catch { /* storage unavailable */ }
   }
   void encodeCode(value).then(encoded => { playgroundHref.value = `/playground#code=${encoded}` })
 })
+
+watch(() => props.options.look, compile)
+watch(tabs, list => { if (!list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]?.id ?? 'preview' })
+
+defineExpose({ setCode(value: string): void { code.value = value } })
 
 onMounted(async () => {
   window.addEventListener('message', onFrameMessage)
@@ -223,7 +239,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: #120e19;
+  background: var(--code-bg);
   border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
@@ -249,7 +265,7 @@ onBeforeUnmount(() => {
 .playground__btn {
   font: inherit;
   color: var(--fg);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--control, rgba(255, 255, 255, 0.04));
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 0.35rem 0.65rem;
@@ -261,7 +277,7 @@ onBeforeUnmount(() => {
 
   &:hover {
     border-color: var(--line-strong);
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--control-hover, rgba(255, 255, 255, 0.07));
   }
 
   &:focus-visible {
@@ -280,8 +296,8 @@ onBeforeUnmount(() => {
 
   transition: color 0.2s;
 
-  &--ok { color: #86efac; }
-  &--error { color: #f87171; }
+  &--ok { color: var(--status-ok, #86efac); }
+  &--error { color: var(--status-error, #f87171); }
 }
 
 .playground__spacer {
@@ -311,9 +327,37 @@ onBeforeUnmount(() => {
 .playground--compact .playground__panes {
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
 
-  @media (min-width: 900px) {
+  @media (min-width: 640px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
+}
+
+.playground--code .playground__panes,
+.playground--preview .playground__panes {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.playground--compact .playground__pane--editor {
+  @media (min-width: 640px) {
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+}
+
+.playground.playground--code .playground__pane--editor { border: 0; }
+
+.playground__failure {
+  margin: 0;
+  max-height: 45%;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  font: 0.78rem/1.55 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #fecaca;
+  background: #1d1013;
 }
 
 .playground__pane {
@@ -337,7 +381,7 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   border-radius: 5px;
-  background: rgba(197, 139, 255, 0.14);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   transition: transform 0.28s var(--ease-out), width 0.28s var(--ease-out);
 }
 
@@ -410,8 +454,8 @@ onBeforeUnmount(() => {
   word-break: break-word;
   color: var(--fg-body);
 
-  &--warn { color: #fbbf24; }
-  &--error { color: #f87171; }
+  &--warn { color: var(--log-warn, #fbbf24); }
+  &--error { color: var(--status-error, #f87171); }
 }
 
 .playground__error,

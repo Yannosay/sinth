@@ -2,8 +2,8 @@ import * as vscode from "vscode";
 import * as cp from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { analyzeSource, enclosingCall, formatSinth, ParamInfo, SymbolInfo } from "./analysis";
-import { COMMON_ATTRS, DIRECTIVES, ELEMENTS, EVENT_MODIFIERS, EVENTS, KEYWORD_DOCS, META_KEYS, SINTH_UI, TYPES } from "./data";
+import { analyzeSource, enclosingCall, formatSinth, namespaceImports, ParamInfo, SymbolInfo } from "./analysis";
+import { COMMON_ATTRS, DIRECTIVES, ELEMENTS, EVENT_MODIFIERS, EVENTS, KEYWORD_DOCS, META_KEYS, SINTH_UI, SINTH_UI_FUNCTIONS, TYPES } from "./data";
 
 const SELECTOR: vscode.DocumentSelector = { language: "sinth" };
 const DOCS_URL = "https://sinth.yannosay.com/docs";
@@ -50,6 +50,69 @@ class WorkspaceIndex {
 }
 
 const index = new WorkspaceIndex();
+
+const UI_SOURCE = "sinth:ui";
+const UI_FUNCTIONS: readonly SymbolInfo[] = Object.values(SINTH_UI_FUNCTIONS).flatMap(f => analyzeSource(f.signature + " {}"));
+
+interface NamespaceMember {
+  source: string;
+  member: string;
+}
+
+/** Splits `UI.Button` into its import source and member, when `UI` is a namespace import of the document. */
+function namespaceMember(doc: vscode.TextDocument, name: string): NamespaceMember | undefined {
+  const [ns, member, ...rest] = name.split(".");
+  const source = member === undefined || rest.length ? undefined : namespaceImports(doc.getText()).get(ns);
+  return source === undefined ? undefined : { source, member };
+}
+
+/** Exported symbols of a relative .sinth import. */
+function moduleSymbols(doc: vscode.TextDocument, source: string): IndexedSymbol[] {
+  if (!source.startsWith(".")) return [];
+  const target = path.resolve(path.dirname(doc.uri.fsPath), source);
+  return index.inFile(vscode.Uri.file(target.endsWith(".sinth") ? target : target + ".sinth"));
+}
+
+/** The word at a position together with the namespace in front of it, like `UI.Button`. */
+function qualifiedName(doc: vscode.TextDocument, range: vscode.Range): string {
+  const before = doc.lineAt(range.start.line).text.slice(0, range.start.character).match(/([A-Za-z_$][\w$]*)\.$/);
+  return (before ? before[1] + "." : "") + doc.getText(range);
+}
+
+function componentSnippet(name: string, params: readonly ParamInfo[]): vscode.SnippetString {
+  const required = params.filter(p => !p.optional);
+  return new vscode.SnippetString(required.length
+    ? `${name}(${required.map((p, i) => `${p.name}: \${${i + 1}}`).join(", ")}) { $0 }`
+    : `${name} { $0 }`);
+}
+
+function memberCompletions(doc: vscode.TextDocument, source: string): vscode.CompletionItem[] {
+  const K = vscode.CompletionItemKind;
+  const items: vscode.CompletionItem[] = [];
+  if (source === UI_SOURCE) {
+    for (const [name, info] of Object.entries(SINTH_UI)) {
+      const it = new vscode.CompletionItem({ label: name, description: UI_SOURCE }, K.Module);
+      it.documentation = new vscode.MarkdownString(info.doc);
+      it.insertText = new vscode.SnippetString(`${name} { $0 }`);
+      items.push(it);
+    }
+    for (const [name, info] of Object.entries(SINTH_UI_FUNCTIONS)) {
+      const it = new vscode.CompletionItem({ label: name, description: UI_SOURCE }, K.Function);
+      it.detail = info.signature;
+      it.documentation = new vscode.MarkdownString(info.doc);
+      it.insertText = new vscode.SnippetString(`${name}($0)`);
+      items.push(it);
+    }
+    return items;
+  }
+  for (const sym of moduleSymbols(doc, source)) {
+    const it = new vscode.CompletionItem(sym.name, sym.kind === "component" ? K.Module : sym.kind === "function" ? K.Function : K.Variable);
+    it.detail = sym.signature;
+    if (sym.kind === "component") it.insertText = componentSnippet(sym.name, sym.params);
+    items.push(it);
+  }
+  return items;
+}
 let output: vscode.OutputChannel;
 const recentLog: string[] = [];
 
@@ -161,11 +224,16 @@ const completionProvider: vscode.CompletionItemProvider = {
     }
 
     const textBefore = doc.getText(new vscode.Range(new vscode.Position(Math.max(0, position.line - 40), 0), position));
+    const access = before.match(/(?:^|[^\w$.])([A-Za-z_$][\w$]*)\.\w*$/);
+    const accessed = access ? namespaceImports(doc.getText()).get(access[1]) : undefined;
+    if (accessed !== undefined) return memberCompletions(doc, accessed);
+
     const call = enclosingCall(textBefore);
-    if (call && /^[A-Z]/.test(call.name)) {
+    if (call && /^(?:\w+\.)?[A-Z]\w*$/.test(call.name)) {
       const already = new Set(Array.from(call.argText.matchAll(/(?:^|[,\n(]\s*)([A-Za-z][\w-]*)(?:\.\w+)*\s*:/g)).map(m => m[1]));
-      const user = index.findComponent(call.name);
-      const ui = SINTH_UI[call.name];
+      const qualified = namespaceMember(doc, call.name);
+      const user = qualified ? moduleSymbols(doc, qualified.source).find(s => s.kind === "component" && s.name === qualified.member) : index.findComponent(call.name);
+      const ui = SINTH_UI[qualified?.member ?? call.name];
       if (user) {
         user.params.forEach((p, i) => {
           if (already.has(p.name)) return;
@@ -175,7 +243,7 @@ const completionProvider: vscode.CompletionItemProvider = {
           it.detail = p.optional ? "optional" : "required";
           items.push(it);
         });
-      } else if (ui && importedNames(doc.getText()).get(call.name) === "sinth:ui") {
+      } else if (ui && (qualified?.source ?? importedNames(doc.getText()).get(call.name)) === UI_SOURCE) {
         ui.params.forEach((p, i) => {
           if (already.has(p)) return;
           const it = new vscode.CompletionItem({ label: p, description: "sinth:ui" }, K.Field);
@@ -219,22 +287,23 @@ const completionProvider: vscode.CompletionItemProvider = {
     for (const comp of index.components()) {
       const local = comp.uri.toString() === doc.uri.toString();
       const it = new vscode.CompletionItem({ label: comp.name, description: local ? "this file" : vscode.workspace.asRelativePath(comp.uri) }, K.Module);
-      const required = comp.params.filter(p => !p.optional);
-      it.insertText = new vscode.SnippetString(required.length
-        ? `${comp.name}(${required.map((p, i) => `${p.name}: \${${i + 1}}`).join(", ")}) { $0 }`
-        : `${comp.name} { $0 }`);
+      it.insertText = componentSnippet(comp.name, comp.params);
       it.detail = comp.signature;
       it.sortText = "4" + comp.name;
       if (!local && !imported.has(comp.name)) it.additionalTextEdits = [importEdit(doc, comp.name, relativeImport(doc.uri, comp.uri))];
       items.push(it);
     }
+    const uiNamespace = [...namespaceImports(doc.getText())].find(([, source]) => source === UI_SOURCE)?.[0];
     for (const [name, info] of Object.entries(SINTH_UI)) {
-      if (index.findComponent(name)) continue;
-      const it = new vscode.CompletionItem({ label: name, description: "sinth:ui" }, K.Module);
+      const viaNamespace = uiNamespace !== undefined && !imported.has(name);
+      if (!viaNamespace && index.findComponent(name)) continue;
+      const used = viaNamespace ? `${uiNamespace}.${name}` : name;
+      const it = new vscode.CompletionItem({ label: used, description: "sinth:ui" }, K.Module);
       it.documentation = new vscode.MarkdownString(info.doc);
-      it.insertText = new vscode.SnippetString(`${name} { $0 }`);
+      it.insertText = new vscode.SnippetString(`${used} { $0 }`);
+      it.filterText = name;
       it.sortText = "6" + name;
-      if (!imported.has(name)) it.additionalTextEdits = [importEdit(doc, name, "sinth:ui")];
+      if (!viaNamespace && !imported.has(name)) it.additionalTextEdits = [importEdit(doc, name, "sinth:ui")];
       items.push(it);
     }
     for (const sym of index.inFile(doc.uri)) {
@@ -274,8 +343,11 @@ const hoverProvider: vscode.HoverProvider = {
     if (!range) return undefined;
     const word = doc.getText(range);
     const md = new vscode.MarkdownString();
-    const user = index.findComponent(word);
-    const local = index.inFile(doc.uri).find(s => s.name === word && s.kind !== "component");
+    const qualified = namespaceMember(doc, qualifiedName(doc, range));
+    const symbols = qualified ? moduleSymbols(doc, qualified.source) : [];
+    const user = qualified ? symbols.find(s => s.name === word && s.kind === "component") : index.findComponent(word);
+    const local = (qualified ? symbols : index.inFile(doc.uri)).find(s => s.name === word && s.kind !== "component");
+    const uiSource = (qualified?.source ?? importedNames(doc.getText()).get(word)) === UI_SOURCE;
     const element = ELEMENTS.find(e => e.name === word);
     if (user && /^[A-Z]/.test(word)) {
       md.appendCodeblock(user.signature, "sinth");
@@ -283,7 +355,10 @@ const hoverProvider: vscode.HoverProvider = {
       if (user.params.length) md.appendMarkdown("\n\n" + user.params.map(p => `- \`${p.name}\`${p.optional ? "" : " (required)"}${p.bindable ? " · two-way" : ""}`).join("\n"));
     } else if (local) {
       md.appendCodeblock(local.signature, "sinth");
-    } else if (SINTH_UI[word] && importedNames(doc.getText()).get(word) === "sinth:ui") {
+    } else if (SINTH_UI_FUNCTIONS[word] && uiSource) {
+      md.appendCodeblock(SINTH_UI_FUNCTIONS[word].signature, "sinth");
+      md.appendMarkdown(`\n\n${SINTH_UI_FUNCTIONS[word].doc}`);
+    } else if (SINTH_UI[word] && uiSource) {
       md.appendMarkdown(`**${word}** · sinth:ui\n\n${SINTH_UI[word].doc}\n\nParameters: ${SINTH_UI[word].params.map(p => "`" + p + "`").join(", ")}`);
     } else if (element) {
       md.appendMarkdown(`**${word}** renders \`<${element.tag}>\`${element.note ? "\n\n" + element.note : ""}`);
@@ -305,8 +380,10 @@ const definitionProvider: vscode.DefinitionProvider = {
     const range = doc.getWordRangeAtPosition(position, /[A-Za-z_][\w$]*/);
     if (!range) return undefined;
     const word = doc.getText(range);
-    const local = index.inFile(doc.uri).find(s => s.name === word);
-    const target = local ?? index.components().find(c => c.name === word);
+    const qualified = namespaceMember(doc, qualifiedName(doc, range));
+    const target = qualified
+      ? moduleSymbols(doc, qualified.source).find(s => s.name === word)
+      : index.inFile(doc.uri).find(s => s.name === word) ?? index.components().find(c => c.name === word);
     if (!target) return undefined;
     return new vscode.Location(target.uri, new vscode.Position(target.line, target.character));
   },
@@ -318,7 +395,11 @@ const signatureProvider: vscode.SignatureHelpProvider = {
     const call = enclosingCall(textBefore);
     if (!call) return undefined;
     const name = call.name.replace(/^\$/, "");
-    const sym = index.inFile(doc.uri).find(s => s.name === name && s.kind === "function") ?? (/^[A-Z]/.test(name) ? index.findComponent(name) : undefined);
+    const qualified = namespaceMember(doc, name);
+    const uiFunction = (qualified?.source ?? importedNames(doc.getText()).get(name)) === UI_SOURCE ? UI_FUNCTIONS.find(f => f.name === (qualified?.member ?? name)) : undefined;
+    const sym = uiFunction ?? (qualified
+      ? moduleSymbols(doc, qualified.source).find(s => s.name === qualified.member)
+      : index.inFile(doc.uri).find(s => s.name === name && s.kind === "function") ?? (/^[A-Z]/.test(name) ? index.findComponent(name) : undefined));
     if (!sym || !sym.params.length) return undefined;
     const sig = new vscode.SignatureInformation(sym.signature);
     sig.parameters = sym.params.map(p => new vscode.ParameterInformation(paramDoc(p)));

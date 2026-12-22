@@ -237,6 +237,8 @@ export class Parser {
     return false;
   }
 
+  private readonly namespaces = new Set<string>();
+
   private parseImport(): ImportDecl {
     const start = this.next();
     const loc = start.loc;
@@ -260,6 +262,7 @@ export class Parser {
       if (this.eat("*")) {
         if (!this.eatIdent("as")) this.fail("Expected 'as' after '*' in import");
         decl.namespace = this.expectIdent("a namespace name").value;
+        this.namespaces.add(decl.namespace);
       } else if (this.isPunct("{")) {
         decl.named = this.parseImportSpecifiers();
       } else if (this.tok.kind === "ident" && !this.isIdent("from")) {
@@ -281,6 +284,7 @@ export class Parser {
           if (this.eat("*")) {
             this.eatIdent("as");
             decl.namespace = this.expectIdent("a namespace name").value;
+            this.namespaces.add(decl.namespace);
           } else {
             decl.named.push(...this.parseImportSpecifiers());
           }
@@ -793,6 +797,10 @@ export class Parser {
         this.fail("'slot(...) { }' can only be used directly inside a component usage to fill a named slot");
       }
       if (this.startsElement()) return [this.parseElement(owner)];
+      if (this.isPunct(".", 1) && this.peek(2).kind === "ident" && /^[A-Z]/.test(this.peek(2).value) && (this.isPunct("{", 3) || this.isPunct("(", 3)) && this.namespaces.has(t.value)) {
+        const name = t.value === "ui" ? "UI" : t.value[0].toUpperCase() + t.value.slice(1);
+        this.fail(`Components need a namespace that starts with a capital letter, not '${t.value}'`, t, `Write: import * as ${name} from "..." and use it as ${name}.${this.peek(2).value}`);
+      }
     }
     if (t.kind === "raw") this.fail("Unexpected block");
     const startLoc = t.loc;
@@ -1560,6 +1568,7 @@ function calleeRoot(e: Expr): string | undefined {
 }
 
 export function classifyImport(source: string): ImportKind {
+  if (/^[./].*\?(build|raw)$/.test(source)) return "json";
   const clean = source.split(/[?#]/)[0].toLowerCase();
   if (/\.(css|scss|sass)$/.test(clean)) return "style";
   if (clean.endsWith(".sinth")) return "sinth";

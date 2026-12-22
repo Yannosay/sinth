@@ -5,7 +5,7 @@ description: Public build-time variables for pages and secrets for server functi
 
 # Environment variables
 
-Sinth reads variables from `.env` files in the project root and from the environment of the process that runs it. Pages only see variables that start with `PUBLIC_`, so a secret can never end up in the browser by accident.
+Sinth reads variables from `.env` files in the project root and from the environment of the process that runs it. Pages only see variables that start with `PUBLIC_`, so other variables cannot be imported into a page. Everything named `PUBLIC_…` is visible to every visitor: never put a secret there.
 
 ```text
 my-site/

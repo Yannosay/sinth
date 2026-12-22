@@ -50,6 +50,8 @@ export interface CodegenOptions {
   dev: boolean;
   scss?: ScssCompiler;
   persistPrefix: string;
+  /** JavaScript for page constants whose value is known at build time, replacing their expression. */
+  pageData?: ReadonlyMap<string, string>;
 }
 
 export interface InteractivityInfo {
@@ -69,7 +71,7 @@ export interface ModuleOutput {
   diagnostics: DiagnosticBag;
 }
 
-type BindingKind = "local" | "loop" | "param" | "state" | "computed" | "const" | "function" | "component" | "global" | "import";
+type BindingKind = "local" | "loop" | "param" | "state" | "computed" | "const" | "function" | "component" | "global" | "import" | "namespace";
 
 interface Binding {
   kind: BindingKind;
@@ -81,6 +83,7 @@ interface Binding {
   bindable?: boolean;
   ref?: string;
   loc?: Loc;
+  members?: { source: string; specifier: string; exports: ModuleExports };
 }
 
 class Scope {
@@ -119,6 +122,11 @@ const MUTATING_METHODS: ReadonlySet<string> = new Set([
 
 function typeName(t: TypeRef): string {
   return t.base + "[]".repeat(t.array) + (t.nullable ? "?" : "");
+}
+
+function jsonType(value: unknown): TypeRef {
+  if (Array.isArray(value)) return T(value.every(item => item !== null && typeof item === "object" && !Array.isArray(item)) ? "obj" : "any", 1);
+  return T(typeof value === "string" ? "str" : "obj");
 }
 
 function sameKind(a: TypeRef, b: TypeRef): boolean {
@@ -222,7 +230,9 @@ class ModuleCompiler {
     for (const p of file.params ?? []) body.push(`const ${p} = $$.param(${JSON.stringify(p)});`);
     for (const v of file.vars) {
       this.checkDuplicate(this.moduleScope, v.name, v.loc);
-      body.push(this.genVarDecl(v, this.moduleScope, true));
+      const code = this.genVarDecl(v, this.moduleScope, true);
+      const known = this.opts.pageData?.get(v.name);
+      body.push(known === undefined ? code : `const ${v.name} = ${known};`);
     }
     for (const s of file.scripts) body.push(s.raw.trim());
     for (const f of file.functions) body.push("export " + this.genFunction(f, this.moduleScope));
@@ -323,7 +333,7 @@ class ModuleCompiler {
           const name = d.defaultName ?? d.namespace;
           if (name) {
             this.importLines.push(`const ${name} = ${JSON.stringify(imp.json)};`);
-            this.moduleScope.define(name, { kind: "const", js: name, type: T(Array.isArray(imp.json) ? "obj" : "obj") });
+            this.moduleScope.define(name, { kind: "const", js: name, type: jsonType(imp.json) });
           } else if (d.named.length) {
             const data = (imp.json ?? {}) as Record<string, unknown>;
             for (const s of d.named) {
@@ -352,20 +362,9 @@ class ModuleCompiler {
           const ns = `$$m${++n}`;
           this.importLines.push(`import * as ${ns} from ${spec};`);
           const bindAll = d.sideEffect || (!d.named.length && !d.defaultName && !d.namespace);
+          const members = { source: d.source, specifier: imp.specifier, exports: ex };
           const bindName = (name: string, alias: string, loc: Loc): void => {
-            const comp = ex.components.get(name);
-            const fn = ex.functions.get(name);
-            const v = ex.vars.get(name);
-            if (comp) this.defineComponent(this.moduleScope, alias, `${ns}.${name}`, comp, `${imp.specifier}#${name}`, loc);
-            else if (fn) this.moduleScope.define(alias, { kind: "function", js: `${ns}.${name}`, fn });
-            else if (v) {
-              const kind: BindingKind = v.kind === "computed" ? "computed" : v.kind === "const" ? "const" : "state";
-              this.moduleScope.define(alias, { kind, js: `${ns}.$$vars.${name}`, type: v.type });
-            } else {
-              const all = [...ex.components.keys(), ...ex.functions.keys(), ...ex.vars.keys()];
-              const s = suggest(name, all);
-              this.fail("E0602", `'${d.source}' has no export named '${name}'`, loc, s ? `Did you mean '${s}'?` : all.length ? `Available: ${all.join(", ")}` : undefined);
-            }
+            this.moduleScope.define(alias, { ...this.exportBinding(ns, members, name, loc), loc });
           };
           if (bindAll) {
             for (const name of ex.components.keys()) bindName(name, name, d.loc);
@@ -374,7 +373,11 @@ class ModuleCompiler {
             if (!ex.defaultComponent) this.fail("E0604", `'${d.source}' has no default component`, d.loc, "Name the component like the file, or use: import { Name } from \"...\"");
             bindName(ex.defaultComponent, d.defaultName, d.loc);
           }
-          if (d.namespace) this.moduleScope.define(d.namespace, { kind: "global", js: ns, comp: undefined });
+          if (d.namespace) {
+            this.checkDuplicate(this.moduleScope, d.namespace, d.loc);
+            if (d.namespace === "Html") this.fail("E0611", "'Html' is reserved for built-in elements like Html.Button", d.loc, `Use another name: import * as UI from "${d.source}"`);
+            this.moduleScope.define(d.namespace, { kind: "namespace", js: ns, members });
+          }
           for (const s of d.named) bindName(s.name, s.alias, s.loc);
           break;
         }
@@ -382,14 +385,37 @@ class ModuleCompiler {
     }
   }
 
-  private resolveNamespacedComponent(name: string): Binding | undefined {
-    const [ns, member] = name.split(".");
-    if (!member) return undefined;
-    const imp = this.imports.find(i => i.kind === "sinth" && i.decl.namespace === ns);
-    const nsBinding = this.moduleScope.lookup(ns);
-    const sig = imp?.exports?.components.get(member);
-    if (!sig || !nsBinding) return undefined;
-    return { kind: "component", js: `${nsBinding.js}.${member}`, comp: sig, ref: `${imp?.specifier}#${member}` };
+  /** The binding of one export of a Sinth module that is imported as `ns` in the generated code. */
+  private exportBinding(ns: string, members: NonNullable<Binding["members"]>, name: string, loc: Loc, prefix = ""): Binding {
+    const { source, specifier, exports: ex } = members;
+    const comp = ex.components.get(name);
+    if (comp) return { kind: "component", js: `${ns}.${name}`, comp, ref: `${specifier}#${name}` };
+    const fn = ex.functions.get(name);
+    if (fn) return { kind: "function", js: `${ns}.${name}`, fn };
+    const v = ex.vars.get(name);
+    if (v) return { kind: v.kind === "computed" ? "computed" : v.kind === "const" ? "const" : "state", js: `${ns}.$$vars.${name}`, type: v.type };
+    const all = [...ex.components.keys(), ...ex.functions.keys(), ...ex.vars.keys()];
+    const s = suggest(name, all);
+    return this.fail("E0602", `'${source}' has no export named '${name}'`, loc, s ? `Did you mean '${prefix}${s}'?` : all.length ? `Available: ${all.join(", ")}` : undefined);
+  }
+
+  private resolveNamespaced(name: string, loc: Loc): Binding | undefined {
+    const [ns, member, ...rest] = name.split(".");
+    const b = this.moduleScope.lookup(ns);
+    if (b?.kind !== "namespace" || !b.members || !member || rest.length) return undefined;
+    return this.exportBinding(b.js, b.members, member, loc, ns + ".");
+  }
+
+  /** The export behind `UI.name`, when `UI` is a namespace import of a Sinth module. */
+  private namespaceMember(e: Expr, scope: Scope): Binding | undefined {
+    if (e.k !== "member" || e.object.k !== "id") return undefined;
+    const b = scope.lookup(e.object.name);
+    if (b?.kind !== "namespace" || !b.members) return undefined;
+    return this.exportBinding(b.js, b.members, e.prop, e.loc, e.object.name + ".");
+  }
+
+  private namespaceAsValue(name: string, loc: Loc): never {
+    this.fail("E0610", `'${name}' is a namespace, not a value`, loc, `Use one of its exports, like ${name}.Name, so that only what you use is built in`);
   }
 
   private genVarDecl(v: VarDecl, scope: Scope, moduleLevel: boolean): string {
@@ -540,7 +566,7 @@ class ModuleCompiler {
       case "text":
         return this.genText(node.expr, parent, ctx);
       case "element": {
-        const value = bareValueRef(node, n => { const b = ctx.scope.lookup(n); return !!b && b.kind !== "component"; });
+        const value = bareValueRef(node, n => { const b = n.includes(".") ? this.resolveNamespaced(n, node.loc) : ctx.scope.lookup(n); return !!b && b.kind !== "component"; });
         return value ? this.genText(value, parent, ctx) : this.genElement(node, parent, ctx, roots);
       }
       case "if":
@@ -562,13 +588,13 @@ class ModuleCompiler {
 
   /** A declared function used where its value would become text: myFunction instead of myFunction(). */
   private rejectFunctionAsText(expr: Expr, scope: Scope): void {
-    if (expr.k !== "id") return;
-    const b = scope.lookup(expr.name);
+    const b = this.calleeBinding(expr, scope);
     if (b?.kind !== "function" || !b.fn) return;
+    const name = expr.k === "member" && expr.object.k === "id" ? `${expr.object.name}.${expr.prop}` : b.fn.name;
     const params = b.fn.params.filter(p => !p.optional && !p.rest && !p.defaultValue).map(p => p.name).join(", ");
     this.fail("E0372", b.fn.ui
-      ? `'${expr.name}' is a UI function; call it to show its markup`
-      : `'${expr.name}' is a function, so it has no text to show`, expr.loc, `Call it: ${expr.name}(${params})`);
+      ? `'${name}' is a UI function; call it to show its markup`
+      : `'${name}' is a function, so it has no text to show`, expr.loc, `Call it: ${name}(${params})`);
   }
 
   private genText(expr: Expr, parent: string, ctx: RenderCtx): string {
@@ -696,7 +722,7 @@ class ModuleCompiler {
   }
 
   private genElement(node: ElementNode, parent: string, ctx: RenderCtx, roots?: string[]): string {
-    const binding = node.builtin ? undefined : node.name.includes(".") ? this.resolveNamespacedComponent(node.name) : ctx.scope.lookup(node.name);
+    const binding = node.builtin ? undefined : node.name.includes(".") ? this.resolveNamespaced(node.name, node.loc) : ctx.scope.lookup(node.name);
     const selfWrapsBuiltin = ctx.comp?.name === node.name && !!ELEMENTS[node.name];
     if (binding?.kind === "component" && binding.comp && !selfWrapsBuiltin) return this.genComponentUse(node, binding, parent, ctx, roots);
     if (node.name === "Fragment") return this.genNodes(node.children, parent, ctx);
@@ -706,6 +732,10 @@ class ModuleCompiler {
     if (!info) {
       const candidates = [...Object.keys(ELEMENTS), ...ctx.scope.all().filter(n => /^[A-Z]/.test(n))];
       const s = suggest(node.name, candidates);
+      const [ns, member] = node.name.split(".");
+      if (member) {
+        this.fail("E0301", `Unknown component '${node.name}'`, node.loc, ctx.scope.lookup(ns) ? `Components of a namespace are used as ${ns}.Name` : `Import the namespace first: import * as ${ns} from "sinth:ui"`);
+      }
       this.fail("E0301", `Unknown component '${node.name}'`, node.loc, s ? `Did you mean '${s}'?` : "Import it, e.g. import { " + node.name + " } from \"./components/" + node.name + ".sinth\"");
     }
     if (node.slots.length) this.fail("E0311", "slot(...) fills can only be used inside components that declare $slot", node.slots[0].loc);
@@ -837,10 +867,10 @@ class ModuleCompiler {
         this.fail("E0351", "Event handlers cannot be strings", ex.loc, /^[A-Za-z_$][\w$]*$/.test(name) ? `Write ${a.name}: ${name}() instead of ${a.name}: "${raw}"` : `Write the handler as code, e.g. ${a.name}: count += 1`);
       }
       if (ex.k === "id" || ex.k === "member") {
-        const b = ex.k === "id" ? scope.lookup(ex.name) : undefined;
+        const b = this.calleeBinding(ex, scope);
         if (ex.k === "id" && !b) this.unknownName(ex.name, ex.loc, scope);
-        if (ex.k === "id" && b && (b.kind === "state" || b.kind === "local" || b.kind === "param") && b.type && b.type.base !== "fn" && b.type.base !== "any") {
-          this.fail("E0350", `'${ex.name}' is a ${typeName(b.type)}, not a function, so it cannot be used as an event handler`, ex.loc);
+        if (b && (b.kind === "state" || b.kind === "local" || b.kind === "param") && b.type && b.type.base !== "fn" && b.type.base !== "any") {
+          this.fail("E0350", `'${ex.k === "id" ? ex.name : ex.prop}' is a ${typeName(b.type)}, not a function, so it cannot be used as an event handler`, ex.loc);
         }
         if (b?.fn) {
           const first = b.fn.params[0];
@@ -1035,15 +1065,19 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
    */
   private isTracked(target: Expr, scope: Scope): boolean {
     let root = target;
-    while (root.k === "member" || root.k === "index") root = root.object;
-    if (root.k !== "id") return false;
-    const kind = scope.lookup(root.name)?.kind;
+    let member: Binding | undefined;
+    while ((root.k === "member" || root.k === "index") && !member) {
+      member = this.namespaceMember(root, scope);
+      root = root.object;
+    }
+    if (root.k !== "id" && !member) return false;
+    const kind = (member ?? (root.k === "id" ? scope.lookup(root.name) : undefined))?.kind;
     return kind !== undefined && kind !== "global" && kind !== "import" && kind !== "function" && kind !== "component";
   }
 
   private calleeBinding(callee: Expr, scope: Scope): Binding | undefined {
     if (callee.k === "id") return scope.lookup(callee.name);
-    return undefined;
+    return this.namespaceMember(callee, scope);
   }
 
   private unknownName(name: string, loc: Loc, scope: Scope): never {
@@ -1069,25 +1103,28 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
   }
 
   private assignTarget(target: Expr, scope: Scope, loc: Loc): string {
-    if (target.k === "id") {
-      const b = this.resolveId(target.name, target.loc, scope);
+    const member = this.namespaceMember(target, scope);
+    if (target.k === "id" || member) {
+      const name = target.k === "id" ? target.name : target.k === "member" ? target.prop : "";
+      const b = member ?? this.resolveId(name, target.loc, scope);
       switch (b.kind) {
         case "param":
           if (b.bindable) return b.js;
-          this.fail("E0390", `Cannot assign to parameter '${target.name}'; parameters are read-only`, loc, `Copy it into a variable (var ${target.name}Value = ${target.name}) or declare it as 'bind ${target.name}' for two-way binding`);
+          this.fail("E0390", `Cannot assign to parameter '${name}'; parameters are read-only`, loc, `Copy it into a variable (var ${name}Value = ${name}) or declare it as 'bind ${name}' for two-way binding`);
           break;
         case "const":
-          this.fail("E0391", `Cannot assign to constant '${target.name}'`, loc);
+          this.fail("E0391", `Cannot assign to constant '${name}'`, loc);
           break;
         case "computed":
-          this.fail("E0392", `Cannot assign to computed value '${target.name}'`, loc);
+          this.fail("E0392", `Cannot assign to computed value '${name}'`, loc);
           break;
         case "function":
         case "component":
-          this.fail("E0393", `Cannot assign to ${b.kind} '${target.name}'`, loc);
+        case "namespace":
+          this.fail("E0393", `Cannot assign to ${b.kind} '${name}'`, loc);
           break;
         case "loop":
-          this.fail("E0394", `Cannot assign to loop variable '${target.name}'`, loc, "Change the list instead, e.g. items[index] = newValue");
+          this.fail("E0394", `Cannot assign to loop variable '${name}'`, loc, "Change the list instead, e.g. items[index] = newValue");
           break;
         default:
           break;
@@ -1160,9 +1197,13 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
         return "`" + e.parts.map(p => (typeof p === "string" ? p.replace(/[`\\$]/g, m => "\\" + m) : "${$$.toText(" + this.expr(p, scope) + ")}")).join("") + "`";
       case "id":
         if (e.name === "$slot") return this.slotTest("default", e.loc, scope);
+        if (scope.lookup(e.name)?.kind === "namespace") this.namespaceAsValue(e.name, e.loc);
         return this.bindingJs(this.resolveId(e.name, e.loc, scope), scope);
-      case "member":
+      case "member": {
+        const member = this.namespaceMember(e, scope);
+        if (member) return this.bindingJs(member, scope);
         return `${this.expr(e.object, scope)}${e.optional ? "?." : "."}${e.prop}`;
+      }
       case "index":
         return `${this.expr(e.object, scope)}${e.optional ? "?.[" : "["}${this.expr(e.index, scope)}]`;
       case "call": {
@@ -1175,7 +1216,7 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
         }
         const b = this.calleeBinding(e.callee, scope);
         if (e.callee.k === "id" && !b) this.resolveId(e.callee.name, e.callee.loc, scope);
-        if (b?.kind === "component") this.fail("E0371", `'${e.callee.k === "id" ? e.callee.name : ""}' is a component; use it as markup, not as a function call`, e.loc);
+        if (b?.kind === "component") this.fail("E0371", `'${b.comp?.name ?? ""}' is a component; use it as markup, not as a function call`, e.loc);
         if (b?.fn?.ui) this.fail("E0370", `'${b.fn.name}' returns UI and can only be used inside markup`, e.loc);
         if (e.callee.k === "member" && e.callee.prop === "replace" && e.args[0]?.value.k === "lit" && typeof e.args[0].value.value === "string") {
           const find = JSON.stringify(e.args[0].value.value);
@@ -1212,13 +1253,15 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
       case "assign": {
         const target = this.assignTarget(e.target, scope, e.loc);
         const tracked = this.isTracked(e.target, scope);
-        if (e.target.k === "id") {
-          const t = this.resolveId(e.target.name, e.loc, scope).type;
+        const member = this.namespaceMember(e.target, scope);
+        if (e.target.k === "id" || member) {
+          const name = e.target.k === "id" ? e.target.name : e.target.k === "member" ? e.target.prop : "";
+          const t = (member ?? this.resolveId(name, e.loc, scope)).type;
           if (t) {
-            if (e.op === "=") this.checkAssignable(t, e.value, scope, e.value.loc, `'${e.target.name}'`);
+            if (e.op === "=") this.checkAssignable(t, e.value, scope, e.value.loc, `'${name}'`);
             else if (e.op === "+=" && t.base === "num" && t.array === 0) {
               const vt = this.inferType(e.value, scope);
-              if (vt && vt.base === "str" && vt.array === 0) this.fail("E0400", `Cannot add a str to num variable '${e.target.name}'`, e.value.loc);
+              if (vt && vt.base === "str" && vt.array === 0) this.fail("E0400", `Cannot add a str to num variable '${name}'`, e.value.loc);
             }
           }
         }
@@ -1317,9 +1360,12 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
         }
         return undefined;
       }
-      case "member":
+      case "member": {
+        const member = this.namespaceMember(e, scope);
+        if (member) return member.type;
         if (e.prop === "length") return T("num");
         return undefined;
+      }
       default:
         return undefined;
     }

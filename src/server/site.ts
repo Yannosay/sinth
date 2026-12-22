@@ -1,15 +1,16 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as http from "http";
-import * as path from "path";
 import { pipeline } from "stream";
 import { promisify } from "util";
 import * as zlib from "zlib";
 import { matchRedirect, Redirect } from "../deploy/redirects";
 import { dispatch, LoadedRoute } from "./functions-router";
+import { ERRORS_PATH, readBrowserError, ReportLimit } from "./browser-errors";
 import { BodyTooLargeError, clientClosed, sendResponse, toRequest } from "./http";
 import { bearerMatches, Metrics, METRICS_PATH } from "./metrics";
-import { decodePath, fileIfExists, forbiddenHost, hostAllowed, mimeType, routeCandidates, safeJoin, stripBase } from "./static";
+import { decodePath, forbiddenHost, hostAllowed, mimeType, stripBase } from "./static";
+import { Found, REVALIDATE, StaticSite } from "./static-site";
 
 /**
  * The production web server: static files with validators, ranges and compression, redirects,
@@ -42,6 +43,8 @@ export interface SiteOptions {
   log?: (entry: LogEntry) => void;
   /** Serves Prometheus metrics to requests that send this bearer token. Without it there are none. */
   metricsToken?: string;
+  /** Accepts errors that pages report ("errorReporting": true) and writes them to the log. */
+  browserErrors?: boolean;
 }
 
 export interface SiteServer {
@@ -52,36 +55,12 @@ export interface SiteServer {
   close(timeoutMs?: number): Promise<void>;
 }
 
-interface HeaderRule {
-  pattern: RegExp;
-  headers: Record<string, string>;
-}
-
 const COMPRESSIBLE = /^(text\/|image\/svg\+xml|application\/(json|xml|javascript|manifest\+json|wasm))/;
 const MIN_COMPRESS = 1024;
 const MAX_COMPRESS = 8 * 1024 * 1024;
 const CACHE_BYTES = 64 * 1024 * 1024;
-const PRIVATE_FILES = new Set(["_headers", "_redirects"]);
-const REVALIDATE = "public, max-age=0, must-revalidate";
 const brotli = promisify<zlib.InputType, zlib.BrotliOptions, Buffer>(zlib.brotliCompress);
 const gzip = promisify<zlib.InputType, zlib.ZlibOptions, Buffer>(zlib.gzip);
-
-export function parseHeadersFile(file: string): HeaderRule[] {
-  if (!fs.existsSync(file)) return [];
-  const rules: HeaderRule[] = [];
-  let current: HeaderRule | null = null;
-  for (const line of fs.readFileSync(file, "utf-8").split(/\r?\n/)) {
-    if (!line.trim() || line.trim().startsWith("#")) continue;
-    if (!/^\s/.test(line)) {
-      current = { pattern: new RegExp("^" + line.trim().replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$"), headers: {} };
-      rules.push(current);
-    } else if (current) {
-      const idx = line.indexOf(":");
-      if (idx > 0) current.headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
-    }
-  }
-  return rules;
-}
 
 /** Compressed bodies by file version, dropping the least recently used ones beyond CACHE_BYTES. */
 class BodyCache {
@@ -144,46 +123,22 @@ function unchanged(req: http.IncomingMessage, etag: string, modified: Date): boo
   return Number.isFinite(since) && Math.floor(modified.getTime() / 1000) <= Math.floor(since / 1000);
 }
 
-interface Found {
-  status: number;
-  file?: string;
-  location?: string;
-}
-
 export function createSiteServer(opts: SiteOptions): SiteServer {
-  const rules = parseHeadersFile(path.join(opts.dir, "_headers"));
+  const files = new StaticSite(opts.dir, opts.base);
+  const assets = (request: Request): Promise<Response> => files.respond(request);
   const cache = new BodyCache();
   const background = new Set<Promise<unknown>>();
   const shutdown = new AbortController();
   const metrics = opts.metricsToken ? new Metrics() : undefined;
+  const reports = new ReportLimit();
   let draining = false;
   if (!globalThis.crypto) (globalThis as { crypto?: unknown }).crypto = crypto.webcrypto;
   const log = (level: LogEntry["level"], msg: string, fields: Record<string, unknown> = {}): void => opts.log?.({ time: new Date().toISOString(), level, msg, ...fields });
 
-  const headersFor = (urlPath: string): Record<string, string> => {
-    const out: Record<string, string> = {};
-    for (const r of rules) if (r.pattern.test(urlPath)) Object.assign(out, r.headers);
-    return out;
-  };
-
-  const find = (urlPath: string): Found => {
-    const sitePath = stripBase(urlPath, opts.base);
-    if (sitePath === null) return urlPath === "/" ? { status: 302, location: opts.base } : { status: 404 };
-    if (sitePath.endsWith(".html") && sitePath !== "/404.html" && fileIfExists(safeJoin(opts.dir, sitePath))) return { status: 308, location: urlPath.replace(/(index)?\.html$/, "") || "/" };
-    for (const candidate of routeCandidates(sitePath)) {
-      const file = fileIfExists(safeJoin(opts.dir, candidate));
-      if (!file || PRIVATE_FILES.has(path.basename(file))) continue;
-      const trailing = sitePath.length > 1 && sitePath.endsWith("/");
-      if (trailing && path.basename(file) !== "index.html") return { status: 308, location: urlPath.replace(/\/+$/, "") };
-      return { status: 200, file };
-    }
-    return { status: 404 };
-  };
-
   const serveFile = async (req: http.IncomingMessage, res: http.ServerResponse, found: Found, urlPath: string): Promise<void> => {
     const head = req.method === "HEAD";
-    const file = found.file ?? fileIfExists(path.join(opts.dir, "404.html"));
-    const headers: Record<string, string> = { "X-Content-Type-Options": "nosniff", ...headersFor(urlPath) };
+    const file = found.file ?? files.notFoundPage();
+    const headers: Record<string, string> = { "X-Content-Type-Options": "nosniff", ...files.headersFor(urlPath) };
     if (!file) {
       const body = "404 Not Found";
       res.writeHead(404, { ...headers, "Content-Type": "text/plain; charset=utf-8", "Content-Length": String(body.length) });
@@ -237,18 +192,6 @@ export function createSiteServer(opts: SiteOptions): SiteServer {
     });
   };
 
-  /** The static site as a Fetch handler, for `next()` and `env.ASSETS`. */
-  const assets = async (request: Request): Promise<Response> => {
-    const urlPath = decodePath(new URL(request.url).pathname) ?? "/";
-    const found = find(urlPath);
-    if (found.location) return new Response(null, { status: found.status, headers: { Location: encodeURI(found.location) } });
-    const file = found.file ?? fileIfExists(path.join(opts.dir, "404.html"));
-    const body = file ? await fs.promises.readFile(file) : "404 Not Found";
-    const headers = new Headers({ "Cache-Control": REVALIDATE, ...headersFor(urlPath) });
-    headers.set("Content-Type", file ? mimeType(file) : "text/plain; charset=utf-8");
-    return new Response(request.method === "HEAD" ? null : body, { status: found.status, headers });
-  };
-
   const plain = (res: http.ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void => {
     res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8", "Content-Length": String(Buffer.byteLength(body)), "X-Content-Type-Options": "nosniff", ...headers });
     res.end(body);
@@ -266,6 +209,15 @@ export function createSiteServer(opts: SiteOptions): SiteServer {
       if (!bearerMatches(req.headers.authorization, opts.metricsToken)) return plain(res, 401, "Unauthorized", { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" });
       return plain(res, 200, metrics.render(), { "Content-Type": "text/plain; version=0.0.4; charset=utf-8", "Cache-Control": "no-store" });
     }
+    if (opts.browserErrors && stripBase(urlPath, opts.base) === ERRORS_PATH) {
+      const report = reports.allow() ? await readBrowserError(req) : 429;
+      if (typeof report === "number") return plain(res, report, "", { "Cache-Control": "no-store", Connection: "close", ...(report === 405 ? { Allow: "POST" } : {}) });
+      metrics?.browserError();
+      log("error", "Browser error", { requestId, page: report.page, error: report.stack.includes(report.message) ? report.stack : `${report.message}\n${report.stack}`.trim(), userAgent: String(req.headers["user-agent"] ?? "").slice(0, 300) });
+      res.writeHead(204, { "Cache-Control": "no-store" });
+      res.end();
+      return;
+    }
     const search = (req.url ?? "").match(/\?[^#]*/)?.[0] ?? "";
     const sitePath = stripBase(urlPath, opts.base);
     const redirect = sitePath === null ? null : matchRedirect(opts.redirects, sitePath, search);
@@ -282,10 +234,13 @@ export function createSiteServer(opts: SiteOptions): SiteServer {
           background.add(tracked);
         },
       });
-      if (response) return sendResponse(res, response, req.method === "HEAD");
+      if (response) {
+        if (!response.headers.has("X-Content-Type-Options")) res.setHeader("X-Content-Type-Options", "nosniff");
+        return sendResponse(res, response, req.method === "HEAD");
+      }
     }
     if (req.method !== "GET" && req.method !== "HEAD") return plain(res, 405, "Method not allowed", { Allow: "GET, HEAD" });
-    const found = find(urlPath);
+    const found = files.find(req.url ?? "/");
     if (found.location) return plain(res, found.status, "", { Location: encodeURI(found.location) + search });
     return serveFile(req, res, found, urlPath);
   };

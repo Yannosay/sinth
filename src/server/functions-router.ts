@@ -1,7 +1,7 @@
 /**
  * Routing for `functions/`, following the Cloudflare Pages Functions conventions. This file has no
  * Node.js imports: the dev and preview servers use it, and `platform: "cloudflare-workers"` bundles
- * it into the deployed Worker, so routes behave the same everywhere.
+ * it into the deployed Worker, Vercel and Netlify builds bundle it into their function, so routes behave the same everywhere.
  */
 
 export type Segment = { kind: "static"; value: string } | { kind: "param"; name: string } | { kind: "catchall"; name: string };
@@ -100,6 +100,10 @@ export function matchRoute(route: RouteDef, parts: string[], prefixOnly: boolean
  * URL patterns that can reach a function, for hosts that only invoke code for some paths
  * (Cloudflare Workers `run_worker_first`). Returns ["/*"] when a route can match anything.
  */
+export function hasMiddleware(routes: RouteDef[]): boolean {
+  return routes.some(r => r.middleware);
+}
+
 export function routePatterns(routes: RouteDef[]): string[] {
   const out = new Set<string>();
   for (const r of routes) {
@@ -140,8 +144,10 @@ function handlerFor(mod: FunctionModule, method: string): Handler[] {
 export async function dispatch(routes: LoadedRoute[], request: Request, opts: DispatchOptions): Promise<Response | null> {
   const url = new URL(request.url);
   const base = opts.base ?? "/";
-  const parts = decodeParts(url.pathname.startsWith(base) ? url.pathname.slice(base.length - 1) : url.pathname);
-  if (!parts) return null;
+  const all = decodeParts(url.pathname);
+  if (!all) return null;
+  const prefix = base.split("/").filter(Boolean);
+  const parts = prefix.every((part, i) => part === all[i]) ? all.slice(prefix.length) : all;
   const chain: { handler: Handler; params: Params; rel: string }[] = [];
   const middleware = routes.filter(r => r.middleware).sort((a, b) => a.segments.length - b.segments.length);
   for (const r of middleware) {

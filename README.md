@@ -15,7 +15,7 @@ Main {
 }
 ```
 
-This page builds to a 0.5 kB HTML file and 3.8 kB of gzipped JavaScript (runtime and router included).
+This page builds to a 0.5 kB HTML file and 3.5 kB of gzipped JavaScript (runtime and router included).
 
 [Playground](https://sinth.yannosay.com/playground) · [Documentation](https://sinth.yannosay.com/docs) · [Tutorial](https://sinth.yannosay.com/docs/getting-started/tutorial)
 
@@ -32,17 +32,18 @@ Requires Node.js 18.17 or newer.
 
 ## Features
 
-- **Reactive state.** Assigning to a `var`, or changing an array or object in place, updates the parts of the page that use it.
+- **Reactive state.** Assigning to a `var`, or changing an array or object in place, updates the page. After a change, Sinth checks the values the page shows and touches only the elements whose value is different.
 - **Compile-time checks.** Unknown names, wrong argument counts, missing component parameters and type mismatches the compiler can detect are errors with a code frame and a suggestion.
 - **Prerendered pages.** Every page is rendered to HTML at build time. Interactive pages then load their code: the runtime is 6 kB gzipped at most and only the parts a page uses are bundled.
 - **Routing.** Files in `pages/` are routes, `pages/blog/[slug].sinth` generates one page per item, and links between pages load without a full reload (2 kB gzipped; `"router": false` turns it off).
-- **API routes.** Files in `functions/` handle requests with the standard Fetch API in `sinth dev` and `sinth preview`, and deploy to Cloudflare Pages or Workers, or run on your own server.
-- **Live data.** A route publishes to a channel and every open page updates (`channel()` on the server, `live()` in the page). `query()` from `sinth:data` handles loading states, retries, timeouts and stale answers.
+- **API routes.** Files in `functions/` handle requests with the standard Fetch API in `sinth dev` and `sinth preview`, and run on your own server or in a container, and on Cloudflare, Vercel and Netlify.
+- **Live data.** On a self-hosted server, a route publishes to a `channel()` and every open page updates through `live()`. With several instances or on Cloudflare, `live()` reads from your database or a broker. `query()` from `sinth:data` handles loading states, retries, timeouts and stale answers.
 - **Self-hosting.** `"platform": "node"` builds one server file without dependencies and a Dockerfile, with compression, caching, JSON request logs, health checks and graceful shutdown. `sinth serve` runs the same server from the project.
-- **Components.** Parameters, two-way bindings, slots and scoped styles, plus `sinth:ui`, a built-in library of 30 accessible components (forms, modals, tabs, sortable tables, toasts, menus). Components can be exported as web components for use on other sites.
+- **Components.** Parameters, two-way bindings, slots and scoped styles, plus `sinth:ui`, a built-in library of 31 accessible components (forms, modals, tabs, sortable tables, toasts, menus). Components can be exported as web components for use on other sites.
 - **Desktop apps.** `sinth desktop` packages the same project as a native app for Windows, macOS and Linux (Tauri 2, installers of a few MB), and `sinth:desktop` adds file dialogs, notifications and window control that fall back to web APIs in a browser.
+- **Checks for teams.** `sinth check` and `sinth build` report missing labels, alternative texts and other accessibility problems with file and line. A `policy` limits the licenses and hosts a site may use, `budgets` limit page sizes, and `sinth build --report` writes the evidence as JSON.
 - **Production config.** Environment variables through `sinth:env` (only `PUBLIC_` names reach the browser), and redirects and headers written once for every host.
-- **Tooling.** Hot reload that keeps state, npm packages, TypeScript and SCSS imports, security headers and a Content Security Policy without inline scripts, and `sinth deploy` for Cloudflare Pages or Workers, Vercel and Netlify. GitHub Pages, your own server and any static host work too. Sources can live in the project root or in an `app/` folder.
+- **Tooling.** Hot reload that keeps state, npm packages, TypeScript and SCSS imports, security headers and a Content Security Policy without inline scripts, and builds for your own server or container, Cloudflare, Vercel, Netlify, GitHub Pages and any static host. Sources can live in the project root or in an `app/` folder.
 
 ## A component
 
@@ -93,7 +94,7 @@ component TodoList(str title = "Todos") {
 | `sinth dev` | Dev server with hot reload |
 | `sinth build` | Production build in `dist/` |
 | `sinth preview` | Serve the build and `functions/` locally |
-| `sinth deploy` | Deploy (Cloudflare Pages or Workers, Vercel, Netlify) |
+| `sinth deploy` | Deploy to Cloudflare, Vercel or Netlify (your own server: see [Self-hosting](https://sinth.yannosay.com/docs/production/self-hosting)) |
 | `sinth check` | Check the project without building (`--json` for tools) |
 | `sinth new page/component` | Add files |
 | `sinth skill` | Teach your AI coding agent Sinth |

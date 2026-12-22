@@ -16,7 +16,7 @@ declare module 'sinth-compiler' {
     externalStyles: string[]
     warnings: Diagnostic[]
   }
-  export function compileFiles(files: Record<string, string>, options?: { entry?: string; dev?: boolean }): CompileFilesResult
+  export function compileFiles(files: Record<string, string>, options?: { entry?: string; dev?: boolean; look?: string }): CompileFilesResult
   export function formatDiagnostic(diagnostic: Diagnostic, color?: boolean): string
   export class SinthError extends Error { code: string; diagnostic: Diagnostic }
   export const runtimeSource: string

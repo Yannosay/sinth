@@ -7,7 +7,8 @@
   },
   "scripts": {
     "dev": "nuxt dev",
-    "build": "npm --prefix .. run build && nuxt build",
+    "demo": "node ../dist/cli/index.js build --root demo",
+    "build": "npm --prefix .. run build && npm run demo && nuxt build",
     "preview": "nuxt preview",
     "deploy": "npm run build && wrangler pages deploy dist --project-name sinth --branch main",
     "postinstall": "nuxt prepare",

@@ -149,9 +149,12 @@ function add(obj product) { items.push(product) }
 import { Card } from "../components/Card.sinth"
 import Card from "/components/Card.sinth"     -- "/" = the source folder (project root or app/)
 import { Button, Modal } from "sinth:ui"       -- built-in component library (see ui.md)
+import * as UI from "sinth:ui"                 -- the same as UI.Button, UI.Modal (capital letter; only used ones are built)
 import { PUBLIC_API_URL } from "sinth:env"     -- PUBLIC_ variables from .env, inlined at build
 import confetti from "canvas-confetti"         -- npm packages are bundled
 import data from "./data.json"                 -- inlined at build time
+import posts from "./posts.ts?build"           -- default export (data or async function) run at build time: Markdown, CMS, database
+import text from "./notes.txt?raw"             -- file as text
 import "./styles/reset.css"
 import font "Inter:400,600"                     -- Google Fonts
 extern Chart                                   -- a global from an external script

@@ -103,7 +103,7 @@ Keep `terminationGracePeriodSeconds` at least 10 seconds longer than the drain t
 
 ## Metrics
 
-Set `SINTH_METRICS_TOKEN` to a long random value, and `GET /_sinth/metrics` returns request counts by method and status, response times, open requests and memory in the Prometheus format. Requests without the token get `401`, and without the variable the address does not exist.
+Set `SINTH_METRICS_TOKEN` to a long random value, and `GET /_sinth/metrics` returns request counts by method and status, response times, open requests, browser errors and memory in the Prometheus format. Requests without the token get `401`, and without the variable the address does not exist.
 
 ```yaml
 scrape_configs:
@@ -112,6 +112,21 @@ scrape_configs:
     authorization: { credentials: the-token }
     static_configs: [{ targets: ["my-site:3000"] }]
 ```
+
+## Browser errors
+
+An error in a visitor's browser normally stays there. With `"errorReporting": true`, pages send it to the server, which writes a log line with the message `Browser error`, the stack, the path of the page and the browser, and counts it in `sinth_browser_errors_total`.
+
+```json
+{ "platform": "node", "errorReporting": true }
+```
+
+- A page sends each error once and at most 10 per visit. The script adds about 0.5 kB and is only included when this is on.
+- Query strings are removed from addresses, and cookies are not sent. Error messages are written by your code and its packages, so keep personal data out of them. If your privacy notice lists what you log, add this.
+- The server accepts up to 120 reports a minute and 16 kB each, and refuses reports sent by other websites. Anyone can send a request by hand, so treat the reports as hints, not as facts.
+- With `"sourcemap": true` you can translate positions in the stack to your source. The map files are then public.
+
+On other hosts, or to use a service you already have, set a path on your site: `"errorReporting": "/api/errors"`. Your function receives a `POST` with `{ "message", "stack", "page" }` as JSON.
 
 ## Behind a proxy
 

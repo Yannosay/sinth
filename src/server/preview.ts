@@ -62,7 +62,7 @@ export async function startServer(root: string, config: SinthConfig, opts: Serve
   const write = logger(opts.log);
   const site = createSiteServer({
     dir: config.outDir, base: config.base, redirects: config.redirects, env: { ...functions.env(), ...process.env }, routes: () => functions.load(),
-    trustProxy: opts.trustProxy, maxBodyBytes: config.server.maxBodyMb * 1024 * 1024, metricsToken: process.env.SINTH_METRICS_TOKEN, log: write,
+    trustProxy: opts.trustProxy, maxBodyBytes: config.server.maxBodyMb * 1024 * 1024, metricsToken: process.env.SINTH_METRICS_TOKEN, browserErrors: config.errorReporting === true, log: write,
   });
   await listen(site.server, opts.port, opts.host, 0).catch((err: NodeJS.ErrnoException) => {
     if (err.code === "EADDRINUSE") throw new SinthError("E0805", `Port ${opts.port} is already in use`, undefined, "Stop the other server on that port, or set another one with --port or PORT");

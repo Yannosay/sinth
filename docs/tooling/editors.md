@@ -25,7 +25,7 @@ Download it from [Sinth IDE releases](https://github.com/Yannosay/sinth-ide/rele
 
 ## Playground
 
-The [playground](https://sinth.yannosay.com/playground) runs the real Sinth compiler in your browser. Edit a page, see the result instantly, inspect the generated HTML, JavaScript and CSS, and share a link to your code. Examples in this documentation marked **Try it** open there.
+The [playground](https://sinth.yannosay.com/playground) runs the real Sinth compiler in your browser. Edit a page, see the result instantly, inspect the generated HTML, JavaScript and CSS, and share a link to your code. Examples in this documentation marked **Try it** open there. To show an example on your own website, see [Embed examples](embedding.md).
 
 ## Other editors
 

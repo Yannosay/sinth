@@ -19,6 +19,7 @@
         <NuxtLink to="/playground" class="site-nav__link" active-class="site-nav__link--active">
           Playground
         </NuxtLink>
+        <NuxtLink to="/docs/production/company-use" class="site-nav__link site-nav__link--wide">For companies</NuxtLink>
         <a
           href="https://github.com/Yannosay/sinth"
           target="_blank"
@@ -74,6 +75,8 @@ const route = useRoute()
     gap: 2rem;
   }
 }
+
+.site-nav__link--wide { @media (max-width: 639px) { display: none; } }
 
 .site-nav__link {
   position: relative;

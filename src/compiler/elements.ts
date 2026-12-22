@@ -102,7 +102,9 @@ export function attrNameToHtml(name: string): string {
  * an element but a value in scope (a constant, an import from sinth:env, ...), it is text instead.
  */
 export function bareValueRef(node: ElementNode, isValue: (name: string) => boolean): Expr | null {
-  if (node.attrs.length || node.children.length || node.slots.length || node.hasBody || node.name.includes(".")) return null;
+  if (node.attrs.length || node.children.length || node.slots.length || node.hasBody || node.builtin) return null;
+  const [ns, prop, ...rest] = node.name.split(".");
+  if (prop) return !rest.length && isValue(node.name) ? { k: "member", object: { k: "id", name: ns, loc: node.loc }, prop, optional: false, loc: node.loc } : null;
   if (ELEMENTS[node.name] || SPECIAL_ELEMENTS.has(node.name) || !isValue(node.name)) return null;
   return { k: "id", name: node.name, loc: node.loc };
 }

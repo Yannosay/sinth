@@ -12,14 +12,14 @@
             decoding="async"
           >
         </NuxtLink>
-        <div class="site-footer__nav">
-          <NuxtLink to="/docs" class="site-footer__nav-link">Docs</NuxtLink>
-          <NuxtLink to="/playground" class="site-footer__nav-link">Playground</NuxtLink>
-          <a href="https://github.com/Yannosay/sinth/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="site-footer__nav-link">Changelog</a>
-          <a href="https://www.npmjs.com/package/@yannosay/sinth" target="_blank" rel="noopener noreferrer" class="site-footer__nav-link">npm</a>
-          <a href="https://github.com/Yannosay/sinth" target="_blank" rel="noopener noreferrer" class="site-footer__nav-link">GitHub</a>
-          <a href="https://yannosay.com" target="_blank" rel="noopener noreferrer" class="site-footer__nav-link">Yannosay</a>
-        </div>
+        <nav v-for="group in groups" :key="group.title" class="site-footer__group" :aria-label="group.title">
+          <p class="site-footer__title">{{ group.title }}</p>
+          <ul>
+            <li v-for="link in group.links" :key="link.href">
+              <NuxtLink :to="link.href" class="site-footer__link">{{ link.text }}</NuxtLink>
+            </li>
+          </ul>
+        </nav>
       </div>
       <div class="site-footer__bottom">
         <p class="site-footer__copy">&copy; {{ currentYear }} Yannosay Productions</p>
@@ -32,6 +32,27 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+const GITHUB = 'https://github.com/Yannosay/sinth'
+const groups = [
+  { title: 'Product', links: [
+    { text: 'Documentation', href: '/docs' },
+    { text: 'Playground', href: '/playground' },
+    { text: 'Sinth IDE', href: 'https://github.com/Yannosay/sinth-ide' },
+    { text: 'npm', href: 'https://www.npmjs.com/package/@yannosay/sinth' }
+  ] },
+  { title: 'For companies', links: [
+    { text: 'Company use', href: '/docs/production/company-use' },
+    { text: 'Security', href: '/docs/production/security' },
+    { text: 'Accessibility', href: '/docs/production/accessibility' },
+    { text: 'Self-hosting', href: '/docs/production/self-hosting' }
+  ] },
+  { title: 'Project', links: [
+    { text: 'GitHub', href: GITHUB },
+    { text: 'Changelog', href: `${GITHUB}/blob/main/CHANGELOG.md` },
+    { text: 'Report a vulnerability', href: `${GITHUB}/blob/main/SECURITY.md` },
+    { text: 'Yannosay', href: 'https://yannosay.com' }
+  ] }
+]
 const currentYear = computed(() => new Date().getFullYear())
 </script>
 
@@ -39,7 +60,6 @@ const currentYear = computed(() => new Date().getFullYear())
 .site-footer {
   border-top: 1px solid var(--line-soft);
   padding: 3rem 0;
-  margin-top: 4rem;
 }
 
 .site-footer__inner {
@@ -53,23 +73,21 @@ const currentYear = computed(() => new Date().getFullYear())
 }
 
 .site-footer__top {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.75rem;
-  padding-bottom: 2rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 1.5rem;
+  padding-bottom: 2.5rem;
   border-bottom: 1px solid var(--line-soft);
 
-  @media (min-width: 768px) {
-    flex-direction: row;
-    align-items: center;
-  }
+  @media (min-width: 768px) { grid-template-columns: minmax(0, 1fr) repeat(3, 12rem); }
 }
 
 .site-footer__brand {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  grid-column: 1 / -1;
+
+  @media (min-width: 768px) { grid-column: auto; }
   text-decoration: none;
 }
 
@@ -84,23 +102,19 @@ const currentYear = computed(() => new Date().getFullYear())
   opacity: 1;
 }
 
-.site-footer__nav {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.25rem;
-  font-size: 0.9rem;
-  flex-wrap: wrap;
-}
+.site-footer__group ul { list-style: none; }
+.site-footer__title { margin-bottom: 0.6rem; font-size: 0.95rem; font-weight: 650; color: var(--fg); }
 
-.site-footer__nav-link {
-  color: var(--fg-dim);
+.site-footer__link {
+  display: inline-block;
+  padding: 0.25rem 0;
+  font-size: 0.92rem;
+  color: var(--fg-muted);
   text-decoration: none;
   transition: color 0.15s;
-}
 
-.site-footer__nav-link:hover {
-  color: var(--fg);
+  &:hover { color: var(--fg); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 
 .site-footer__bottom {

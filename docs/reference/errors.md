@@ -35,6 +35,9 @@ description: Every error and warning code.
 | E0402 | SCSS compile error |
 | E0500, E0501 | Script block syntax error / `import` inside a component script |
 | E0600–E0609 | Import errors (file not found, unknown export, circular import, ...) |
+| E0610 | A namespace import (`import * as UI`) used as a value instead of one of its exports |
+| E0611 | `Html` used as the name of a namespace import |
+| E0612 | A module that runs at build time (`?build`, or a file like `pages/feed.xml.ts`) failed or returned something other than plain data |
 | E0607 | Environment variable imported from `sinth:env` is not set, or does not start with `PUBLIC_` |
 | E0700 | Metadata value can't be computed at build time |
 | E0701 | Metadata value is an object or array |
@@ -49,8 +52,10 @@ description: Every error and warning code.
 | E0803 | A file in `functions/` failed to build |
 | E0805 | The port is taken: `sinth dev` with `--strict-port`, or `sinth serve` |
 | E0806 | A page is larger than [`budgets`](../tooling/configuration.md) allows |
+| E0807 | A package in the browser bundle has a license that [`policy`](../tooling/configuration.md#policy) does not allow |
+| E0808 | A page loads something from a host that `policy` does not allow |
 | E0899 | Internal compiler error (please report it) |
-| E0900–E0903 | Invalid configuration (including an unknown `platform`, a missing `srcDir`, or malformed `redirects`, `headers`, `allowedHosts`, `server` or `budgets`) |
+| E0900–E0903 | Invalid configuration (including an unknown `platform`, a missing `srcDir`, or malformed `redirects`, `headers`, `allowedHosts`, `server`, `budgets`, `accessibility`, `policy` or `errorReporting`) |
 | E1000 | No build to preview |
 | E1100–E1106 | Deployment errors (E1106: the platform has no `sinth deploy` upload, e.g. GitHub Pages) |
 | E1200–E1202 | Invalid command-line options |
@@ -73,3 +78,5 @@ description: Every error and warning code.
 | W0800 | Bundler warning |
 | W0810 | `functions/` exists but the `platform` cannot run server functions |
 | W0811 | Redirect patterns or custom headers on a platform that cannot apply them (GitHub Pages) |
+| W0812 | `"errorReporting": true` on a platform without the Sinth server |
+| W1501–W1509 | [Accessibility](../production/accessibility.md) problems (E1501–E1509 with `"accessibility": "error"`) |

@@ -1045,17 +1045,26 @@ function coerce(value: string, kind: string | undefined): unknown {
   return value;
 }
 
-let routeParams: Record<string, string> | undefined;
+let routeParams: Record<string, unknown> | undefined;
 
-/** Reads a route parameter of a dynamic page (`pages/blog/[slug].sinth`). */
-export function param(name: string): string {
+function pageParams(): Record<string, unknown> {
   if (!routeParams) {
     const node = typeof document !== "undefined" ? document.getElementById("sinth-params") : null;
     try {
-      routeParams = node?.textContent ? (JSON.parse(node.textContent) as Record<string, string>) : {};
+      routeParams = node?.textContent ? (JSON.parse(node.textContent) as Record<string, unknown>) : {};
     } catch {
       routeParams = {};
     }
   }
-  return routeParams[name] ?? "";
+  return routeParams;
+}
+
+/** Reads a route parameter of a dynamic page (`pages/blog/[slug].sinth`). */
+export function param(name: string): string {
+  return (pageParams()[name] as string | undefined) ?? "";
+}
+
+/** A page constant whose value was computed at build time. */
+export function data(name: string): unknown {
+  return (pageParams()[""] as Record<string, unknown> | undefined)?.[name];
 }

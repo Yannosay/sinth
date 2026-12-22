@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.9.0
+
+- Completions, hover and go to definition for namespace imports: `import * as UI from "sinth:ui"` and then `UI.Button`.
+- A snippet for the namespace import.
+- Completions for the new `Panel` component.
+
 ## 5.6.2
 
 - Version aligned with Sinth 5.6.2 (compiler fix); no editor changes.

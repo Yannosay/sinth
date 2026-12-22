@@ -71,8 +71,13 @@ export const SINTH_UI: Readonly<Record<string, UiComponent>> = {
   Kbd: { params: [], doc: "Keyboard key" },
   Avatar: { params: ["name", "src", "size"], doc: "Image or initials" },
   Spinner: { params: ["size", "label"], doc: "Loading indicator" },
+  Panel: { params: ["title"], doc: "Surface for controls that float over a map, a picture or other content" },
   Navbar: { params: ["brand", "brandHref"], doc: "Sticky navigation bar; links go in the children" },
   Divider: { params: ["label"], doc: "Horizontal rule, optionally labeled" },
+};
+
+export const SINTH_UI_FUNCTIONS: Readonly<Record<string, { signature: string; doc: string }>> = {
+  toast: { signature: "function toast(str message, str tone = \"info\", num duration = 4000)", doc: "Shows a notification. tone: info | success | warning | danger; duration 0 keeps it open. Needs one `Toaster()` on the page" },
 };
 
 export const TYPES: readonly string[] = ["str", "num", "bool", "obj", "any", "ui", "void", "fn"];

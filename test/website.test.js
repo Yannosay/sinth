@@ -1,0 +1,59 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { project } = require("./helpers");
+const { buildProject, checkProject } = require("../dist/project/build");
+const fs = require("node:fs");
+const path = require("node:path");
+const esbuild = require("esbuild");
+const cases = require("../website/samples/checks.json");
+
+const pkg = (name, version, license) => ({
+  [`node_modules/${name}/package.json`]: JSON.stringify({ name, version, license, type: "module", main: "index.js" }),
+  [`node_modules/${name}/index.js`]: "export const draw = () => {};",
+});
+
+async function run(item, source) {
+  const p = project({ "sinth.config.json": JSON.stringify(item.config), "pages/index.sinth": source, ...pkg("gpl-chart", "2.1.0", "GPL-3.0-only"), ...pkg("mit-chart", "1.0.0", "MIT") });
+  const { errors, warnings } = checkProject(p);
+  if (errors.length || item.command === "sinth check") return { error: errors[0]?.diagnostic, warnings };
+  return buildProject(p, { write: false }).then(out => ({ warnings: out.warnings }), err => ({ error: err.diagnostic, warnings: [] }));
+}
+
+test("the mistakes shown on the website produce exactly the errors shown there", async () => {
+  for (const item of cases) {
+    const { error } = await run(item, item.source);
+    assert.deepEqual([error?.code, error?.message, error?.hint], [item.code, item.message, item.hint], item.id);
+    if (error.loc && item.command === "sinth check") assert.equal(error.loc.line, item.line, item.id);
+    const lines = item.source.split("\n");
+    lines[item.line - 1] = item.fix;
+    const fixed = await run(item, lines.join("\n"));
+    assert.equal(fixed.error, undefined, item.id);
+    assert.deepEqual(fixed.warnings, [], item.id);
+  }
+});
+
+test("embed options accept only known values, and the embed script passes all of them", () => {
+  const website = path.join(__dirname, "../website");
+  const mod = { exports: {} };
+  new Function("module", "exports", esbuild.transformSync(fs.readFileSync(path.join(website, "app/playground/embed.ts"), "utf-8"), { loader: "ts", format: "cjs" }).code)(mod, mod.exports);
+  const { parseEmbedOptions, changedEmbedOptions, EMBED_DEFAULTS } = mod.exports;
+  assert.deepEqual(parseEmbedOptions({}), EMBED_DEFAULTS);
+  assert.deepEqual(parseEmbedOptions({ view: "x", theme: ["dark"], look: "constructor", accent: "red;}", title: 5, tabs: "nope", size: "900", bar: "maybe", readonly: null }), EMBED_DEFAULTS);
+  const set = { view: "preview", theme: "auto", look: "facet", accent: "#0a7d5a", title: "demo.sinth", tabs: "console,preview", size: "16", bar: "false", readonly: "" };
+  const options = parseEmbedOptions(set);
+  assert.deepEqual(options, { ...set, tabs: ["preview", "console"], size: 16, bar: false, readonly: true });
+  assert.deepEqual(parseEmbedOptions(Object.fromEntries(changedEmbedOptions(options))), options);
+  const names = JSON.parse(/const OPTIONS = (\[[^\]]*\])/.exec(fs.readFileSync(path.join(website, "public/embed.js"), "utf-8"))[1]);
+  assert.deepEqual(names.sort(), Object.keys(EMBED_DEFAULTS).sort());
+});
+
+test("the browser compiler adds the chosen look to sinth:ui only", async () => {
+  const { pathToFileURL } = require("node:url");
+  const { compileFiles } = await import(pathToFileURL(path.join(__dirname, "../dist/browser/sinth.js")));
+  const css = (source, look) => compileFiles({ "/pages/index.sinth": source }, { look }).css;
+  const page = 'import { Navbar } from "sinth:ui"\nNavbar(brand: "a") { "b" }';
+  assert.match(css(page, "facet"), /backdrop-filter/);
+  for (const look of ["plain", undefined, "toString"]) assert.doesNotMatch(css(page, look), /backdrop-filter/);
+  assert.doesNotMatch(css('Main { "a" }', "facet"), /backdrop-filter/);
+});

@@ -1,0 +1,8 @@
+{
+  "platform": "static",
+  "outDir": "../public/demo",
+  "base": "/demo/",
+  "router": false,
+  "accessibility": "error",
+  "security": { "headers": false }
+}

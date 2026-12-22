@@ -268,9 +268,15 @@
           "description": "Escaping, CSP and security headers."
         },
         {
+          "slug": "accessibility",
+          "title": "Accessibility checks",
+          "order": 7,
+          "description": "Problems Sinth finds in your pages, and what still needs a person."
+        },
+        {
           "slug": "company-use",
           "title": "Using Sinth in a company",
-          "order": 7,
+          "order": 8,
           "description": "License, updates, supply chain, operations and a checklist before launch."
         }
       ]
@@ -305,15 +311,21 @@
           "description": "VS Code extension, Sinth IDE, the online playground and other editors."
         },
         {
+          "slug": "embedding",
+          "title": "Embed examples",
+          "order": 5,
+          "description": "Show live, editable Sinth examples on your own website, blog or documentation."
+        },
+        {
           "slug": "api",
           "title": "Programmatic API",
-          "order": 5,
+          "order": 6,
           "description": "Using the compiler from JavaScript."
         },
         {
           "slug": "ai-agents",
           "title": "AI agents",
-          "order": 6,
+          "order": 7,
           "description": "Install the Sinth skill in Claude Code, Codex, Cursor and other coding agents."
         }
       ]

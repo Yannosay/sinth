@@ -1,6 +1,7 @@
 import { Attr, ComponentDecl, ElementNode, Expr, FunctionDecl, MetaEntry, Node, SinthFile, Stmt, VarDecl } from "./ast";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, URL_ATTRS, VOID_TAGS } from "./elements";
-import { mangleName } from "./diagnostics";
+import { checkAccessibility, DYNAMIC_MARK, HANDLER_MARK, LOC_MARK, removeMarks, UNKNOWN_CONTENT } from "./accessibility";
+import { Diagnostic, Loc, mangleName } from "./diagnostics";
 import { escapeAttr, escapeHtml, hashString, isUnsafeUrl } from "./html";
 import { tokenize } from "./lexer";
 import { Parser } from "./parser";
@@ -41,6 +42,8 @@ const MAX_STEPS = 2_000_000;
 export interface PrerenderHost {
   getFile(path: string): SinthFile;
   getImports(file: SinthFile): ResolvedImport[];
+  /** Turns the accessibility checks on. Tells whether a file belongs to a library, whose findings are reported where the page uses it. */
+  isLibrary?(path: string): boolean;
 }
 
 interface ComponentRef {
@@ -62,6 +65,8 @@ export class Prerenderer {
   private readonly moduleEnvs = new Map<string, Env>();
   private readonly componentTables = new Map<string, Map<string, ComponentRef>>();
   private depth = 0;
+  private readonly locations: { loc: Loc; library: boolean }[] = [];
+  private readonly usedAt: Loc[] = [];
 
   constructor(private readonly host: PrerenderHost) {}
 
@@ -72,6 +77,34 @@ export class Prerenderer {
     const names = new Set(file.vars.map(v => v.name));
     const vars = this.evalStyleVars(file.styles, names, `--sv-${hashString(file.path + "page").slice(0, 5)}-`, file, env);
     return vars ? `<style>:root{${escapeStyleText(vars)}}</style>${body}` : body;
+  }
+
+  constants(file: SinthFile): Record<string, unknown> {
+    const env = this.moduleEnv(file);
+    const out: Record<string, unknown> = {};
+    for (const v of file.vars) {
+      const value = v.kind === "const" ? env.find(v.name)?.value : UNKNOWN;
+      if (value !== UNKNOWN) out[v.name] = value;
+    }
+    return out;
+  }
+
+  checkAccessibility(html: string): Diagnostic[] {
+    return checkAccessibility(html, i => this.locations[i].library)
+      .map(f => ({ severity: "warning", code: "W" + f.rule, message: f.message, loc: this.locations[f.location].loc, hint: f.hint }));
+  }
+
+  private unknown(): string {
+    this.complete = false;
+    return this.host.isLibrary ? UNKNOWN_CONTENT : "";
+  }
+
+  private marks(node: ElementNode, dynamic: string[]): string {
+    if (!this.host.isLibrary) return "";
+    const library = this.host.isLibrary(node.loc.file);
+    this.locations.push({ loc: library ? this.usedAt[this.usedAt.length - 1] ?? node.loc : node.loc, library });
+    const handlers = node.attrs.filter(a => a.handler).map(a => a.name.slice(2).split(".")[0].toLowerCase());
+    return ` ${LOC_MARK}="${this.locations.length - 1}"${dynamic.length ? ` ${DYNAMIC_MARK}="${dynamic.join(" ")}"` : ""}${handlers.length ? ` ${HANDLER_MARK}="${handlers.join(" ")}"` : ""}`;
   }
 
   /** Evaluates metadata in the page's module scope. Values that need the browser come back as `undefined` with `known: false`. */
@@ -125,6 +158,14 @@ export class Prerenderer {
         for (const s of d.named) {
           const cell = otherEnv.find(s.name);
           if (cell) env.define(s.alias, cell.value);
+        }
+        if (d.namespace) {
+          const members: Record<string, Value> = Object.create(null) as Record<string, Value>;
+          for (const name of [...imp.exports.functions.keys(), ...imp.exports.vars.keys()]) {
+            const cell = otherEnv.find(name);
+            members[name] = cell ? cell.value : UNKNOWN;
+          }
+          env.define(d.namespace, members);
         }
       } else {
         for (const name of [d.defaultName, d.namespace, ...d.named.map(s => s.alias)]) if (name) env.define(name, UNKNOWN);
@@ -465,33 +506,23 @@ export class Prerenderer {
           if (fn && fn.view) return this.renderUiFunction(fn, node.expr.args.map(a => this.eval(a.value, scope.env, scope.file)), scope);
         }
         const v = this.eval(node.expr, scope.env, scope.file);
-        if (v === UNKNOWN) {
-          this.complete = false;
-          return "";
-        }
-        return escapeHtml(toText(v));
+        return v === UNKNOWN ? this.unknown() : escapeHtml(toText(v));
       }
       case "element": {
-        const value = bareValueRef(node, n => !this.components(scope.file).has(n) && !!scope.env.find(n));
+        const value = bareValueRef(node, n => !this.components(scope.file).has(n) && (n.includes(".") || !!scope.env.find(n)));
         return value ? this.renderNode({ k: "text", expr: value, loc: node.loc }, scope) : this.renderElement(node, scope);
       }
       case "if": {
         for (const br of node.branches) {
           const t = br.test ? this.eval(br.test, scope.env, scope.file) : true;
-          if (t === UNKNOWN) {
-            this.complete = false;
-            return "";
-          }
+          if (t === UNKNOWN) return this.unknown();
           if (t) return this.renderNodes(br.body, { ...scope, env: new Env(scope.env) });
         }
         return "";
       }
       case "for": {
         const list = this.eval(node.iter, scope.env, scope.file);
-        if (list === UNKNOWN) {
-          this.complete = false;
-          return "";
-        }
+        if (list === UNKNOWN) return this.unknown();
         let html = "";
         let count = 0;
         for (const [item, index, key] of iterate(list)) {
@@ -545,11 +576,7 @@ export class Prerenderer {
     if (node.name === "RawHTML" || node.name === "Html") {
       const c = node.attrs.find(a => a.name === "content" || a.name === "html");
       const v = c ? this.attrValue(c, scope) : "";
-      if (v === UNKNOWN) {
-        this.complete = false;
-        return "";
-      }
-      return toText(v);
+      return v === UNKNOWN ? this.unknown() : toText(v);
     }
     const info = ELEMENTS[node.name];
     if (!info) return "";
@@ -560,7 +587,9 @@ export class Prerenderer {
     if (scope.scopeClass) classes.push(scope.scopeClass);
     const styles: string[] = [];
     let inner: string | undefined;
+    const dynamic: string[] = [];
     for (const a of node.attrs) {
+      if (a.name === "...") dynamic.push("*");
       if (a.handler || a.name === "ref" || a.name === "key" || a.name === "...") continue;
       if (a.name === "level" && node.name === "Heading") {
         const lv = this.attrValue(a, scope);
@@ -571,6 +600,8 @@ export class Prerenderer {
       const v = this.attrValue(a, scope);
       if (v === UNKNOWN) {
         this.complete = false;
+        if (a.name === "html") inner = this.unknown();
+        else dynamic.push(attrNameToHtml(a.name));
         continue;
       }
       switch (a.name) {
@@ -621,7 +652,7 @@ export class Prerenderer {
     const cls = classes.filter(Boolean).join(" ");
     if (cls) attrs.set("class", cls);
     if (styles.length) attrs.set("style", [attrs.get("style"), ...styles].filter(Boolean).join("; "));
-    const attrStr = [...attrs].map(([k, v]) => (v === "" && BOOLEAN_ATTRS.has(k) ? ` ${k}` : ` ${k}="${escapeAttr(v)}"`)).join("");
+    const attrStr = [...attrs].map(([k, v]) => (v === "" && BOOLEAN_ATTRS.has(k) ? ` ${k}` : ` ${k}="${escapeAttr(v)}"`)).join("") + this.marks(node, dynamic);
     if (VOID_TAGS.has(tag)) return `<${tag}${attrStr}>`;
     const children = inner ?? this.renderNodes(node.children, scope);
     return `<${tag}${attrStr}>${children}</${tag}>`;
@@ -632,6 +663,8 @@ export class Prerenderer {
       this.depth--;
       throw new Error(`Component nesting is deeper than 64 levels at '${node.name}' (recursive component without a stop condition?)`);
     }
+    const own = !this.host.isLibrary?.(node.loc.file);
+    if (own) this.usedAt.push(node.loc);
     try {
       const decl = ref.decl;
       const moduleEnv = this.moduleEnv(ref.file);
@@ -655,23 +688,27 @@ export class Prerenderer {
       let html = this.renderNodes(decl.body, inner);
       const vars = this.styleVars(decl, ref.file, env);
       const extraClass = fallthrough.filter(a => a.name === "class").map(a => classValue(this.attrValue(a, scope))).join(" ");
-      const extraAttrs = fallthrough
+      const evaluated = fallthrough
         .filter(a => a.name !== "class" && a.name !== "style" && a.name !== "model" && a.name !== "bind" && a.name !== "ref")
-        .map(a => [attrNameToHtml(a.name), this.attrValue(a, scope)] as const)
+        .map(a => [attrNameToHtml(a.name), a.name === "..." ? UNKNOWN : this.attrValue(a, scope)] as const);
+      const dynamic = this.host.isLibrary ? evaluated.filter(([, v]) => v === UNKNOWN).map(([k]) => (k === "..." ? "*" : k)) : [];
+      const extraAttrs = evaluated
         .map(([k, v]) => [k, typeof v === "boolean" && ENUMERATED_ATTR.test(k) ? String(v) : v] as const)
         .filter(([, v]) => v !== UNKNOWN && v !== null && v !== undefined && v !== false);
-      if (vars || extraClass || extraAttrs.length) {
-        html = html.replace(/^<([a-zA-Z][\w-]*)((?:\s[^>]*)?)>/, (_m, tag: string, rest: string) => {
+      if (vars || extraClass || extraAttrs.length || dynamic.length) {
+        html = html.replace(/^(\uE0FF*)<([a-zA-Z][\w-]*)((?:\s[^>]*)?)>/, (_m, unknown: string, tag: string, rest: string) => {
           let attrs = rest;
           if (extraClass) attrs = /\sclass="/.test(attrs) ? attrs.replace(/\sclass="([^"]*)"/, (_c, c: string) => ` class="${c} ${escapeAttr(extraClass)}"`) : `${attrs} class="${escapeAttr(extraClass)}"`;
           if (vars) attrs = /\sstyle="/.test(attrs) ? attrs.replace(/\sstyle="([^"]*)"/, (_c, c: string) => ` style="${c}; ${escapeAttr(vars)}"`) : `${attrs} style="${escapeAttr(vars)}"`;
           for (const [k, v] of extraAttrs) if (!new RegExp(`\\s${k}=`).test(attrs)) attrs += v === true ? ` ${k}` : ` ${k}="${escapeAttr(String(v))}"`;
-          return `<${tag}${attrs}>`;
+          if (dynamic.length) attrs = attrs.includes(` ${DYNAMIC_MARK}="`) ? attrs.replace(` ${DYNAMIC_MARK}="`, m => `${m}${dynamic.join(" ")} `) : `${attrs} ${DYNAMIC_MARK}="${dynamic.join(" ")}"`;
+          return `${unknown}<${tag}${attrs}>`;
         });
       }
       return html;
     } finally {
       this.depth--;
+      if (own) this.usedAt.pop();
     }
   }
 
@@ -820,6 +857,9 @@ export interface PrerenderResult {
   html: string;
   complete: boolean;
   meta: { key: string; value: unknown; known: boolean; loc: MetaEntry["loc"] }[];
+  accessibility: Diagnostic[];
+  /** Values of the page's constants, as far as they are known at build time. */
+  constants: Record<string, unknown>;
 }
 
 export function prerenderPage(file: SinthFile, host: PrerenderHost, params?: Record<string, string>): PrerenderResult {
@@ -831,7 +871,8 @@ export function prerenderPage(file: SinthFile, host: PrerenderHost, params?: Rec
     html = undefined;
   }
   const complete = html !== undefined && p.complete;
-  return { html: html ?? "", complete, meta: p.evalMeta(file, params) };
+  const accessibility = html && host.isLibrary ? p.checkAccessibility(html) : [];
+  return { html: html && host.isLibrary ? removeMarks(html) : html ?? "", complete, meta: p.evalMeta(file, params), accessibility, constants: p.constants(file) };
 }
 
 export function evaluatePaths(file: SinthFile, host: PrerenderHost, paramNames: string[]): { value: unknown; known: boolean } {

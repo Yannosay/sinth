@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as path from "path";
 import * as vscode from "vscode";
-import { analyzeSource, formatSinth, parseParams } from "../../analysis";
+import { analyzeSource, formatSinth, namespaceImports, parseParams } from "../../analysis";
 
 const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
 const pagePath = path.join(root, "pages", "index.sinth");
@@ -74,6 +74,35 @@ suite("Sinth extension", () => {
     const doc = await vscode.workspace.openTextDocument({ language: "sinth", content: "Main {\n  Button(onClick." });
     const list = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", doc.uri, new vscode.Position(1, 17));
     assert.ok(labels(list).includes("prevent"));
+  });
+
+  test("finds namespace imports", () => {
+    const found = namespaceImports("import * as UI from \"sinth:ui\"\n-- import * as Old from \"sinth:ui\"\nimport Card, * as Kit from './Kit.sinth'\nimport { a } from \"x\"");
+    assert.deepStrictEqual([...found], [["UI", "sinth:ui"], ["Kit", "./Kit.sinth"]]);
+  });
+
+  test("completes, explains and signs members of import * as UI", async () => {
+    const content = "import * as UI from \"sinth:ui\"\n\nMain {\n  UI.\n  UI.Button(\n  )\n  UI.toast(\n  )\n  \n}\n";
+    const doc = await vscode.workspace.openTextDocument({ language: "sinth", content });
+    const complete = async (line: number, character: number): Promise<vscode.CompletionList> =>
+      vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", doc.uri, new vscode.Position(line, character));
+
+    const members = labels(await complete(3, 5));
+    for (const expected of ["Button", "Modal", "toast"]) assert.ok(members.includes(expected), `missing ${expected}`);
+    assert.ok(!members.includes("Paragraph"));
+
+    const params = labels(await complete(4, 12));
+    assert.ok(params.includes("variant") && params.includes("onClick"), params.slice(0, 20).join(","));
+
+    const bare = (await complete(8, 2)).items.find(i => (typeof i.label === "string" ? i.label : i.label.label) === "UI.Button");
+    assert.ok(bare, "missing UI.Button");
+    assert.ok(!bare.additionalTextEdits?.length);
+
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>("vscode.executeHoverProvider", doc.uri, new vscode.Position(4, 7));
+    assert.match(hovers.map(h => h.contents.map(c => (c as vscode.MarkdownString).value).join("\n")).join("\n"), /sinth:ui/);
+
+    const help = await vscode.commands.executeCommand<vscode.SignatureHelp>("vscode.executeSignatureHelpProvider", doc.uri, new vscode.Position(6, 11));
+    assert.match(help.signatures[0].label, /toast\(str message/);
   });
 
   test("shows hover documentation", async () => {

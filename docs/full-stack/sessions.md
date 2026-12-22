@@ -94,4 +94,4 @@ Remove the old one after `maxAge` has passed.
 
 The data lives in the browser, so the server cannot end one particular session early: a copied cookie works until it expires. If you need that, for example to sign someone out on all devices, store a random id in the cookie and look it up in your database on every request.
 
-Sinth does not limit sign-in attempts. Set a rate limit for the sign-in route in your proxy or at Cloudflare.
+Limit the sign-in route with [`rateLimit()`](functions.md#rate-limits). With several instances, add a limit in your proxy or at your host, because each instance counts for itself.

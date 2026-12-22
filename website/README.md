@@ -24,6 +24,8 @@ app/
   components/playground/  playground UI and CodeMirror editor
   playground/             compiler worker, preview runner, Sinth editor mode, examples, share links
   pages/                  /, /docs, /docs/[section]/[page], /playground, /embed
+demo/                     Sinth project shown on the main page, built into public/demo
+public/embed.js           script behind <sinth-embed> on other websites
 server/
   api/content/            documentation pages as JSON
   routes/                 sitemap.xml, llms.txt, llms-full.txt

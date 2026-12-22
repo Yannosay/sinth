@@ -177,7 +177,7 @@ test("platform cloudflare-workers writes a static-assets Worker config, with a W
 });
 
 test("functions on a platform that cannot run them produce a warning", async () => {
-  const { out } = await buildFor("netlify", { "functions/api/x.ts": "export const onRequest = () => new Response('x');\n" });
+  const { out } = await buildFor("static", { "functions/api/x.ts": "export const onRequest = () => new Response('x');\n" });
   assert.ok(out.warnings.some(w => w.code === "W0810"));
   assert.ok(out.files.has("_headers"));
 });

@@ -1,0 +1,10 @@
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ui-navbar::before, .ui-panel::before, .ui-dropdown__menu, .ui-toast, .ui-modal__dialog { background: var(--ui-elevated); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .ui-navbar::before, .ui-panel::before, .ui-dropdown__menu, .ui-toast, .ui-modal__dialog { background: var(--ui-elevated); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+  .ui-panel::before, .ui-dropdown__menu, .ui-toast, .ui-modal__dialog { border: 1px solid; }
+  .ui-navbar::before { border-bottom: 1px solid; }
+}

@@ -5,7 +5,7 @@ description: Build, debug and deploy websites and web apps written in Sinth, the
 
 # Sinth
 
-Sinth compiles `.sinth` files (markup, reactive state, functions and scoped styles in one file) to prerendered HTML and a small runtime. The compiler type-checks the whole project, so most mistakes surface in `sinth check` before anything runs.
+Sinth compiles `.sinth` files (markup, reactive state, functions and scoped styles in one file) to prerendered HTML and a runtime of at most 6 kB gzipped. The compiler type-checks the whole project, so most mistakes surface in `sinth check` before anything runs.
 
 Docs: https://sinth.yannosay.com/docs · All docs in one file: https://sinth.yannosay.com/llms-full.txt
 

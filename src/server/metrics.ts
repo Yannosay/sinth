@@ -10,7 +10,12 @@ export class Metrics {
   private readonly buckets = BUCKETS.map(() => 0);
   private sum = 0;
   private count = 0;
+  private browserErrors = 0;
   active = 0;
+
+  browserError(): void {
+    this.browserErrors++;
+  }
 
   /** Live streams count as requests but not as durations, since they last as long as the page is open. */
   record(method: string | undefined, status: number, seconds: number, stream: boolean): void {
@@ -36,6 +41,7 @@ export class Metrics {
         `sinth_http_request_duration_seconds_count ${this.count}`,
       ]),
       ...metric("sinth_http_requests_active", "gauge", "Requests and live streams that are open now.", [`sinth_http_requests_active ${this.active}`]),
+      ...metric("sinth_browser_errors_total", "counter", "Errors reported by visitors' browsers.", [`sinth_browser_errors_total ${this.browserErrors}`]),
       ...metric("process_resident_memory_bytes", "gauge", "Memory of the process.", [`process_resident_memory_bytes ${rss}`]),
       ...metric("nodejs_heap_size_used_bytes", "gauge", "JavaScript heap in use.", [`nodejs_heap_size_used_bytes ${heapUsed}`]),
       ...metric("process_start_time_seconds", "gauge", "Start of the process as Unix time.", [`process_start_time_seconds ${Math.round(Date.now() / 1000 - process.uptime())}`]),

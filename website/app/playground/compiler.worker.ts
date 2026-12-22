@@ -4,6 +4,7 @@ import { compileFiles, formatDiagnostic, runtimeSource, version, type Diagnostic
 export interface CompileRequest {
   id: number
   source: string
+  look?: string
 }
 
 export type CompileResponse =
@@ -15,9 +16,9 @@ const ENTRY = '/pages/index.sinth'
 self.postMessage({ ready: true, version, runtime: runtimeSource })
 
 self.onmessage = (event: MessageEvent<CompileRequest>) => {
-  const { id, source } = event.data
+  const { id, source, look } = event.data
   try {
-    const result = compileFiles({ [ENTRY]: source }, { entry: ENTRY, dev: true })
+    const result = compileFiles({ [ENTRY]: source }, { entry: ENTRY, dev: true, look })
     const response: CompileResponse = {
       id,
       ok: true,

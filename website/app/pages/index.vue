@@ -30,18 +30,44 @@
       </div>
     </section>
 
+    <section class="band band--raised" aria-labelledby="facet-heading">
+      <div class="stack">
+        <div v-reveal class="intro">
+          <h2 id="facet-heading" class="heading">Facet: glass you can still read</h2>
+          <p class="body">
+            The new look of the built-in component library. Bars, menus and panels let the page shine through, and their
+            text stays readable over any background, even pure black or white. Drag the map, open the menu, change the look.
+          </p>
+        </div>
+        <FacetShowcase v-reveal="{ from: 'tilt' }" />
+      </div>
+    </section>
+
+    <section class="band" aria-labelledby="checks-heading">
+      <div class="stack">
+        <div v-reveal class="intro">
+          <h2 id="checks-heading" class="heading">The build says no before legal does</h2>
+          <p class="body">
+            The compiler checks more than types: whether everyone can use the page, whom it contacts, and which licenses
+            come with your packages. Pick a mistake, then fix it.
+          </p>
+        </div>
+        <CompilerChecks v-reveal />
+      </div>
+    </section>
+
     <section class="band band--raised" aria-labelledby="live-heading">
       <div class="live">
         <div v-reveal class="intro">
           <h2 id="live-heading" class="heading">Changes reach every open page</h2>
           <p class="body">
             A server route publishes to a channel, and each visitor sees the update without reloading. It needs no
-            WebSocket library and no extra service.
+            WebSocket library, and on a single server no extra service.
           </p>
           <p class="body">
-            Host it where you like: Cloudflare, or your own server and Docker with
-            <code>"platform": "node"</code>. That build is one server file with health checks, request logs and graceful
-            shutdown.
+            Run it on your own server or in Docker with <code>"platform": "node"</code>: one server file with health
+            checks, request logs and graceful shutdown. On Cloudflare or with several servers, pages read live data from
+            your database or a broker instead.
           </p>
           <p class="live__links">
             <NuxtLink to="/docs/full-stack/live-data">Live data</NuxtLink>
@@ -63,19 +89,22 @@
       </div>
     </section>
 
-    <section class="band" aria-labelledby="stack-heading">
+    <section class="band" aria-labelledby="hosts-heading">
       <div class="stack">
         <div v-reveal class="intro">
-          <h2 id="stack-heading" class="heading">What comes with it</h2>
-          <p class="body">
-            Parts you would otherwise pick, connect and update one by one. Here they share one version and one compiler.
-          </p>
+          <h2 id="hosts-heading" class="heading">Change hosts by changing one word</h2>
+          <p class="body">Pages and server routes stay the same. The build writes what each host needs.</p>
         </div>
-        <FeatureCards />
+        <HostPicker v-reveal />
+        <p v-reveal class="body stack__note">
+          On your own server, Sinth brings JSON logs, metrics, health checks and restarts without dropped requests. What
+          security, legal and operations need to know is in the <NuxtLink to="/docs/production/company-use">guide for
+          companies</NuxtLink>.
+        </p>
       </div>
     </section>
 
-    <section class="band" aria-labelledby="agents-heading">
+    <section class="band band--raised" aria-labelledby="agents-heading">
       <div class="agents__container intro">
         <h2 id="agents-heading" v-reveal class="heading">Built for working with AI agents</h2>
         <p v-reveal class="body">
@@ -93,7 +122,7 @@
       </div>
     </section>
 
-    <section class="band band--raised" aria-labelledby="ide-heading">
+    <section class="band" aria-labelledby="ide-heading">
       <div class="ide-section__container">
         <div v-reveal="{ from: 'left' }" class="ide-section__text">
           <h2 id="ide-heading" class="heading">Sinth IDE</h2>
@@ -118,13 +147,20 @@
       </div>
     </section>
 
-    <section class="band" aria-labelledby="start-heading">
+    <section class="band band--raised" aria-labelledby="start-heading">
       <div class="start__container intro">
         <h2 id="start-heading" v-reveal class="heading">Start in a minute</h2>
         <pre v-reveal class="start__commands"><code v-html="startHtml" /></pre>
         <p v-reveal class="body">
           Needs Node.js 18.17 or newer. Works with the <a href="https://github.com/Yannosay/sinth/releases/latest" target="_blank" rel="noopener">VS Code extension</a>
           and <a href="https://github.com/Yannosay/sinth-ide/releases/latest" target="_blank" rel="noopener">Sinth IDE</a>.
+        </p>
+        <p v-reveal class="body">
+          <NuxtLink to="/docs/getting-started/pages-and-routing">Routing</NuxtLink>,
+          <NuxtLink to="/docs/full-stack/data-fetching">data loading</NuxtLink>,
+          <NuxtLink to="/docs/full-stack/sessions">sign-in</NuxtLink>,
+          <NuxtLink to="/docs/production/seo">search tags</NuxtLink> and
+          <NuxtLink to="/docs/full-stack/desktop">desktop apps</NuxtLink> are part of it from the first day.
         </p>
       </div>
     </section>
@@ -134,7 +170,9 @@
 <script setup lang="ts">
 import UiButton from '~/components/ui/Button.vue'
 import CopyCommand from '~/components/ui/CopyCommand.vue'
-import FeatureCards from '~/components/FeatureCards.vue'
+import FacetShowcase from '~/components/FacetShowcase.vue'
+import CompilerChecks from '~/components/CompilerChecks.vue'
+import HostPicker from '~/components/HostPicker.vue'
 import LiveDemo from '~/components/LiveDemo.vue'
 import SinthLogo from '~/components/SinthLogo.vue'
 import SinthPlayground from '~/components/playground/SinthPlayground.vue'
@@ -166,7 +204,7 @@ style {
 `
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
-const description = 'Sinth is a compiled, type-checked language for websites and web apps: reactive components, file-based routing, prerendered pages, API routes, live updates and one-command deploys or self-hosting.'
+const description = 'Sinth is a compiled, type-checked language for websites and web apps: reactive components, file-based routing, prerendered pages, API routes, live updates, and builds for your own servers, containers and the common hosts.'
 
 useCanonical('/')
 
@@ -213,6 +251,7 @@ useHead({
 @use '~/assets/css/components/page' as page;
 
 .hero {
+  overflow-x: clip;
   padding: clamp(2.5rem, 6vw, 5rem) 1.5rem clamp(3.5rem, 7vw, 6rem);
 }
 
@@ -363,6 +402,7 @@ useHead({
 }
 
 .stack { @include page.container; }
+.stack__note { margin: 2.5rem auto 0; text-align: center; text-wrap: balance; }
 
 .agents__container, .start__container {
   @include page.container;

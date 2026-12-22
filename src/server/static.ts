@@ -52,6 +52,30 @@ export function fileIfExists(file: string | null): string | null {
   return null;
 }
 
+/**
+ * Encoded slashes and backslashes. Server routes see them as part of a name, while a file lookup would
+ * read them as a folder, so "/admin%2Fusers" could pass by the middleware of "/admin". No file is served for them.
+ */
+export function ambiguousPath(rawPath: string): boolean {
+  return /%2f|%5c|\\/i.test(rawPath.split(/[?#]/)[0]);
+}
+
+/**
+ * A file of the site, only when the path has exactly its spelling. Windows and macOS would also open
+ * "/Admin" or "ADMIN~1" for "/admin", which middleware for "/admin" does not see.
+ */
+export function siteFile(root: string, urlPath: string): string | null {
+  const file = fileIfExists(safeJoin(root, urlPath));
+  if (!file || (process.platform !== "win32" && process.platform !== "darwin")) return file;
+  try {
+    const real = path.relative(fs.realpathSync.native(root), fs.realpathSync.native(file)).normalize("NFC");
+    const asked = path.relative(path.resolve(root), file).normalize("NFC");
+    return real === asked || (process.platform !== "win32" && real.toLowerCase() !== asked.toLowerCase()) ? file : null;
+  } catch {
+    return null;
+  }
+}
+
 export function send(res: http.ServerResponse, status: number, body: string | Uint8Array, type: string, headers: Record<string, string> = {}): void {
   res.writeHead(status, {
     "Content-Type": type,

@@ -179,7 +179,7 @@ test("dynamic routes generate one page per path with params, metadata and runtim
   assert.match(html, /<title>Hello &lt;World&gt; \| Blog<\/title>/);
   assert.match(html, /<meta name="description" content="First post">/);
   assert.match(html, /<h1>Hello &lt;World&gt;<\/h1>/);
-  assert.match(html, /<script type="application\/json" id="sinth-params">\{"slug":"hello-world"\}<\/script>/);
+  assert.match(html, /<script type="application\/json" id="sinth-params">\{"slug":"hello-world",/);
   assert.match(text("blog/second.html"), /Like second/);
   assert.match(text("de/about.html"), /<title>de\/about<\/title>/);
   assert.equal(out.pages.find(p => p.page.route === "/de/about").interactive, false);

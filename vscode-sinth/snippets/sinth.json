@@ -79,6 +79,11 @@
     "body": ["import { ${1:Button, Card} } from \"sinth:ui\""],
     "description": "Import from the built-in component library"
   },
+  "Import all of sinth:ui": {
+    "prefix": "importuiall",
+    "body": ["import * as ${1:UI} from \"sinth:ui\""],
+    "description": "Import the built-in component library as UI.Button, UI.Card, ..."
+  },
   "Style": {
     "prefix": "style",
     "body": ["style {", "  ${1:main} {", "    $0", "  }", "}"],

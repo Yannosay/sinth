@@ -1,3 +1,4 @@
+import { UI_LOOKS, UiLook } from "../compiler/looks";
 import * as fs from "fs";
 import * as path from "path";
 import { SinthError } from "../compiler/diagnostics";
@@ -73,6 +74,20 @@ export interface SinthConfig {
   allowedHosts: string[] | true;
   server: ServerConfig;
   budgets: BudgetConfig;
+  /** What to do with accessibility problems in prerendered pages. */
+  accessibility: "warn" | "error" | false;
+  policy: PolicyConfig;
+  /** Sends errors in visitors' browsers to the Sinth server (true) or to a route of the site. */
+  errorReporting: boolean | string;
+  ui: { look: UiLook };
+}
+
+export interface PolicyConfig {
+  /** SPDX names of the licenses that packages in the browser bundle may have. */
+  licenses?: string[];
+  licenseExceptions?: string[];
+  /** Hosts besides the site itself that pages may contact; also narrows the generated Content Security Policy. */
+  hosts?: string[];
 }
 
 type Partialish = Partial<Omit<SinthConfig, "security" | "cloudflare" | "redirects" | "server">> & {
@@ -110,11 +125,16 @@ export const DEFAULT_CONFIG: SinthConfig = {
   allowedHosts: [],
   server: { port: 3000, host: "0.0.0.0", trustProxy: false, maxBodyMb: 10, drainSeconds: 0, external: [] },
   budgets: {},
+  accessibility: "warn",
+  policy: {},
+  errorReporting: false,
+  ui: { look: "plain" },
 };
 
 const KNOWN_KEYS = new Set([
   "platform", "srcDir", "outDir", "pagesDir", "publicDir", "staticDirs", "libraryPaths", "site", "base", "minify", "sourcemap", "port", "host",
   "previewPort", "target", "router", "security", "cloudflare", "development", "production", "$schema", "redirects", "headers", "allowedHosts", "server", "budgets",
+  "accessibility", "policy", "errorReporting", "ui",
   "sharedRuntime", "inlineJS", "inlineCSS",
 ]);
 
@@ -152,6 +172,12 @@ function validate(raw: Record<string, unknown>, file: string, warnings: string[]
   check("security", 'an object with "headers", "hsts" (true or false) and "csp" (true, false or a policy)', v => known(v, { headers: x => typeof x === "boolean", hsts: x => typeof x === "boolean", csp: x => typeof x === "boolean" || typeof x === "string" }));
   check("server", 'an object with "port", "host", "trustProxy", "maxBodyMb", "drainSeconds" (0 to 300) and "external" (package names)', v => known(v, { port: isPort, host: str, trustProxy: x => typeof x === "boolean", maxBodyMb: positive, drainSeconds: x => typeof x === "number" && x >= 0 && x <= 300, external: strArr }));
   check("budgets", 'an object with sizes in kB, like { "js": 60, "css": 30 }', v => known(v, { js: positive, css: positive, html: positive }));
+  check("accessibility", '"warn", "error" or false', v => v === "warn" || v === "error" || v === false);
+  check("ui", `an object with "look": ${UI_LOOKS.map(l => `"${l}"`).join(", ")}`, v => known(v, { look: x => UI_LOOKS.includes(x as UiLook) }));
+  check("errorReporting", 'true, false or a path on this site like "/api/errors"', v => typeof v === "boolean" || (typeof v === "string" && /^\/(?!\/)[^\s?#]*$/.test(v)));
+  check("policy", 'an object with "licenses", "licenseExceptions" (arrays of names) and "hosts" (host names like "cdn.example.com" or "*.example.com")', v => known(v, {
+    licenses: strArr, licenseExceptions: strArr, hosts: x => Array.isArray(x) && x.every(h => typeof h === "string" && /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?$/i.test(h)),
+  }));
   check("allowedHosts", "an array of host names or true", v => v === true || (Array.isArray(v) && v.every(x => typeof x === "string")));
   check("headers", 'an object like { "/api/*": { "Cache-Control": "no-store" } }', v => isObj(v) && Object.entries(v).every(([p, h]) =>
     p.startsWith("/") && isObj(h) && Object.entries(h).every(([k, x]) => /^[A-Za-z0-9-]+$/.test(k) && typeof x === "string" && !/[\r\n]/.test(x))));
@@ -197,8 +223,10 @@ export function loadConfig(projectRoot: string, mode: "development" | "productio
     ...stripNested(envOverrides),
     security: { ...DEFAULT_CONFIG.security, ...(raw.security ?? {}), ...(envOverrides.security ?? {}) },
     cloudflare: { ...(raw.cloudflare ?? {}) },
+    ui: { ...DEFAULT_CONFIG.ui, ...(raw.ui ?? {}), ...(envOverrides.ui ?? {}) },
     server: { ...DEFAULT_CONFIG.server, ...(raw.server ?? {}), ...(envOverrides.server ?? {}) },
     budgets: { ...(raw.budgets ?? {}), ...(envOverrides.budgets ?? {}) },
+    policy: { ...(raw.policy ?? {}), ...(envOverrides.policy ?? {}) },
     redirects: normalizeRedirects({ ...(raw.redirects ?? {}), ...(envOverrides.redirects ?? {}) }),
     headers: { ...(raw.headers ?? {}), ...(envOverrides.headers ?? {}) },
   };
@@ -253,7 +281,7 @@ export function staticDirPath(config: SinthConfig, dir: string): string {
 function stripNested(raw: Partialish): Partial<SinthConfig> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (k === "development" || k === "production" || k === "security" || k === "cloudflare" || k === "redirects" || k === "headers" || k === "server" || k === "budgets" || k === "$schema" || LEGACY_KEYS.has(k)) continue;
+    if (k === "development" || k === "production" || k === "security" || k === "cloudflare" || k === "redirects" || k === "headers" || k === "server" || k === "budgets" || k === "policy" || k === "$schema" || LEGACY_KEYS.has(k)) continue;
     if (v !== undefined) out[k] = v;
   }
   return out as Partial<SinthConfig>;

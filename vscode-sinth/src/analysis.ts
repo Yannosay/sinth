@@ -185,6 +185,13 @@ export function analyzeSource(source: string): SymbolInfo[] {
   return out;
 }
 
+/** Namespace imports of a file, `import * as UI from "sinth:ui"`, as a map from the name to the source. */
+export function namespaceImports(source: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of stripComments(source).matchAll(/^[ \t]*import\s+(?:[A-Za-z_]\w*\s*,\s*)?\*\s*as\s+([A-Za-z_$][\w$]*)\s+from\s+["']([^"']+)["']/gm)) out.set(m[1], m[2]);
+  return out;
+}
+
 export function enclosingCall(textBefore: string): { name: string; argText: string } | undefined {
   let depth = 0;
   for (let i = textBefore.length - 1; i >= 0; i--) {

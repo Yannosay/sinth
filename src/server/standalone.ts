@@ -14,6 +14,7 @@ export interface StandaloneConfig {
   trustProxy: boolean;
   maxBodyMb: number;
   drainSeconds: number;
+  browserErrors?: boolean;
   routes: LoadedRoute[];
 }
 
@@ -27,7 +28,7 @@ export function serveStandalone(config: StandaloneConfig): void {
     dir: path.resolve(config.dir), base: config.base, redirects: config.redirects, env: { ...env }, log,
     routes: async () => config.routes,
     trustProxy: env.SINTH_TRUST_PROXY ? /^(1|true)$/.test(env.SINTH_TRUST_PROXY) : config.trustProxy,
-    maxBodyBytes: config.maxBodyMb * 1024 * 1024, metricsToken: env.SINTH_METRICS_TOKEN,
+    maxBodyBytes: config.maxBodyMb * 1024 * 1024, metricsToken: env.SINTH_METRICS_TOKEN, browserErrors: config.browserErrors,
   });
   closeOnSignals(site, log, drainMs(env.SINTH_DRAIN_SECONDS, config.drainSeconds));
   site.server.on("error", err => {

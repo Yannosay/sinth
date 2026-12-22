@@ -40,6 +40,17 @@ function sanitizeName(name: string): string {
   return cleaned.length >= 2 ? cleaned : "sinth-site";
 }
 
+/** The version of a host's CLI installed in the project, so a lockfile can pin it; otherwise the default. */
+function hostCli(pkg: string, cwd: string): string {
+  const name = pkg.replace(/(?!^)@.*$/, "");
+  try {
+    const { version } = JSON.parse(fs.readFileSync(path.join(cwd, "node_modules", name, "package.json"), "utf-8")) as { version: string };
+    return /^[\w.+-]+$/.test(version) ? `${name}@${version}` : pkg;
+  } catch {
+    return pkg;
+  }
+}
+
 function npxCommand(pkg: string, args: string[]): { cmd: string; args: string[]; shell: boolean } {
   for (const a of args) {
     if (!/^[A-Za-z0-9@._/:=\\ -]+$/.test(a)) throw new SinthError("E1100", `Refusing to pass unsafe argument to ${pkg}: ${a}`);
@@ -53,7 +64,7 @@ function npxCommand(pkg: string, args: string[]): { cmd: string; args: string[];
 
 /** Runs a host's CLI through npx, so it does not have to be installed. */
 export function runNpx(pkg: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
-  const { cmd, args: argv, shell } = npxCommand(pkg, args);
+  const { cmd, args: argv, shell } = npxCommand(hostCli(pkg, cwd), args);
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, argv, { cwd, env, stdio: "inherit", shell });
     child.on("error", reject);
@@ -63,7 +74,7 @@ export function runNpx(pkg: string, args: string[], cwd: string, env: NodeJS.Pro
 
 /** Like runNpx, but returns stdout instead of printing it (stderr is discarded). */
 export function runNpxCapture(pkg: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<{ code: number; stdout: string }> {
-  const { cmd, args: argv, shell } = npxCommand(pkg, args);
+  const { cmd, args: argv, shell } = npxCommand(hostCli(pkg, cwd), args);
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, argv, { cwd, env, stdio: ["ignore", "pipe", "ignore"], shell });
     let stdout = "";

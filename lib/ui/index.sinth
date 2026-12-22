@@ -589,6 +589,16 @@ component Navbar(str? brand, str brandHref = "/") {
   }
 }
 
+-- A surface for controls that float over other content, such as a map or a picture.
+component Panel(str? title) {
+  Section(class: "ui-panel", ariaLabel: title) {
+    if title {
+      Heading(level: 2, class: "ui-panel__title") { title }
+    }
+    $slot
+  }
+}
+
 component Divider(str? label) {
   if label {
     Div(class: "ui-divider ui-divider--label", role: "separator") {
@@ -609,7 +619,7 @@ style global {
     --ui-text: "#10191d"
     --ui-muted: "#55646b"
     --ui-border: "#d9e0e3"
-    --ui-border-strong: "#aab7bd"
+    --ui-border-strong: "#7f8f96"
     --ui-accent: "#0b5a7a"
     --ui-accent-hover: "#08465f"
     --ui-accent-text: "#ffffff"
@@ -638,7 +648,7 @@ style global {
       --ui-text: "#e9eff1"
       --ui-muted: "#9fb0b7"
       --ui-border: "#2b3940"
-      --ui-border-strong: "#566870"
+      --ui-border-strong: "#617680"
       --ui-accent: "#7cc7e2"
       --ui-accent-hover: "#a3d9ed"
       --ui-accent-text: "#08212c"
@@ -1085,6 +1095,9 @@ style global {
   .ui-navbar__links { display: "flex"; alignItems: "center"; gap: "0.25rem 1.25rem"; marginLeft: "auto"; flexWrap: "wrap" }
   .ui-navbar__links a:not(.ui-btn) { padding: "0.35rem 0"; color: "var(--ui-muted)"; textDecoration: "none"; fontSize: "0.9375rem"; fontWeight: "550"; &:hover { color: "var(--ui-text)" } }
   .ui-navbar__links a[aria-current="page"]:not(.ui-btn) { color: "var(--ui-text)"; boxShadow: "inset 0 -2px 0 var(--ui-accent)" }
+
+  .ui-panel { position: "relative"; padding: "1.25rem"; color: "var(--ui-text)"; background: "var(--ui-elevated)"; border: "1px solid var(--ui-border)"; borderRadius: "var(--ui-radius-lg)"; boxShadow: "var(--ui-shadow-lg)"; & > :last-child { marginBottom: "0" } }
+  .ui-panel__title { margin: "0 0 0.5rem"; fontSize: "1.25rem" }
 
   .ui-divider { border: "0"; borderTop: "1px solid var(--ui-border)"; margin: "1.75rem 0" }
   .ui-divider--label { display: "flex"; alignItems: "center"; gap: "0.75rem"; color: "var(--ui-muted)"; fontSize: "0.875rem"; borderTop: "0"; &::before, &::after { content: "''"; flex: "1"; borderTop: "1px solid var(--ui-border)" } }

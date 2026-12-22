@@ -1,0 +1,26 @@
+[
+  {
+    "id": "type", "label": "A number that became text", "command": "sinth check", "config": {},
+    "source": "import { Button } from \"sinth:ui\"\n\nvar num seats = 2\n\nMain {\n  P { \"Seats: \" + seats }\n  Button(onClick: seats = \"3\") { \"Add a seat\" }\n}",
+    "line": 7, "fix": "  Button(onClick: seats += 1) { \"Add a seat\" }",
+    "code": "E0403", "message": "Type mismatch: cannot assign str to num 'seats'", "hint": "Convert it with Number(value), or write the number without quotes"
+  },
+  {
+    "id": "alt", "label": "A picture nobody can hear", "command": "sinth check", "config": { "accessibility": "error" },
+    "source": "title = \"Team\"\n\nMain {\n  Heading(level: 1) { \"Our team\" }\n  Img(src: \"/team.jpg\")\n  P { \"Five people in Hamburg\" }\n}",
+    "line": 5, "fix": "  Img(src: \"/team.jpg\", alt: \"Five people at a table\")",
+    "code": "E1501", "message": "Image without a text alternative", "hint": "Describe it with alt: \"...\", or use alt: \"\" when it is only decoration"
+  },
+  {
+    "id": "host", "label": "A tracker from elsewhere", "command": "sinth build", "config": { "policy": { "hosts": ["cdn.example.com"] } },
+    "source": "title = \"Home\"\n\nMain {\n  Img(src: \"https://tracker.example.net/p.gif\", alt: \"\")\n  Heading(level: 1) { \"Welcome\" }\n  P { \"Good to see you\" }\n}",
+    "line": 4, "fix": "  Img(src: \"https://cdn.example.com/harbor.jpg\", alt: \"The harbor\")",
+    "code": "E0808", "message": "The site contacts a host that \"policy\" does not allow: tracker.example.net (/)", "hint": "Serve the file from public/, or add the host to \"policy.hosts\""
+  },
+  {
+    "id": "license", "label": "A license legal said no to", "command": "sinth build", "config": { "policy": { "licenses": ["MIT", "Apache-2.0"] } },
+    "source": "import { draw } from \"gpl-chart\"\n\ntitle = \"Sales\"\n\nMain {\n  Heading(level: 1) { \"Sales\" }\n  Button(onClick: draw()) { \"Show chart\" }\n}",
+    "line": 1, "fix": "import { draw } from \"mit-chart\"",
+    "code": "E0807", "message": "A package in the site has a license that \"policy\" does not allow: gpl-chart@2.1.0 (GPL-3.0-only)", "hint": "Replace the package, add its license to \"policy.licenses\", or add the package to \"policy.licenseExceptions\" after a review"
+  }
+]

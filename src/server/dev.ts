@@ -12,7 +12,7 @@ import { DEV_CLIENT } from "./client";
 import { FunctionsHost } from "./functions";
 import { BodyTooLargeError, clientClosed, sendResponse, toRequest } from "./http";
 import { matchRedirect } from "../deploy/redirects";
-import { Asset, assetResponse, decodePath, displayHost, fileIfExists, forbiddenHost, hostAllowed, listen, mimeType, routeCandidates, safeJoin, send, sendAsset, stripBase } from "./static";
+import { ambiguousPath, Asset, assetResponse, decodePath, displayHost, fileIfExists, forbiddenHost, hostAllowed, listen, mimeType, routeCandidates, safeJoin, send, sendAsset, stripBase } from "./static";
 
 interface PageHash {
   route: string;
@@ -28,7 +28,7 @@ const CLIENT_URL = "/__sinth/client.js";
 const HTML = "text/html; charset=utf-8";
 const NO_STORE = { "Cache-Control": "no-store" };
 const IGNORED = /(^|[\\/])(node_modules|\.git|\.sinth|\.wrangler|dist)([\\/]|$)/;
-const WATCHED_EXT = /\.(sinth|css|scss|sass|js|mjs|ts|tsx|jsx|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|txt|xml|webmanifest|html)$/i;
+const WATCHED_EXT = /\.(sinth|md|mdx|ya?ml|csv|toml|css|scss|sass|js|mjs|ts|tsx|jsx|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|txt|xml|webmanifest|html)$/i;
 
 function hash(data: Uint8Array | string | undefined): string {
   if (!data) return "";
@@ -97,6 +97,7 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
   };
 
   const queueRebuild = (file?: string): void => {
+    if (!file || !/\.(sinth|css|scss|sass)$/i.test(file)) project.forgetBuildModules();
     if (building) {
       pending = file;
       return;
@@ -140,6 +141,11 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     return notFound();
   };
 
+  const lookup = (rawPath: string): Asset => {
+    const urlPath = decodePath(rawPath);
+    return !urlPath || ambiguousPath(rawPath) ? { status: 404, body: findPage("/404") ?? errorPage("404 Not Found", "No page or file matches this address"), type: HTML } : resolve(urlPath);
+  };
+
   const functions = new FunctionsHost(project.root, "development", cfg.server.external);
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     if (!hostAllowed(req.headers.host, cfg.allowedHosts === true || [...cfg.allowedHosts, opts.host])) return forbiddenHost(res, req.headers.host);
@@ -159,7 +165,7 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     const head = req.method === "HEAD";
     if (functions.enabled) {
       try {
-        const response = await functions.handle(await toRequest(req, res), async r => assetResponse(resolve(decodePath(new URL(r.url).pathname) ?? "/")), cfg.base);
+        const response = await functions.handle(await toRequest(req, res), async r => assetResponse(lookup(new URL(r.url).pathname)), cfg.base);
         if (response) return await sendResponse(res, response, head);
       } catch (err) {
         if (clientClosed(err)) return;
@@ -171,7 +177,7 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
       }
     }
     if (req.method !== "GET" && !head) return send(res, 405, "Method not allowed", "text/plain");
-    sendAsset(res, resolve(urlPath), head);
+    sendAsset(res, lookup(req.url ?? "/"), head);
   };
   const server = http.createServer((req, res) => {
     handle(req, res).catch(err => {

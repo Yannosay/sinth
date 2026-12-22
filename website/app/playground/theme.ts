@@ -5,29 +5,29 @@ import { tags as t } from '@lezer/highlight'
 /** Editor theme matching the site's colors. */
 export const editorTheme = [
   EditorView.theme({
-    '&': { color: '#e4e4ea', backgroundColor: '#120e19', height: '100%', fontSize: '13.5px' },
-    '.cm-content': { fontFamily: 'var(--font-mono)', caretColor: '#c4b5fd', padding: '12px 0' },
+    '&': { color: 'var(--fg)', backgroundColor: 'var(--code-bg)', height: '100%', fontSize: 'var(--editor-size, 13.5px)' },
+    '.cm-content': { fontFamily: 'var(--font-mono)', caretColor: 'var(--accent)', padding: '12px 0' },
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.6' },
-    '.cm-gutters': { backgroundColor: '#120e19', color: '#7d7190', border: 'none' },
-    '.cm-activeLine': { backgroundColor: 'rgba(197, 139, 255, 0.05)' },
-    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#a1a1aa' },
-    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(197, 139, 255, 0.28) !important' },
-    '.cm-cursor': { borderLeftColor: '#c4b5fd' },
+    '.cm-gutters': { backgroundColor: 'var(--code-bg)', color: 'var(--fg-dim)', border: 'none' },
+    '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)' },
+    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--fg-muted)' },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'color-mix(in srgb, var(--accent) 28%, transparent) !important' },
+    '.cm-cursor': { borderLeftColor: 'var(--accent)' },
     '&.cm-focused': { outline: 'none' },
     '.cm-error-line': { backgroundColor: 'rgba(248, 113, 113, 0.12)' }
   }, { dark: true }),
   syntaxHighlighting(HighlightStyle.define([
-    { tag: t.comment, color: '#9488a6', fontStyle: 'italic' },
-    { tag: t.keyword, color: '#c792ff' },
-    { tag: [t.typeName, t.className], color: '#7dd3fc' },
-    { tag: t.propertyName, color: '#fbbf24' },
-    { tag: [t.string, t.special(t.string)], color: '#86efac' },
-    { tag: t.number, color: '#fca5a5' },
-    { tag: [t.atom, t.bool, t.null], color: '#fca5a5' },
-    { tag: [t.macroName, t.meta], color: '#f0abfc' },
-    { tag: t.variableName, color: '#e4e4ea' },
-    { tag: [t.tagName], color: '#7dd3fc' },
-    { tag: [t.attributeName], color: '#fbbf24' },
-    { tag: [t.operator, t.punctuation], color: '#b0a6bd' }
+    { tag: t.comment, color: 'var(--syntax-comment, #9488a6)', fontStyle: 'italic' },
+    { tag: t.keyword, color: 'var(--syntax-keyword, #c792ff)' },
+    { tag: [t.typeName, t.className], color: 'var(--syntax-type, #7dd3fc)' },
+    { tag: t.propertyName, color: 'var(--syntax-attribute, #fbbf24)' },
+    { tag: [t.string, t.special(t.string)], color: 'var(--syntax-string, #86efac)' },
+    { tag: t.number, color: 'var(--syntax-literal, #fca5a5)' },
+    { tag: [t.atom, t.bool, t.null], color: 'var(--syntax-literal, #fca5a5)' },
+    { tag: [t.macroName, t.meta], color: 'var(--syntax-meta, #f0abfc)' },
+    { tag: t.variableName, color: 'var(--fg)' },
+    { tag: [t.tagName], color: 'var(--syntax-type, #7dd3fc)' },
+    { tag: [t.attributeName], color: 'var(--syntax-attribute, #fbbf24)' },
+    { tag: [t.operator, t.punctuation], color: 'var(--fg-muted)' }
   ]))
 ]

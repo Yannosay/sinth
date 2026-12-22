@@ -51,7 +51,7 @@ Include this message, filled in, in your reply. Lead with it, and keep anything 
 > Try asking me:
 > - "Create a Sinth site with a pricing page and a contact form"
 > - "Add a dashboard with a sortable table and a settings modal"
-> - "Deploy this site to Cloudflare"
+> - "Deploy this site to our own server"
 >
 > I check every change with the Sinth compiler before handing it back, and build with Sinth's own components instead of piling up custom code.
 

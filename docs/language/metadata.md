@@ -5,7 +5,7 @@ description: Titles, descriptions, social cards and other head tags.
 
 # Page metadata
 
-Metadata is written as `key = value` at the top level of a page. Values are evaluated at build time, so they can use literals, constants, imported JSON and [route params](../getting-started/pages-and-routing.md#dynamic-routes):
+Metadata is written as `key = value` at the top level of a page. Values are evaluated at build time, so they can use literals, constants, imported JSON or [content](../components/imports.md#content-from-markdown-a-cms-or-a-database) and [route params](../getting-started/pages-and-routing.md#dynamic-routes):
 
 ```sinth
 const str site = "Acme"

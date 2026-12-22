@@ -1,5 +1,58 @@
 # Changelog
 
+## 5.9.0
+
+Sinth for larger sites and stricter teams: content from anywhere, functions on more hosts, rules that the build enforces, and a new glass look for `sinth:ui`.
+
+### Security
+
+- **Middleware could be bypassed on self-hosted servers** (`"platform": "node"` and `sinth serve`, 5.7.0 and 5.8.0). A page protected only by a `_middleware` file in a subfolder of `functions/` was served without running it when the address was written differently, for example `/admin%2Fusers`, or `/Admin` on Windows and macOS. The server now refuses ambiguous addresses and compares folders exactly. Update if you protect pages this way. Cloudflare deployments were not affected.
+- **`rateLimit()`** in `@yannosay/sinth/server` limits attempts, for example at sign-in.
+- Responses from functions carry `X-Content-Type-Options: nosniff`.
+
+### Content
+
+- **`import posts from "./posts.ts?build"`** runs a module at build time, so pages can be made from Markdown, a CMS or a database. `?raw` imports a file as text.
+- **Files made at build time**: `pages/feed.xml.ts` creates `/feed.xml`.
+- An interactive page that takes one entry from imported data now contains only that entry instead of the whole list.
+- **Web workers** started with `new URL("./worker.ts", import.meta.url)` are bundled.
+
+### Hosts
+
+- **`functions/` run on Vercel and Netlify**, including middleware, as one function of the host.
+- A `headers` rule replaces a default header for its paths, so one page can have its own Content Security Policy. On Cloudflare, both values were sent before.
+- `sinth deploy` uses the version of `wrangler`, `vercel` or `netlify-cli` that is installed in the project.
+
+### Rules for the build
+
+- **Accessibility checks** for the finished pages (W1501 to W1509). With `"accessibility": "error"`, a problem stops the build.
+- **`policy`** lists the licenses packages may have and the hosts pages may load from.
+- **`sinth build --report`** writes packages, licenses, hosts, sizes and checksums as JSON.
+- **Accepting a warning** with a reason: `-- sinth-ignore W0301: Markdown from this repository`.
+- **`errorReporting`** sends errors in the browser to your server's log and metrics, without cookies or a third party.
+
+### Components
+
+- **`import * as UI from "sinth:ui"`** imports a whole file under one name: `UI.Button`, `UI.Card`. Only what a page uses is built in.
+- **Glass looks for `sinth:ui`**: `"ui": { "look": "facet" }` makes bars, menus, notifications and panels translucent, with CSS only and readable text over any background. `clear` and `frosted` go further. New projects from the starter template use `facet`; existing sites keep `plain`. Guide: https://sinth.yannosay.com/docs/components/sinth-ui#looks
+- **`Panel`**: a surface for controls that float over a map or a picture.
+- Styles of `sinth:ui` components that a page does not use are left out.
+- Borders of form fields in `sinth:ui` have more contrast, at least 3:1.
+
+### Embeds
+
+- **Live examples on any website**: `<sinth-embed>` shows editable Sinth code and its result, with your colors, size and view. The playground has an **Embed** button that writes the snippet. Guide: https://sinth.yannosay.com/docs/tooling/embedding
+- `compileFiles` takes `builtinStyles`, and the browser build takes `look`.
+
+### Improved
+
+- The build table shows what a visitor downloads, compressed.
+- Imported JSON lists are typed as lists, so they fit parameters such as `obj[]`.
+
+### Fixed
+
+- The list of components (SBOM) attached to a release named the wrong packages.
+
 ## 5.8.0
 
 Sign-in, metrics and calmer restarts for sites that companies run themselves.

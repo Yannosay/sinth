@@ -16,6 +16,8 @@ export interface CompileFilesOptions {
   entry?: string;
   /** Sources for `sinth:` imports, e.g. { "sinth:ui": "<source of lib/ui/index.sinth>" }. */
   builtins?: Record<string, string>;
+  /** Extra CSS for built-in libraries, placed after their own styles, e.g. a look of sinth:ui. */
+  builtinStyles?: Record<string, string>;
   /** Rewrites bare npm imports, e.g. to a CDN. Default: https://esm.sh/<name>. */
   resolvePackage?: (specifier: string) => string;
   dev?: boolean;
@@ -180,7 +182,7 @@ export function compileFiles(files: Record<string, string>, options: CompileFile
     const deps = resolveImports(getFile(id)).filter(i => i.kind === "sinth").map(i => i.specifier);
     return { id, js: out.js.replace(/^import "sinth-css:[^"]*";\n/gm, ""), deps };
   });
-  const css = [...styles, ...order.map(id => compiled.get(id)?.css ?? "").filter(Boolean)].join("\n\n");
+  const css = [...styles, ...order.flatMap(id => [compiled.get(id)?.css ?? "", options.builtinStyles?.[id] ?? ""]).filter(Boolean)].join("\n\n");
   const warnings = order.flatMap(id => compiled.get(id)?.diagnostics.warnings ?? []);
   return {
     modules, entry, css, externalScripts, externalStyles, warnings,

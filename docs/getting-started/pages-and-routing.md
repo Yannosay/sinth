@@ -67,7 +67,7 @@ paths = [
 
 Rules:
 
-- `paths` is evaluated at build time from literals, constants, imported JSON and functions. Each value must be a non-empty string or number without `/`, `\`, `?` or `#`, and every combination must be unique.
+- `paths` is evaluated at build time from literals, constants, imported JSON or [content](../components/imports.md#content-from-markdown-a-cms-or-a-database) and functions. Each value must be a non-empty string or number without `/`, `\`, `?` or `#`, and every combination must be unique.
 - Interactive dynamic pages share one JavaScript bundle; the current params are embedded as JSON and read at startup, so `slug` works in event handlers too.
 - In the dev server every generated page is served at its URL and updates on save.
 
@@ -81,6 +81,7 @@ Rules:
 | `pages/blog/[slug].sinth` | `/blog/hello-world`, ... |
 | `pages/404.sinth` | shown for unknown URLs |
 | `pages/_draft.sinth` | not a page (leading underscore) |
+| `pages/feed.xml.ts` | `/feed.xml`, [made at build time](../components/imports.md#files-made-at-build-time) |
 
 ## Layouts
 

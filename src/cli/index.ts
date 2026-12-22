@@ -86,7 +86,7 @@ const commands: Record<string, Command> = {
   },
   build: {
     summary: "Build the site for production",
-    usage: "sinth build [--out dist] [--platform name] [--no-minify] [--sourcemap]",
+    usage: "sinth build [--out dist] [--platform name] [--report [file]] [--no-minify] [--sourcemap]",
     flags: {
       ...ROOT_FLAG,
       out: { type: "string", description: "Output directory" },
@@ -94,6 +94,7 @@ const commands: Record<string, Command> = {
       sourcemap: { type: "boolean", description: "Emit source maps" },
       verbose: { type: "boolean", description: "List every page, even on large sites" },
       platform: { type: "string", description: "Override \"platform\" from sinth.config.json" },
+      report: { type: "string", description: "Write a JSON report of packages, licenses, hosts, sizes and checksums", optionalValue: ".sinth/report.json" },
     },
     async run(args) {
       console.log(`\n  ${brand("build", VERSION)}\n`);
@@ -105,21 +106,27 @@ const commands: Record<string, Command> = {
       const LIMIT = 40;
       const listed = args.flags.verbose || out.pages.length <= LIMIT ? out.pages : out.pages.slice(0, LIMIT - 10);
       for (const p of listed) {
-        const js = p.js ? out.files.get(p.js.slice(project.config.base.length)) : undefined;
-        const css = p.css ? out.files.get(p.css.slice(project.config.base.length)) : undefined;
+        const size = out.transferSize(p);
         rows.push([
           c.cyan(p.page.route),
           c.gray(p.page.outFile),
-          formatBytes(p.bytes),
-          !js ? c.green("no js") : p.interactive ? c.yellow("js " + formatBytes(js.contents.byteLength)) : c.green("router " + formatBytes(js.contents.byteLength)),
-          css ? c.magenta("css " + formatBytes(css.contents.byteLength)) : "",
+          "html " + formatBytes(size.html),
+          !size.js ? c.green("no js") : p.interactive ? c.yellow("js " + formatBytes(size.js)) : c.green("router " + formatBytes(size.js)),
+          size.css ? c.magenta("css " + formatBytes(size.css)) : "",
         ]);
       }
       console.log(table(rows.map(r => ["  " + r[0], ...r.slice(1)])));
       if (listed.length < out.pages.length) console.log(c.gray(`  ... and ${out.pages.length - listed.length} more (use --verbose to list all)`));
+      console.log(c.gray("  Sizes are what a visitor downloads to open the page, gzipped"));
       const total = [...out.files.values()].reduce((n, f) => n + f.contents.byteLength, 0);
       console.log();
       log.success(`Built ${c.bold(String(out.pages.length))} page(s) into ${c.bold(path.relative(process.cwd(), project.config.outDir) || ".")} ${c.gray(`(${out.files.size} files, ${formatBytes(total)}) in ${formatMs(out.durationMs)}`)}`);
+      if (args.flags.report) {
+        const file = path.resolve(project.root, String(args.flags.report));
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify(out.report(), null, 2) + "\n");
+        log.info(`Report: ${path.relative(process.cwd(), file)}`);
+      }
       const msg = update();
       if (msg) console.log(`\n  ${msg}`);
       return 0;

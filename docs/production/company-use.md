@@ -52,14 +52,29 @@ jobs:
       - run: npx sinth build
 ```
 
-[`budgets`](../tooling/configuration.md) fail the build when a page grows past a size you set.
+## Rules that the build enforces
+
+```json
+{
+  "accessibility": "error",
+  "policy": { "licenses": ["MIT", "Apache-2.0", "ISC", "BSD-3-Clause"], "hosts": ["cdn.example.com"] },
+  "budgets": { "js": 60 }
+}
+```
+
+- [`accessibility`](accessibility.md) stops missing labels, alternative texts and similar problems before review.
+- [`policy`](../tooling/configuration.md#policy) stops packages with other licenses and requests to other hosts.
+- [`budgets`](../tooling/configuration.md) stop a page that grows past a size you set.
+
+`npx sinth build --report` writes packages, licenses, hosts, page sizes and checksums as JSON. Keep it with the release as evidence. See [Build report](build.md#build-report).
 
 ## Before launch
 
 - [Security headers](security.md) are on, and `hsts` is set once the whole domain uses HTTPS.
 - Secrets are environment variables of the server, not files in the repository.
 - Private routes check a [session](../full-stack/sessions.md), and middleware rejects requests from other websites.
-- The sign-in route has a rate limit in the proxy or at Cloudflare.
-- The [health check](self-hosting.md) is connected to the load balancer, logs are collected, and metrics are on.
+- The sign-in route has a rate limit: [`rateLimit()`](../full-stack/functions.md#rate-limits) on a single server, or one in the proxy or at the host.
+- The [health check](self-hosting.md) is connected to the load balancer, logs are collected, metrics are on, and [browser errors](self-hosting.md#browser-errors) are reported.
 - With more than one server, live data uses `live()` or a shared service, because [channels](../full-stack/live-data.md) live in one process.
+- Somebody has used the site with only a keyboard and with a screen reader. The [checks](accessibility.md) find some problems, not all.
 - Your database has backups, and someone has tried to restore one. Sinth stores no data itself.

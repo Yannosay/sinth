@@ -19,6 +19,7 @@ export function templateFiles(template: TemplateName, name: string, version: str
       outDir: "dist",
       pagesDir: "pages",
       cloudflare: { projectName: name },
+      ...(template === "starter" ? { ui: { look: "facet" } } : {}),
     }, null, 2) + "\n",
     "package.json": JSON.stringify({
       name,
@@ -27,8 +28,8 @@ export function templateFiles(template: TemplateName, name: string, version: str
       scripts: { dev: "sinth dev", build: "sinth build", preview: "sinth preview", check: "sinth check", deploy: "sinth deploy" },
       devDependencies: { "@yannosay/sinth": `^${version.replace(/-.*$/, "")}` },
     }, null, 2) + "\n",
-    ".gitignore": "node_modules/\ndist/\n.sinth/\n.wrangler/\n.vercel/\n.dev.vars\n.env\n.env.local\n.env.*.local\n",
-    "README.md": `# ${name}\n\nBuilt with [Sinth](https://sinth.yannosay.com).\n\n\`\`\`bash\nnpm install\nnpm run dev      # http://localhost:3000\nnpm run build    # production build in dist/\nnpm run deploy   # deploy to Cloudflare Pages\n\`\`\`\n`,
+    ".gitignore": "node_modules/\ndist/\n.sinth/\n.wrangler/\n.vercel/\n.netlify/\n.dev.vars\n.env\n.env.local\n.env.*.local\n",
+    "README.md": `# ${name}\n\nBuilt with [Sinth](https://sinth.yannosay.com).\n\n\`\`\`bash\nnpm install\nnpm run dev      # http://localhost:3000\nnpm run build    # production build in dist/\nnpm run preview  # the production build on your computer\n\`\`\`\n\nThe site runs on your own server, in a container, on Cloudflare, Vercel, Netlify, GitHub Pages or any static host. Set "platform" in sinth.config.json and see https://sinth.yannosay.com/docs/production/deploy.\n`,
     "public/robots.txt": "User-agent: *\nAllow: /\n",
   };
   if (template === "blank") {
@@ -66,20 +67,20 @@ style {
 `;
     return files;
   }
-  files["components/Layout.sinth"] = `import { Navbar, Content } from "sinth:ui"
+  files["components/Layout.sinth"] = `import * as UI from "sinth:ui"
 
 component Layout(str current = "/") {
-  Navbar(brand: "${name}") {
+  UI.Navbar(brand: "${name}") {
     NavLink(href: "/", ariaCurrent: current == "/" ? "page" : null) { "Home" }
     NavLink(href: "/about", ariaCurrent: current == "/about" ? "page" : null) { "About" }
   }
   Main {
-    Content {
+    UI.Content {
       $slot
     }
   }
   Footer(class: "site-footer") {
-    Content {
+    UI.Content {
       Small { "© " + new Date().getFullYear() + " ${name}. Built with Sinth." }
     }
   }
@@ -95,7 +96,7 @@ component Layout(str current = "/") {
 }
 `;
   files["pages/index.sinth"] = `import { Layout } from "../components/Layout.sinth"
-import { Button, Card, Columns, Field, Badge, Alert } from "sinth:ui"
+import * as UI from "sinth:ui"
 
 title = "${name}"
 descr = "A fast website built with Sinth."
@@ -107,17 +108,17 @@ var str[] features = ["Reactive by default", "Zero-config builds", "Deploy anywh
 computed str greeting = name.trim() ? "Hello, " + name.trim() + "!" : "Hello, stranger!"
 
 Layout(current: "/") {
-  Badge(tone: "accent") { "Sinth ${version}" }
+  UI.Badge(tone: "accent") { "Sinth ${version}" }
   Heading(level: 1) { greeting }
   Paragraph(class: "lead") { "Edit pages/index.sinth and save. Your changes appear instantly, state included." }
 
-  Columns(min: "15rem") {
-    Card(title: "Counter") {
+  UI.Columns(min: "15rem") {
+    UI.Card(title: "Counter") {
       Paragraph { "You clicked " + count + (count == 1 ? " time." : " times.") }
-      Button(onClick: count += 1) { "Click me" }
+      UI.Button(onClick: count += 1) { "Click me" }
     }
-    Card(title: "Two-way binding") {
-      Field(label: "Your name", value: name, placeholder: "Ada Lovelace")
+    UI.Card(title: "Two-way binding") {
+      UI.Field(label: "Your name", value: name, placeholder: "Ada Lovelace")
     }
   }
 
@@ -129,7 +130,7 @@ Layout(current: "/") {
   }
 
   if count >= 10 {
-    Alert(tone: "success", title: "Nice!") { "You clicked ten times. State survives hot reloads too." }
+    UI.Alert(tone: "success", title: "Nice!") { "You clicked ten times. State survives hot reloads too." }
   }
 }
 
@@ -152,7 +153,7 @@ Layout(current: "/about") {
 }
 `;
   files["pages/404.sinth"] = `import { Layout } from "../components/Layout.sinth"
-import { Button } from "sinth:ui"
+import * as UI from "sinth:ui"
 
 title = "Page not found"
 robots = "noindex"
@@ -160,7 +161,7 @@ robots = "noindex"
 Layout {
   Heading(level: 1) { "Page not found" }
   Paragraph { "The page you are looking for does not exist." }
-  Button(href: "/") { "Back home" }
+  UI.Button(href: "/") { "Back home" }
 }
 `;
   return files;

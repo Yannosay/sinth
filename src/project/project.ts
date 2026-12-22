@@ -1,20 +1,26 @@
+import { lookStyles } from "../compiler/looks";
 import * as fs from "fs";
 import * as path from "path";
 import { createRequire } from "module";
 import { ImportDecl, SinthFile } from "../compiler/ast";
-import { compileModule, collectExports, ModuleExports, ModuleOutput, ResolvedImport } from "../compiler/codegen";
-import { Diagnostic, SinthError, suggest } from "../compiler/diagnostics";
+import { CodegenOptions, compileModule, collectExports, ModuleExports, ModuleOutput, ResolvedImport } from "../compiler/codegen";
+import { Diagnostic, Loc, SinthError, suggest } from "../compiler/diagnostics";
+import { dataConstants, isPlainData, sharesObjects } from "../compiler/page-data";
 import { evaluatePaths, prerenderPage, PrerenderHost } from "../compiler/prerender";
 import { MetaValue } from "../compiler/html";
 import { parseSinth } from "../compiler/parser";
 import { ScssCompiler } from "../compiler/style";
+import { GENERATED_FILE, runBuildModule } from "./build-module";
+import type { BuildModuleResult } from "./build-module-runner";
 import { realRoot, SinthConfig, staticDirPath } from "./config";
 import { PUBLIC_PREFIX, publicEnv } from "./env";
 
 export const PACKAGE_ROOT = path.resolve(__dirname, "..", "..");
 export const RUNTIME_PATH = path.join(PACKAGE_ROOT, "dist", "runtime", "index.js");
 export const ROUTER_PATH = path.join(PACKAGE_ROOT, "dist", "runtime", "router.js");
+export const ERRORS_RUNTIME_PATH = path.join(PACKAGE_ROOT, "dist", "runtime", "errors.js");
 export const LIB_ROOT = path.join(PACKAGE_ROOT, "lib");
+export const UI_LIBRARY_PATH = path.join(LIB_ROOT, "ui", "index.sinth");
 
 const LEGACY_LIBRARIES: Record<string, string> = { SinthUI: "sinth:ui" };
 const IGNORED_DIRS = new Set(["node_modules", ".git", ".sinth", ".wrangler", ".vscode", ".idea"]);
@@ -31,6 +37,8 @@ export interface PageInstance {
   prerendered: string;
   meta: MetaValue[];
   params?: Record<string, string>;
+  /** Values of page constants made from imported data, for pages that share one script. */
+  data?: Record<string, unknown>;
 }
 
 export interface CompiledPage {
@@ -51,6 +59,7 @@ export class Project {
   private readonly parsed = new Map<string, { mtime: number; file: SinthFile }>();
   private compiled = new Map<string, ModuleOutput>();
   private readonly resolved = new Map<string, ResolvedImport[]>();
+  private readonly buildModules = new Map<string, BuildModuleResult>();
   private scssCompiler: ScssCompiler | undefined | null = null;
 
   readonly root: string;
@@ -62,6 +71,37 @@ export class Project {
   invalidate(): void {
     this.compiled = new Map();
     this.resolved.clear();
+    if (!this.dev) this.buildModules.clear();
+  }
+
+  /** Runs `?build` modules again on the next build. The dev server calls it when anything but Sinth and style files changes. */
+  forgetBuildModules(): void {
+    this.buildModules.clear();
+  }
+
+  buildModule(file: string, loc?: Loc): BuildModuleResult {
+    let result = this.buildModules.get(file);
+    if (!result) this.buildModules.set(file, (result = runBuildModule(this.root, file, this.dev, loc)));
+    return result;
+  }
+
+  /** Modules in pages/ whose name ends in the file they create, like `feed.xml.ts`. */
+  findGeneratedFiles(): { name: string; file: string }[] {
+    const base = this.config.pagesDir;
+    const out: { name: string; file: string }[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (!IGNORED_DIRS.has(entry.name) && !entry.name.startsWith(".") && !entry.name.startsWith("_")) walk(full);
+          continue;
+        }
+        const name = GENERATED_FILE.exec(entry.name)?.[1];
+        if (name) out.push({ name: path.relative(base, path.join(dir, name)).replace(/\\/g, "/"), file: full });
+      }
+    };
+    if (fs.existsSync(base)) walk(base);
+    return out;
   }
 
   getFile(file: string): SinthFile {
@@ -267,8 +307,19 @@ export class Project {
       case "font":
         return { decl, kind: "font", specifier: source };
       case "json": {
-        const target = this.resolveFile(localBase, []);
-        if (!target) this.notFound(decl, localBase);
+        const query = /\?(build|raw)$/.exec(source)?.[1];
+        const base = query ? localBase.slice(0, -query.length - 1) : localBase;
+        const target = this.resolveFile(base, query === "build" ? [".ts", ".js", ".mjs"] : []);
+        if (!target) this.notFound(decl, base);
+        if (query === "raw") {
+          if (decl.named.length) throw new SinthError("E0603", `'${source}' is text and has no named exports`, decl.loc, `Import it with a name: import text from "${source}"`);
+          return { decl, kind: "json", specifier: target, json: fs.readFileSync(target, "utf-8").replace(/^\uFEFF/, "") };
+        }
+        if (query === "build") {
+          const result = this.buildModule(target, decl.loc);
+          if (result.kind === "bytes") throw new SinthError("E0612", `${path.relative(this.root, target)} returned binary data, which cannot be stored in a page`, decl.loc);
+          return { decl, kind: "json", specifier: target, json: result.kind === "error" ? null : result.value };
+        }
         try {
           return { decl, kind: "json", specifier: target, json: JSON.parse(fs.readFileSync(target, "utf-8")) };
         } catch (err) {
@@ -340,14 +391,20 @@ export class Project {
     const parsed = this.getFile(abs);
     const imports = this.resolveImports(parsed);
     for (const imp of imports) if (imp.kind === "sinth") this.compile(imp.specifier, [...stack, abs]);
-    const out = compileModule(parsed, imports, {
-      runtime: "sinth-runtime",
-      dev: this.dev,
-      scss: this.hasScss(parsed) ? this.scss() : undefined,
-      persistPrefix: this.persistPrefix(abs),
-    });
+    const out = compileModule(parsed, imports, this.compileOptions(parsed));
     this.compiled.set(abs, out);
     return out;
+  }
+
+  /** The styles of a compiled file. For sinth:ui they include the look chosen in the config. */
+  css(file: string): string {
+    const css = this.compile(file).css;
+    if (path.resolve(file) !== UI_LIBRARY_PATH) return css;
+    return [css, ...lookStyles(this.config.ui.look).map(name => fs.readFileSync(path.join(LIB_ROOT, "ui", "looks", name + ".css"), "utf-8"))].join("\n");
+  }
+
+  private compileOptions(file: SinthFile): CodegenOptions {
+    return { runtime: "sinth-runtime", dev: this.dev, scss: this.hasScss(file) ? this.scss() : undefined, persistPrefix: this.persistPrefix(path.resolve(file.path)) };
   }
 
   private hasScss(file: SinthFile): boolean {
@@ -368,7 +425,7 @@ export class Project {
   }
 
   compilePage(page: PageInfo): CompiledPage {
-    const module = this.compile(page.file);
+    let module = this.compile(page.file);
     const graph = this.moduleGraph(page.file);
     let interactive = this.needsRuntime(page.file);
     const styleImports: string[] = [];
@@ -386,21 +443,45 @@ export class Project {
       }
     }
     const host: PrerenderHost = { getFile: f => this.getFile(f), getImports: f => this.resolveImports(f) };
+    const { accessibility } = this.config;
+    if (accessibility && !this.dev) host.isLibrary = f => f.startsWith(LIB_ROOT + path.sep) || /[\\/]node_modules[\\/]/.test(f);
     const file = this.getFile(page.file);
     const instances: PageInstance[] = [];
+    const constants: Record<string, unknown>[] = [];
     for (const params of this.expandParams(page, file, host)) {
       const pre = prerenderPage(file, host, params);
       if (!pre.complete) interactive = true;
+      const [problem] = pre.accessibility;
+      if (problem && accessibility === "error") throw new SinthError(problem.code.replace("W", "E"), problem.message, problem.loc, problem.hint);
+      warnings.push(...pre.accessibility);
       const inst: PageInstance = { page: params ? fillRoute(page, params) : page, prerendered: pre.html, meta: pre.meta, params };
       for (const m of inst.meta) {
         if (!m.known) throw new SinthError("E0700", `Metadata '${m.key}' must be computable at build time`, m.loc, "Use literals, imported JSON, constants and route params. Values that need the browser (fetch, localStorage, user input) can't go in the page head");
       }
       instances.push(inst);
+      constants.push(pre.constants);
     }
+    if (interactive) module = this.withPageData(file, module, instances, constants);
     return {
       page, module, graph, interactive, instances, styleImports: unique(styleImports),
       externalStyles: unique(externalStyles), externalScripts, fonts: unique(fonts), warnings,
     };
+  }
+
+  /**
+   * A constant such as `const post = posts.find((p) => p.slug == slug)` would put every post into the
+   * script of the page. Its value is known after prerendering, so the page gets only that value.
+   */
+  private withPageData(file: SinthFile, module: ModuleOutput, instances: PageInstance[], constants: Record<string, unknown>[]): ModuleOutput {
+    const names = dataConstants(file, this.resolveImports(file)).filter(name => constants.every(c => name in c && isPlainData(c[name])));
+    if (!names.length || constants.some(c => sharesObjects(names.map(n => c[n])))) return module;
+    const shared = !!file.params?.length;
+    if (shared) instances.forEach((inst, i) => (inst.data = Object.fromEntries(names.map(n => [n, constants[i][n]]))));
+    const out = compileModule(file, this.resolveImports(file), {
+      ...this.compileOptions(file), pageData: new Map(names.map(n => [n, shared ? `$$.data(${JSON.stringify(n)})` : JSON.stringify(constants[0][n])])),
+    });
+    this.compiled.set(path.resolve(file.path), out);
+    return out;
   }
 
   private expandParams(page: PageInfo, file: SinthFile, host: PrerenderHost): (Record<string, string> | undefined)[] {

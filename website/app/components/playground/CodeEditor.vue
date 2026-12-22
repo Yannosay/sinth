@@ -25,6 +25,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 
 const host = ref<HTMLDivElement | null>(null)
 const languageSlot = new Compartment()
+const accessSlot = new Compartment()
 let view: EditorView | null = null
 
 function languageExtension() {
@@ -34,6 +35,10 @@ function languageExtension() {
     case 'css': return css()
     default: return sinthLanguage
   }
+}
+
+function accessExtension() {
+  return [EditorState.readOnly.of(props.readonly), EditorView.editable.of(!props.readonly)]
 }
 
 onMounted(() => {
@@ -48,8 +53,7 @@ onMounted(() => {
         EditorState.tabSize.of(2),
         languageSlot.of(languageExtension()),
         editorTheme,
-        EditorState.readOnly.of(props.readonly),
-        EditorView.editable.of(!props.readonly),
+        accessSlot.of(accessExtension()),
         EditorView.contentAttributes.of({ 'aria-label': props.label }),
         EditorView.updateListener.of(update => {
           if (update.docChanged) emit('update:modelValue', update.state.doc.toString())
@@ -66,6 +70,7 @@ watch(() => props.modelValue, value => {
 })
 
 watch(() => props.language, () => view?.dispatch({ effects: languageSlot.reconfigure(languageExtension()) }))
+watch(() => props.readonly, () => view?.dispatch({ effects: accessSlot.reconfigure(accessExtension()) }))
 
 onBeforeUnmount(() => view?.destroy())
 </script>

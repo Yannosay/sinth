@@ -1,6 +1,6 @@
 # sinth:ui components
 
-Import only what a file uses: `import { Button, Field, Modal } from "sinth:ui"`. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role, and supports light and dark mode. Theme with custom properties instead of new CSS:
+Import what a file uses, `import { Button, Field, Modal } from "sinth:ui"`, or everything as `import * as UI from "sinth:ui"` and write `UI.Button`, `UI.toast(...)`. Both build only what is used. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role, and supports light and dark mode. Theme with custom properties instead of new CSS:
 
 ```sinth
 style {
@@ -53,6 +53,9 @@ Tokens: `--ui-bg --ui-surface --ui-surface-2 --ui-text --ui-muted --ui-border --
 | `Pagination` | `bind page` (1-based), `total`, `label` |
 | `Breadcrumbs` | `items` (`{ label, href }`, the last is the current page) |
 | `Navbar` | `brand`, `brandHref`; links as children, slot `brand` |
+| `Panel` | `title`; floating surface for controls over a map or picture |
+
+The look is set once in `sinth.config.json`: `{ "ui": { "look": "facet" } }` (glass for floating surfaces), `"clear"`, `"frosted"` or `"plain"` (default, solid). Do not write your own `backdrop-filter` styles for library components.
 | `Avatar` | `name`, `src`, `size`; initials without `src` |
 | `Kbd` | keyboard key, e.g. `Kbd { "Ctrl" }` |
 
