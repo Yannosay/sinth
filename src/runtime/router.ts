@@ -19,6 +19,7 @@ interface HistoryState {
 const ENTRY_ATTR = "data-sinth-entry";
 const RELOAD_ATTR = "data-reload";
 const PREFETCH_DELAY = 65;
+const PRIVATE_LIFETIME = 10_000;
 
 const g = globalThis as unknown as RouterGlobal;
 const cache = new Map<string, Promise<Response | null>>();
@@ -51,9 +52,17 @@ function load(url: URL): Promise<Response | null> {
       .then(res => (res.headers.get("content-type") ?? "").includes("text/html") ? res : null)
       .catch(() => null);
     cache.set(key, pending);
-    pending.then(res => { if (!res || !res.ok) cache.delete(key); });
+    pending.then(res => {
+      if (!res || !res.ok) cache.delete(key);
+      else if (isPrivate(res)) setTimeout(() => cache.delete(key), PRIVATE_LIFETIME);
+    });
   }
   return pending.then(res => res?.clone() ?? null);
+}
+
+/** Pages made for one visitor are fetched again for each visit; a prefetched one is kept for a moment. */
+function isPrivate(res: Response): boolean {
+  return /\bno-store\b/i.test(res.headers.get("cache-control") ?? "");
 }
 
 function headKey(node: Element): string | null {
@@ -138,6 +147,7 @@ function saveScroll(): void {
 async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promise<void> {
   const id = ++token;
   const res = await load(url);
+  if (res && isPrivate(res)) cache.delete(pageKey(url));
   if (id !== token) return;
   if (!res) {
     location.href = url.href;

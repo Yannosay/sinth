@@ -4,9 +4,10 @@ import * as path from "path";
 import { Diagnostic, SinthError } from "../compiler/diagnostics";
 import type { OutputFile } from "../project/build";
 import { Platform } from "../project/config";
+import type { PageRoute } from "../project/page-routes";
 import type { Project } from "../project/project";
 import { FUNCTIONS_DIR, scanFunctions, SERVER_ALIAS } from "../server/functions";
-import { hasMiddleware, routePatterns } from "../server/functions-router";
+import { compareRoutes, hasMiddleware, routePatterns } from "../server/functions-router";
 import { defaultProjectName } from "./cloudflare";
 import { isPattern, vercelHeaderRoutes, vercelRedirectRoutes } from "./redirects";
 
@@ -45,19 +46,23 @@ export function headersFile(headers: Record<string, string>, base: string): stri
   return lines.join("\n");
 }
 
-export function functionRoutes(project: Project): ReturnType<typeof scanFunctions> {
-  return scanFunctions(path.join(project.root, FUNCTIONS_DIR));
+export function functionRoutes(project: Project, pageRoutes: PageRoute[] = []): ReturnType<typeof scanFunctions> {
+  return [...scanFunctions(path.join(project.root, FUNCTIONS_DIR)), ...pageRoutes].sort(compareRoutes);
 }
 
 /**
  * Writes host-specific output next to the regular build: `.vercel/output` for Vercel and the
  * Worker plus its wrangler config for Cloudflare Workers. Returns warnings for the build summary.
  */
-export async function writePlatformOutput(project: Project, files: Map<string, OutputFile>, headers: Record<string, string>, write: boolean): Promise<Diagnostic[]> {
+export async function writePlatformOutput(project: Project, files: Map<string, OutputFile>, headers: Record<string, string>, write: boolean, pageRoutes: PageRoute[] = []): Promise<Diagnostic[]> {
   const cfg = project.config;
   const warnings: Diagnostic[] = [];
-  const routes = functionRoutes(project);
-  if (routes.length && !runsFunctions(cfg.platform)) {
+  const routes = functionRoutes(project, pageRoutes);
+  if (pageRoutes.length && !runsFunctions(cfg.platform)) {
+    if (cfg.platform === "github-pages") throw new SinthError("E0717", `${pageRoutes[0].rel} needs a host that runs code`, undefined, 'GitHub Pages only serves files. Use "platform": "node", "vercel", "netlify", "cloudflare" or "cloudflare-workers"');
+    warnings.push({ severity: "warning", code: "W0813", message: `${pageRoutes.length === 1 ? "A page is" : `${pageRoutes.length} pages are`} rendered for each request, which platform "${cfg.platform}" cannot do`, hint: 'Run the site with sinth serve, or set "platform" to the host you use' });
+  }
+  if (routes.length > pageRoutes.length && !runsFunctions(cfg.platform)) {
     warnings.push({
       severity: "warning", code: "W0810",
       message: `The routes in ${FUNCTIONS_DIR}/ are not deployed on platform "${cfg.platform}"`,
@@ -73,6 +78,7 @@ export async function writePlatformOutput(project: Project, files: Map<string, O
   if (cfg.platform === "vercel") await writeVercelOutput(project, files, headers, routes);
   if (cfg.platform === "netlify") await writeNetlifyFunction(project, files, routes);
   if (cfg.platform === "node") await writeNodeServer(project, routes);
+  if (cfg.platform === "cloudflare" && pageRoutes.length) await writePagesWorker(project, routes);
   if (cfg.platform === "cloudflare-workers") await writeWorker(project, routes);
   return warnings;
 }
@@ -202,6 +208,17 @@ async function writeWorker(project: Project, routes: ReturnType<typeof scanFunct
     assets.run_worker_first = routePatterns(routes).map(p => (cfg.base === "/" ? p : cfg.base.slice(0, -1) + p));
   }
   fs.writeFileSync(path.join(dir, "wrangler.json"), JSON.stringify(config, null, 2) + "\n");
+}
+
+/**
+ * Cloudflare Pages reads functions/ itself, but not the routes of pages. When there are any, one Worker
+ * holds both: https://developers.cloudflare.com/pages/functions/advanced-mode/
+ */
+async function writePagesWorker(project: Project, routes: ReturnType<typeof scanFunctions>): Promise<void> {
+  const cfg = project.config;
+  await bundleWorker(project, routes, path.join(cfg.outDir, "_worker.js"));
+  const include = serverlessPatterns(routes, cfg.base);
+  fs.writeFileSync(path.join(cfg.outDir, "_routes.json"), JSON.stringify({ version: 1, include: include.length > 100 ? ["/*"] : include, exclude: [] }, null, 2) + "\n");
 }
 
 function workerName(project: Project): string {

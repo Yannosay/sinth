@@ -15,7 +15,7 @@ export interface Found {
   location?: string;
 }
 
-const PRIVATE_FILES = new Set(["_headers", "_redirects"]);
+const PRIVATE_FILES = new Set(["_headers", "_redirects", "_worker.js", "_routes.json"]);
 export const REVALIDATE = "public, max-age=0, must-revalidate";
 
 export function parseHeadersFile(file: string): HeaderRule[] {

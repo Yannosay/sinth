@@ -230,6 +230,8 @@ export interface SinthFile {
   isPage: boolean;
   /** Route parameters from `[name]` segments in the page's path, e.g. `pages/blog/[slug].sinth`. */
   params?: string[];
+  /** The page has a `.server.ts` file next to it and is rendered for each request with its `data`. */
+  server?: boolean;
   imports: ImportDecl[];
   meta: MetaEntry[];
   externs: { name: string; loc: Loc }[];

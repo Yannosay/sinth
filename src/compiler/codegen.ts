@@ -217,6 +217,7 @@ class ModuleCompiler {
     this.declareImports();
     for (const ext of file.externs) this.moduleScope.define(ext.name, { kind: "global", js: ext.name });
     for (const p of file.params ?? []) this.moduleScope.define(p, { kind: "const", js: p, type: T("str") });
+    if (file.server) this.moduleScope.define("data", { kind: "const", js: "data", type: T("any") });
     for (const c of file.components) this.defineComponent(this.moduleScope, c.name, c.name, { name: c.name, params: c.params, customTag: c.customTag }, `${file.path}#${c.name}`, c.loc);
     for (const f of file.functions) {
       this.moduleScope.define(f.name, { kind: "function", js: f.name, fn: { name: f.name, params: f.params, returnType: f.returnType, ui: f.returnType?.base === "ui" }, loc: f.loc });
@@ -230,6 +231,7 @@ class ModuleCompiler {
     /** A changed start value changes the key, so hot reload does not bring the old value back. */
     const stateKeys = new Map<string, string>();
     for (const p of file.params ?? []) body.push(`const ${p} = $$.param(${JSON.stringify(p)});`);
+    if (file.server) body.push(`const data = $$.data("data");`);
     for (const v of file.vars) {
       this.checkDuplicate(this.moduleScope, v.name, v.loc);
       const code = this.genVarDecl(v, this.moduleScope, true);

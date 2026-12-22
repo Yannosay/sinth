@@ -70,7 +70,7 @@ export class Prerenderer {
 
   constructor(private readonly host: PrerenderHost) {}
 
-  renderPage(file: SinthFile, params?: Record<string, string>): string {
+  renderPage(file: SinthFile, params?: Record<string, unknown>): string {
     const env = this.moduleEnv(file, params);
     const body = this.renderNodes(file.body, { env: new Env(env), file });
     // Initial values of reactive page styles, so the page looks right before the script takes over.
@@ -108,7 +108,7 @@ export class Prerenderer {
   }
 
   /** Evaluates metadata in the page's module scope. Values that need the browser come back as `undefined` with `known: false`. */
-  evalMeta(file: SinthFile, params?: Record<string, string>): { key: string; value: Value; known: boolean; loc: MetaEntry["loc"] }[] {
+  evalMeta(file: SinthFile, params?: Record<string, unknown>): { key: string; value: Value; known: boolean; loc: MetaEntry["loc"] }[] {
     const env = this.moduleEnv(file, params);
     return file.meta.filter(m => m.key !== "paths").map(m => {
       let value: Value;
@@ -140,7 +140,7 @@ export class Prerenderer {
     if (++this.steps > MAX_STEPS) throw new Error("Prerender step limit exceeded");
   }
 
-  private moduleEnv(file: SinthFile, params?: Record<string, string>, unknownParams: string[] = []): Env {
+  private moduleEnv(file: SinthFile, params?: Record<string, unknown>, unknownParams: string[] = []): Env {
     const cached = this.moduleEnvs.get(file.path);
     if (cached) return cached;
     const env = new Env(null);
@@ -858,21 +858,26 @@ export interface PrerenderResult {
   complete: boolean;
   meta: { key: string; value: unknown; known: boolean; loc: MetaEntry["loc"] }[];
   accessibility: Diagnostic[];
+  /** Why the page could not be rendered. The browser renders it then. */
+  error?: unknown;
   /** Values of the page's constants, as far as they are known at build time. */
   constants: Record<string, unknown>;
 }
 
-export function prerenderPage(file: SinthFile, host: PrerenderHost, params?: Record<string, string>): PrerenderResult {
+/** `request` holds the data of a page that is rendered for each request. Without it that data and the params are unknown. */
+export function prerenderPage(file: SinthFile, host: PrerenderHost, params?: Record<string, string>, request?: { data: unknown }): PrerenderResult {
   const p = new Prerenderer(host);
+  const values: Record<string, unknown> | undefined = !file.server ? params : request ? { ...params, data: request.data } : Object.fromEntries([...(file.params ?? []), "data"].map(n => [n, UNKNOWN]));
   let html: string | undefined;
+  let error: unknown;
   try {
-    html = p.renderPage(file, params);
-  } catch {
-    html = undefined;
+    html = p.renderPage(file, values);
+  } catch (err) {
+    error = err;
   }
   const complete = html !== undefined && p.complete;
   const accessibility = html && host.isLibrary ? p.checkAccessibility(html) : [];
-  return { html: html && host.isLibrary ? removeMarks(html) : html ?? "", complete, meta: p.evalMeta(file, params), accessibility, constants: p.constants(file) };
+  return { html: html && host.isLibrary ? removeMarks(html) : html ?? "", complete, error, meta: p.evalMeta(file, values), accessibility, constants: p.constants(file) };
 }
 
 export function evaluatePaths(file: SinthFile, host: PrerenderHost, paramNames: string[]): { value: unknown; known: boolean } {
