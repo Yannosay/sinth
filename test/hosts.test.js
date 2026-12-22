@@ -128,14 +128,15 @@ test("builds for function hosts explain what cannot work", async () => {
 });
 
 test("rateLimit() counts per key over a sliding window", t => {
-  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  let now = 1_000_000;
+  t.mock.method(Date, "now", () => now);
   const limiter = rateLimit({ limit: 2, window: 60 });
   assert.deepEqual(limiter.check("a"), { allowed: true, remaining: 1, retryAfter: 0 });
-  t.mock.timers.tick(20_000);
+  now += 20_000;
   assert.equal(limiter.check("a").allowed, true);
   assert.deepEqual(limiter.check("a"), { allowed: false, remaining: 0, retryAfter: 40 });
   assert.equal(limiter.check("b").allowed, true);
-  t.mock.timers.tick(40_000);
+  now += 40_000;
   assert.equal(limiter.check("a").allowed, true);
   assert.equal(limiter.check("a").allowed, false);
   limiter.reset("a");

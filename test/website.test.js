@@ -49,8 +49,8 @@ test("embed options accept only known values, and the embed script passes all of
 });
 
 test("the browser compiler adds the chosen look to sinth:ui only", async () => {
-  const { pathToFileURL } = require("node:url");
-  const { compileFiles } = await import(pathToFileURL(path.join(__dirname, "../dist/browser/sinth.js")));
+  const bundle = fs.readFileSync(path.join(__dirname, "../dist/browser/sinth.js")).toString("base64");
+  const { compileFiles } = await import(`data:text/javascript;base64,${bundle}`);
   const css = (source, look) => compileFiles({ "/pages/index.sinth": source }, { look }).css;
   const page = 'import { Navbar } from "sinth:ui"\nNavbar(brand: "a") { "b" }';
   assert.match(css(page, "facet"), /backdrop-filter/);
