@@ -171,6 +171,13 @@ function isPageDocument(doc: vscode.TextDocument): boolean {
   return doc.isUntitled || /^(?:title|descr|description)\s*=|^[A-Z]\w*\s*(?:\(|\{)/m.test(doc.getText());
 }
 
+/** A page with a .server file next to it is rendered for each request and reads `data`. */
+function hasServerFile(doc: vscode.TextDocument): boolean {
+  if (doc.uri.scheme !== "file") return false;
+  const base = doc.uri.fsPath.replace(/\.sinth$/, ".server.");
+  return ["ts", "js", "mjs"].some(ext => fs.existsSync(base + ext));
+}
+
 function isEmpty(doc: vscode.TextDocument): boolean {
   return doc.getText().trim().length === 0;
 }
@@ -322,6 +329,12 @@ const completionProvider: vscode.CompletionItemProvider = {
     for (const t of TYPES) {
       const it = new vscode.CompletionItem(t, K.TypeParameter);
       it.sortText = "8" + t;
+      items.push(it);
+    }
+    if (hasServerFile(doc)) {
+      const it = new vscode.CompletionItem("data", K.Variable);
+      it.documentation = "What `load` in the .server file next to this page returns";
+      it.sortText = "0data";
       items.push(it);
     }
     if (/^\s*\w*$/.test(before) && isPageDocument(doc)) {

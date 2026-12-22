@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.10.0
+
+- Completion for `data` in pages that are rendered for each request.
+
 ## 5.9.0
 
 - Completions, hover and go to definition for namespace imports: `import * as UI from "sinth:ui"` and then `UI.Button`.
