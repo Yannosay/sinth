@@ -23,16 +23,13 @@ defineProps<{
 }
 
 .page-header__eyebrow {
-  font-size: 0.68rem;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.95rem;
   color: var(--fg-dim);
   margin-bottom: 0.9rem;
 }
 
 .page-header__title {
-  font-family: var(--font-sans);
+  font-family: var(--font-display);
   font-weight: 700;
   font-size: clamp(1.85rem, 3.2vw, 2.4rem);
   letter-spacing: -0.025em;

@@ -87,6 +87,67 @@ test("sinth:ui components render accessible markup and react to input", async ()
   assert.equal($(".ui-toast"), null);
 });
 
+test("choices, drawers, menus and tables handle the keyboard and odd data", async () => {
+  const app = await run(`import { Checkbox, RadioGroup, Modal, Dropdown, Button, Table, Card } from "sinth:ui"
+var bool agree = false
+var any plan = 2
+var bool outer = false
+var bool inner = false
+Main {
+  Checkbox(label: "Agree", checked: agree, hint: "Read it first")
+  RadioGroup(label: "Plan", value: plan, options: [{ value: 1, label: "One" }, { value: 2, label: "Two" }])
+  Paragraph(id: "state") { agree + "," + (plan + 1) }
+  Dropdown(label: "Menu") { Button { "First" } Button { "Second" } Button { "Third" } }
+  Card(title: "No footer") { "x" }
+  Table(columns: [{ key: "n", label: "N", format: (v, row) => v == null ? "none" : v + row.u }, { key: "u", label: "U", sortable: false }], rows: [{ n: null, u: "a" }, { n: 10, u: "b" }, { n: 9, u: "c" }], sortable: true)
+  Button(id: "open", onClick: outer = true) { "Open" }
+  Modal(open: outer, title: "Outer", placement: "end") {
+    Button(id: "more", onClick: inner = true) { "More" }
+    Modal(open: inner, title: "Inner") { "Deep" }
+  }
+}`);
+  const { $, doc, flush, window } = app;
+  const key = (el, name) => el.dispatchEvent(new window.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+  const later = ms => new Promise(r => setTimeout(r, ms));
+
+  $("input[type=checkbox]").click();
+  assert.equal($("input[type=radio]:checked").value, "2");
+  doc.querySelectorAll("input[type=radio]")[0].click();
+  assert.equal(app.text("#state"), "true,2", "a number stays a number");
+  assert.ok($("#" + $("input[type=checkbox]").getAttribute("aria-describedby")));
+
+  key($(".ui-dropdown__trigger"), "ArrowDown");
+  await later(5);
+  assert.match(doc.activeElement.textContent, /First/);
+  key(doc.activeElement, "End");
+  assert.match(doc.activeElement.textContent, /Third/);
+  key(doc.activeElement, "Home");
+  assert.match(doc.activeElement.textContent, /First/);
+  key(doc.activeElement, "Escape");
+  assert.equal(doc.activeElement, $(".ui-dropdown__trigger"));
+
+  assert.equal($(".ui-card__footer"), null);
+  assert.equal(doc.querySelectorAll(".ui-table__sort").length, 1);
+  const first = () => [...doc.querySelectorAll(".ui-table tbody td:first-child")].map(td => td.textContent);
+  $(".ui-table__sort").click();
+  assert.deepEqual(first(), ["9c", "10b", "none"]);
+  $(".ui-table__sort").click();
+  assert.deepEqual(first(), ["10b", "9c", "none"]);
+
+  $("#open").click();
+  await flush();
+  $("#more").click();
+  await later(5);
+  assert.equal(doc.querySelectorAll("[role=dialog]").length, 2);
+  key(doc.querySelectorAll("[role=dialog]")[1], "Escape");
+  await later(250);
+  assert.equal(doc.querySelectorAll("[role=dialog]").length, 1, "Escape closes only the top dialog");
+  assert.equal(doc.documentElement.style.overflow, "hidden");
+  key($("[role=dialog]"), "Escape");
+  await later(250);
+  assert.equal(doc.documentElement.style.overflow, "");
+});
+
 test("library tabs, pagination and sort headers are plain buttons, not the Button component", async () => {
   const app = await run(PAGE);
   for (const el of app.doc.querySelectorAll(".ui-tabs__tab, .ui-pagination__item, .ui-table__sort")) {

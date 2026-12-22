@@ -1,6 +1,6 @@
 ---
 title: Deploying
-description: Cloudflare Pages and Workers, Vercel, Netlify, GitHub Pages and any static host.
+description: Cloudflare Pages and Workers, Vercel, Netlify, GitHub Pages, your own server and any static host.
 ---
 
 # Deploying
@@ -18,6 +18,7 @@ Set `platform` in `sinth.config.json` to where the site runs. `sinth build` then
 | `vercel` | `.vercel/output/` ([Build Output API](https://vercel.com/docs/build-output-api)) | Vercel CLI | no |
 | `netlify` | `dist/` with `_headers` | Netlify CLI | no |
 | `github-pages` | `dist/` with `.nojekyll` | none (use GitHub Actions) | no |
+| `node` | `dist/` and a self-contained server in `.sinth/deploy/` | none ([run it yourself](self-hosting.md)) | yes |
 | `static` | `dist/` | none (upload `dist/`) | no |
 
 `--platform` on `sinth build` and `sinth deploy` overrides the config for one run. `sinth deploy --preview` creates a preview deployment instead of production. On every named platform, `/about` serves `about.html` and missing pages get `404.html`. Where the host supports custom headers, the build also sends the security headers and long-term caching for `/_sinth/` assets.
@@ -151,6 +152,10 @@ jobs:
 ```
 
 GitHub Pages does not support custom headers, so the security headers are not sent there.
+
+## Your own server
+
+With `"platform": "node"`, the build also writes a server with your functions and a Dockerfile. See [Self-hosting](self-hosting.md).
 
 ## Any other host
 

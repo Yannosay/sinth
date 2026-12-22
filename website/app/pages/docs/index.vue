@@ -24,7 +24,6 @@
                 <span class="docs-entry__title">{{ page.title }}</span>
                 <span v-if="page.description" class="docs-entry__description">{{ page.description }}</span>
               </span>
-              <span class="docs-entry__arrow" aria-hidden="true">→</span>
             </NuxtLink>
           </li>
         </ul>
@@ -86,7 +85,7 @@ const sections = computed(() => data.value?.sections ?? [])
 }
 
 .docs-index__title {
-  font-family: var(--font-sans);
+  font-family: var(--font-display);
   font-weight: 700;
   font-size: clamp(1.85rem, 3.2vw, 2.35rem);
   letter-spacing: -0.028em;
@@ -120,11 +119,9 @@ const sections = computed(() => data.value?.sections ?? [])
 
 .docs-section__title {
   font-family: var(--font-sans);
-  font-size: 0.68rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fg-dim);
+  font-size: 1.1rem;
+  font-weight: 650;
+  color: var(--fg);
   padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--line-soft);
   margin-bottom: 0.35rem;

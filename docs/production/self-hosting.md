@@ -1,0 +1,107 @@
+---
+title: Self-hosting
+description: Run a Sinth site with its server functions on your own server or in a container.
+---
+
+# Self-hosting
+
+Sinth includes a production web server. It serves the build, runs [`functions/`](../full-stack/functions.md), and needs nothing but Node.js 18 or newer.
+
+## A self-contained build
+
+```json
+{ "platform": "node" }
+```
+
+`sinth build` then also writes `.sinth/deploy/`, a folder you can copy to any machine:
+
+| File | |
+|---|---|
+| `server.mjs` | The server and your functions in one file, without dependencies |
+| `site/` | The built pages and assets |
+| `Dockerfile` | A small image that runs as a non-root user, with a health check |
+| `package.json` | Lists the packages from `server.external`, if there are any |
+
+```bash
+node .sinth/deploy/server.mjs
+```
+
+Or as a container:
+
+```bash
+docker build -t my-site .sinth/deploy
+docker run -p 3000:3000 -e API_KEY=... my-site
+```
+
+## From the project folder
+
+`sinth serve` runs the same server on `dist/` without the bundle, which suits a server that already has the project and its `node_modules`:
+
+```bash
+npx sinth build
+npx sinth serve --port 3000
+```
+
+`sinth preview` is the local version of this: it answers only to `localhost` and opens on another port when the chosen one is taken. `sinth serve` stops with an error instead.
+
+## Settings
+
+```json
+{
+  "server": {
+    "port": 3000,
+    "host": "0.0.0.0",
+    "trustProxy": true,
+    "maxBodyMb": 10,
+    "external": ["better-sqlite3"]
+  }
+}
+```
+
+| Option | Default | Environment variable | |
+|---|---|---|---|
+| `port` | `3000` | `PORT` | Port to listen on |
+| `host` | `0.0.0.0` | `HOST` | Address to listen on. Use `127.0.0.1` when a proxy runs on the same machine |
+| `trustProxy` | `false` | `SINTH_TRUST_PROXY` | Read the client address, scheme and host from `X-Forwarded-*`. Turn it on only behind a proxy that sets these headers, because clients can send them too |
+| `maxBodyMb` | `10` | | Largest request body. Larger ones get status 413 |
+| `external` | `[]` | | npm packages to load from `node_modules` instead of bundling, needed for native modules |
+| | JSON | `SINTH_LOG` | Log format: `json`, `text` or `off` |
+
+Functions read every variable of the process on `env`. Set secrets there; they are not written into the build.
+
+## What the server does
+
+- Compresses text with Brotli or gzip, and answers with 304 when the browser already has the current file. Files in `/_sinth/` are cached for a year, since their names change with their content.
+- Supports range requests, so video and audio can seek.
+- Applies the [security headers](security.md), your `headers` and your `redirects`.
+- Gives every request an `X-Request-Id`, and functions receive it as the `x-request-id` header. When a function throws, the visitor sees only that id and the log holds the full error.
+- Writes one log line per request with method, path, status and duration. Query strings are left out, since they can hold personal data.
+
+## Health checks and restarts
+
+`GET /_sinth/health` answers `200` with `{"status":"ok"}` and is not logged. Point your load balancer or orchestrator at it.
+
+On `SIGTERM` or `SIGINT` the server stops accepting connections, closes live streams (pages reconnect to the next instance), and waits up to 10 seconds for running requests and `waitUntil` work. Then it exits, so a rolling update drops no requests.
+
+## Behind a proxy
+
+Let the proxy handle HTTPS. For [live data](../full-stack/live-data.md), it must not buffer responses. Sinth sends `X-Accel-Buffering: no`, which nginx respects:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name example.com;
+
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1h;
+  }
+}
+```
+
+Set `"trustProxy": true`, and `"security": { "hsts": true }` once the whole domain runs on HTTPS.

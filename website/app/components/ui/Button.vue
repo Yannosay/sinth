@@ -26,10 +26,10 @@ defineProps({
   justify-content: center;
   gap: 0.5rem;
   padding: 0.7rem 1.15rem;
-  border-radius: 4px;
+  border-radius: 7px;
   font-family: var(--font-sans);
-  font-size: 0.8rem;
-  font-weight: 500;
+  font-size: 0.95rem;
+  font-weight: 600;
   letter-spacing: 0;
   line-height: 1;
   text-transform: none;

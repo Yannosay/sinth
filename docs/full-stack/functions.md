@@ -1,11 +1,11 @@
 ---
 title: Server functions
-description: API routes and server code in functions/, from development to Cloudflare Pages or Workers.
+description: API routes and server code in functions/, from development to Cloudflare or your own server.
 ---
 
 # Server functions
 
-Files in `functions/` are server routes. They run in `sinth dev` and `sinth preview`, and deploy with `sinth deploy`, unchanged, to [Cloudflare Pages Functions](https://developers.cloudflare.com/pages/functions/) or, with `"platform": "cloudflare-workers"`, to a Cloudflare Worker that Sinth bundles for you. They use the standard Fetch API (`Request`, `Response`, `URL`, `Headers`), so there is nothing Sinth-specific to learn.
+Files in `functions/` are server routes. They run in `sinth dev` and `sinth preview`, and deploy with `sinth deploy`, unchanged, to [Cloudflare Pages Functions](https://developers.cloudflare.com/pages/functions/) or, with `"platform": "cloudflare-workers"`, to a Cloudflare Worker that Sinth bundles for you. With `"platform": "node"` they run on [your own server](../production/self-hosting.md). They use the standard Fetch API (`Request`, `Response`, `URL`, `Headers`), so there is nothing Sinth-specific to learn.
 
 ```
 my-site/
@@ -51,7 +51,7 @@ Every handler receives a context and returns a `Response` (or a promise of one):
 
 | Field | |
 |---|---|
-| `request` | the incoming `Request` |
+| `request` | the incoming `Request`. `request.signal` aborts when the visitor leaves |
 | `params` | route parameters: `[id]` gives a string, `[[path]]` an array of segments |
 | `env` | environment variables and bindings; `env.ASSETS.fetch(request)` serves a static file |
 | `data` | an object shared between middleware and the route |
@@ -76,6 +76,8 @@ export const onRequestPatch = async ({ params, request }) => {
 ```
 
 In-memory data like this map resets when the server restarts. For persistent data, use a database binding such as Cloudflare D1 or KV through `env`, or any HTTP API.
+
+To push changes to open pages, see [Live data](live-data.md).
 
 ## Routing rules
 
@@ -131,4 +133,4 @@ export const onRequestGet: PagesFunction<Env> = ({ env }) => new Response(env.AP
 - `sinth preview` serves the production build together with `functions/`.
 - `sinth deploy` uploads `dist/`. On Cloudflare Pages, Wrangler compiles `functions/` into Pages Functions; on Cloudflare Workers, `sinth build` bundles them into `.sinth/deploy/worker.js`, which only runs for URLs a function can answer.
 
-Functions need a host that runs them: Cloudflare Pages and Cloudflare Workers run them as they are. On Vercel, Netlify and purely static hosts (GitHub Pages, S3, nginx), the build warns (W0810); deploy the API separately and call it by its URL.
+Functions need a host that runs them: Cloudflare Pages, Cloudflare Workers and your own server run them as they are. On Vercel, Netlify and purely static hosts (GitHub Pages, S3, nginx), the build warns (W0810); deploy the API separately and call it by its URL.

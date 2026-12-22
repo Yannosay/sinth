@@ -40,7 +40,7 @@ persist var str theme = "dark"             -- saved in localStorage
 - **`var`**: assigning to it updates every place in the UI that uses it. This works wherever the assignment happens in Sinth code: event handlers, functions, timers, promise callbacks and watchers. In-place changes such as `items.push(x)` or `user.name = "Ada"` count too.
 - **`const`**: assigning to it is a compile error.
 - **`computed`**: an expression that stays up to date. It cannot be assigned.
-- **`persist var`**: survives reloads (stored in `localStorage` under `sinth:<file>:<name>`).
+- **`persist var`**: survives reloads (stored in `localStorage` under `sinth:<file>:<name>`) and stays the same in every open tab. It works in pages, components and stores.
 
 ## Type checking
 

@@ -44,13 +44,14 @@ function greet(str name, str greeting = "Hello") -> str {
 
 async function load() {
   try {
-    const res = await fetch("/api/items")
-    items = await res.json()
+    items = await request("/api/items")
   } catch (e) {
     error = e.message
   }
 }
 ```
+
+`request` comes from `import { request, query } from "sinth:data"`; it throws on error statuses. To load data for a page, prefer `var obj items = query("/api/items")`. Functions can be declared inside functions, and `delete obj.key` updates the page.
 
 Calls are checked: missing or extra arguments are compile errors. Named arguments work: `greet(name: "Ada")`. For an argument that is sometimes passed, give the parameter a default (`num count = 1`) or make it nullable (`num? count`, which is `null` when left out; test it with `count != null`).
 
@@ -69,7 +70,7 @@ Attributes: `class` accepts a string, a list or `{ active: on }`; `style` a stri
 
 ## Events
 
-`onClick: count += 1`, `onClick: save()`, `onClick: (e) => log(e)`, `onInput: q = e.target.value`. Modifiers: `.prevent .stop .once .self .passive .capture`, keys `.enter .esc .space .tab .up .down .left .right .delete`, system keys `.ctrl .shift .alt .meta`.
+`onClick: count += 1`, `onClick: save()`, `onClick: (e) => log(e)`, `onInput: q = e.target.value`, several statements in a block: `onClick: { count += 1; save() }`. Modifiers: `.prevent .stop .once .self .passive .capture`, keys `.enter .esc .space .tab .up .down .left .right .delete`, system keys `.ctrl .shift .alt .meta`.
 
 ## Conditionals and loops
 
@@ -118,7 +119,7 @@ component Toggle(bind checked, str label = "") {   -- bind: writes back to the c
 }
 ```
 
-Use: `Card(title: "Hello") { Paragraph { "Body" } }`, `Toggle(checked: dark, label: "Dark")`. Parameters are read-only inside the component; copy into a `var` for local state. Named slots: `$slot(name: "footer")` in the component (fallback in braces after it, or `fallback: "..."`), `slot(name: "footer") { ... }` at the call site.
+Use: `Card(title: "Hello") { Paragraph { "Body" } }`, `Toggle(checked: dark, label: "Dark")`. Parameters are read-only inside the component; copy into a `var` for local state. Named slots: `$slot(name: "footer")` in the component (fallback in braces after it, or `fallback: "..."`), `slot(name: "footer") { ... }` at the call site. `if $slot(name: "footer") { ... }` renders only when that slot was filled.
 
 ## Lifecycle and watchers
 

@@ -6,7 +6,7 @@ description: Frequently asked questions.
 # FAQ
 
 **Does Sinth need a framework or runtime on the server?**
-No. The output is HTML, CSS and JavaScript that any web host can serve.
+No. The output is HTML, CSS and JavaScript that any web host can serve. If your project has server functions, they run on Cloudflare or on [your own server](../production/self-hosting.md).
 
 **Can I use npm packages?**
 Yes. Install them and import them. They are bundled and tree-shaken.
@@ -15,10 +15,13 @@ Yes. Install them and import them. They are bundled and tree-shaken.
 Import `.ts` files directly; they are compiled during bundling. Sinth itself has its own type annotations.
 
 **How do I fetch data?**
-In `onMount`, an event handler or an `async function`. The UI updates when the promise settles. See [Fetching data](../full-stack/data-fetching.md).
+With `query()` from `sinth:data`, or with `fetch` in `onMount`, an event handler or an `async function`. See [Fetching data](../full-stack/data-fetching.md).
 
 **Can Sinth do server-side code and APIs?**
-Yes. Files in `functions/` are API routes that run in the dev server and on Cloudflare Pages or Workers. See [Server functions](../full-stack/functions.md).
+Yes. Files in `functions/` are API routes that run in the dev server, on Cloudflare Pages or Workers, and on your own server. See [Server functions](../full-stack/functions.md).
+
+**Can pages update in real time?**
+Yes. A server route publishes to a channel and every open page receives it. See [Live data](../full-stack/live-data.md).
 
 **Can I use Sinth components on a site that is not built with Sinth?**
 Yes. Declare a component `as <my-tag>` and include the built script. See [Custom elements](../components/custom-elements.md).

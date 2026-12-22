@@ -1,5 +1,5 @@
 import { Attr, ComponentDecl, ElementNode, Expr, FunctionDecl, MetaEntry, Node, SinthFile, Stmt, VarDecl } from "./ast";
-import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, INLINE_STYLE_PROPS, URL_ATTRS, VOID_TAGS } from "./elements";
+import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, URL_ATTRS, VOID_TAGS } from "./elements";
 import { mangleName } from "./diagnostics";
 import { escapeAttr, escapeHtml, hashString, isUnsafeUrl } from "./html";
 import { tokenize } from "./lexer";
@@ -238,6 +238,11 @@ export class Prerenderer {
     }
   }
 
+  private hasSlot(name: string, env: Env): Value {
+    const slots = env.find("$slot")?.value as Record<string, unknown> | undefined;
+    return slots ? !!slots[name] : UNKNOWN;
+  }
+
   eval(e: Expr, env: Env, file: SinthFile): Value {
     this.tick();
     switch (e.k) {
@@ -256,6 +261,7 @@ export class Prerenderer {
         return out;
       }
       case "id": {
+        if (e.name === "$slot") return this.hasSlot("default", env);
         const cell = env.find(e.name);
         if (cell) return cell.value;
         if (e.name === "undefined") return undefined;
@@ -275,6 +281,7 @@ export class Prerenderer {
         return getProp(obj, String(key));
       }
       case "call": {
+        if (e.callee.k === "id" && e.callee.name === "$slot") return this.hasSlot(String((e.args[0]?.value as { value?: Value } | undefined)?.value), env);
         let thisArg: Value;
         let fn: Value;
         if (e.callee.k === "member") {
@@ -311,9 +318,9 @@ export class Prerenderer {
         return UNKNOWN;
       }
       case "unary": {
-        if (e.op === "await") return UNKNOWN;
+        if (e.op === "await" || e.op === "delete") return UNKNOWN;
         const v = this.eval(e.arg, env, file);
-        if (v === UNKNOWN) return UNKNOWN;
+        if (v === UNKNOWN) return e.op === "typeof" && e.arg.k === "id" && !env.find(e.arg.name) ? "undefined" : UNKNOWN;
         switch (e.op) {
           case "!": return !v;
           case "-": return -(v as number);
@@ -557,7 +564,8 @@ export class Prerenderer {
       if (a.handler || a.name === "ref" || a.name === "key" || a.name === "...") continue;
       if (a.name === "level" && node.name === "Heading") {
         const lv = this.attrValue(a, scope);
-        if (typeof lv === "number") tag = `h${Math.min(6, Math.max(1, lv))}`;
+        const n = lv === UNKNOWN ? NaN : Math.round(Number(lv));
+        tag = `h${Number.isFinite(n) ? Math.min(6, Math.max(1, n)) : 2}`;
         continue;
       }
       const v = this.attrValue(a, scope);
@@ -600,8 +608,12 @@ export class Prerenderer {
         if (v !== null && v !== undefined && v !== false) styles.push(`${kebab(a.name)}: ${String(v)}`);
         continue;
       }
-      if (v === null || v === undefined || v === false) continue;
       const name = attrNameToHtml(a.name);
+      if (typeof v === "boolean" && ENUMERATED_ATTR.test(name)) {
+        attrs.set(name, String(v));
+        continue;
+      }
+      if (v === null || v === undefined || v === false) continue;
       if (/^on/i.test(name)) continue;
       const str = v === true ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
       attrs.set(name, URL_ATTRS.has(name) && isUnsafeUrl(str) ? "about:blank#blocked" : str);
@@ -637,6 +649,7 @@ export class Prerenderer {
       const slots: Record<string, (() => string) | undefined> = {};
       if (node.children.length) slots.default = () => this.renderNodes(node.children, scope);
       for (const sf of node.slots) slots[sf.name] = () => this.renderNodes(sf.children, scope);
+      env.define("$slot", slots);
       const scopeClass = `s-${hashString(ref.file.path.replace(/\\/g, "/") + "#" + decl.name).slice(0, 7)}`;
       const inner: RenderScope = { env, file: ref.file, scopeClass, slots, compName: decl.name };
       let html = this.renderNodes(decl.body, inner);
@@ -645,6 +658,7 @@ export class Prerenderer {
       const extraAttrs = fallthrough
         .filter(a => a.name !== "class" && a.name !== "style" && a.name !== "model" && a.name !== "bind" && a.name !== "ref")
         .map(a => [attrNameToHtml(a.name), this.attrValue(a, scope)] as const)
+        .map(([k, v]) => [k, typeof v === "boolean" && ENUMERATED_ATTR.test(k) ? String(v) : v] as const)
         .filter(([, v]) => v !== UNKNOWN && v !== null && v !== undefined && v !== false);
       if (vars || extraClass || extraAttrs.length) {
         html = html.replace(/^<([a-zA-Z][\w-]*)((?:\s[^>]*)?)>/, (_m, tag: string, rest: string) => {
@@ -728,6 +742,12 @@ function getProp(obj: Value, prop: string): Value {
   return UNKNOWN;
 }
 
+/** Keep in sync with decimals() in runtime/index.ts. */
+function decimals(n: number): number {
+  const [mantissa, exponent] = String(n).split("e");
+  return Math.min(20, Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent ?? 0)));
+}
+
 const SAFE_GLOBALS: Record<string, Value> = {
   Math, JSON, Number, String, Boolean, Array, Object, Date, parseInt, parseFloat, isNaN, isFinite,
   encodeURIComponent, decodeURIComponent, encodeURI, decodeURI, Infinity, NaN,
@@ -735,8 +755,13 @@ const SAFE_GLOBALS: Record<string, Value> = {
     const s = b === undefined ? 0 : a;
     const e = b === undefined ? a : b;
     const out: number[] = [];
-    if (step > 0) for (let i = s; i < e && out.length < 100000; i += step) out.push(i);
-    else if (step < 0) for (let i = s; i > e && out.length < 100000; i += step) out.push(i);
+    if (!step || ![s, e, step].every(Number.isFinite)) return out;
+    const digits = Math.max(decimals(s), decimals(step));
+    for (let i = 0; i < 100000; i++) {
+      const n = digits ? Number((s + i * step).toFixed(digits)) : s + i * step;
+      if (step > 0 ? n >= e : n <= e) break;
+      out.push(n);
+    }
     return out;
   },
 };
@@ -755,6 +780,7 @@ function iterate(value: Value): [Value, number, Value][] {
   if (typeof value === "number") return Array.from({ length: Math.max(0, Math.floor(value)) }, (_, i) => [i, i, i]);
   if (Array.isArray(value)) return value.map((v, i) => [v, i, i]);
   if (value instanceof Map) return Array.from(value.entries()).map(([k, v], i) => [v, i, k]);
+  if (value instanceof Set) return Array.from(value).map((v, i) => [v, i, i]);
   if (typeof value === "string") return Array.from(value).map((v, i) => [v, i, i]);
   if (typeof value === "object") return Object.entries(value as Record<string, Value>).map(([k, v], i) => [v, i, k]);
   return [];

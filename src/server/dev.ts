@@ -9,7 +9,8 @@ import { staticDirPath } from "../project/config";
 import { Project } from "../project/project";
 import { c, formatMs, log, printDiagnostic } from "../cli/ui";
 import { DEV_CLIENT } from "./client";
-import { FunctionsHost, sendResponse, toRequest } from "./functions";
+import { FunctionsHost } from "./functions";
+import { BodyTooLargeError, clientClosed, sendResponse, toRequest } from "./http";
 import { matchRedirect } from "../deploy/redirects";
 import { Asset, assetResponse, decodePath, displayHost, fileIfExists, forbiddenHost, hostAllowed, listen, mimeType, routeCandidates, safeJoin, send, sendAsset, stripBase } from "./static";
 
@@ -139,7 +140,7 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     return notFound();
   };
 
-  const functions = new FunctionsHost(project.root);
+  const functions = new FunctionsHost(project.root, "development", cfg.server.external);
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     if (!hostAllowed(req.headers.host, cfg.allowedHosts === true || [...cfg.allowedHosts, opts.host])) return forbiddenHost(res, req.headers.host);
     const urlPath = decodePath(req.url);
@@ -158,9 +159,11 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     const head = req.method === "HEAD";
     if (functions.enabled) {
       try {
-        const response = await functions.handle(await toRequest(req), async r => assetResponse(resolve(decodePath(new URL(r.url).pathname) ?? "/")));
+        const response = await functions.handle(await toRequest(req, res), async r => assetResponse(resolve(decodePath(new URL(r.url).pathname) ?? "/")), cfg.base);
         if (response) return await sendResponse(res, response, head);
       } catch (err) {
+        if (clientClosed(err)) return;
+        if (err instanceof BodyTooLargeError) return send(res, 413, err.message, "text/plain; charset=utf-8", { Connection: "close" });
         if (err instanceof SinthError) printDiagnostic(err.diagnostic);
         else log.error((err as Error).stack ?? String(err));
         if (!res.headersSent) send(res, 500, errorPage("Function error", err instanceof SinthError ? formatDiagnostic(err.diagnostic, false) : String((err as Error).stack ?? err)), HTML);
@@ -252,6 +255,7 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
   const shutdown = (): void => {
     for (const res of clients) res.end();
     server.close();
+    server.closeAllConnections?.();
     process.exit(0);
   };
   process.on("SIGINT", shutdown);

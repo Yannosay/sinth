@@ -4,7 +4,7 @@ Import only what a file uses: `import { Button, Field, Modal } from "sinth:ui"`.
 
 ```sinth
 style {
-  :root { --ui-accent: "#0ea5e9"; --ui-radius: "6px"; --ui-font: "'Inter', system-ui, sans-serif" }
+  :root { --ui-accent: "#7a3e0b"; --ui-accent-hover: "#5c2e08"; --ui-radius: "4px"; --ui-font: "'Inter', system-ui, sans-serif" }
 }
 ```
 
@@ -31,6 +31,8 @@ Tokens: `--ui-bg --ui-surface --ui-surface-2 --ui-text --ui-muted --ui-border --
 |---|---|
 | `Field` | `label`, `bind value`, `type` (any input type or `textarea`), `placeholder`, `hint`, `error`, `required`, `disabled`, `name`, `autocomplete` |
 | `Select` | `label`, `bind value`, `options` (strings or `{ value, label }`), `placeholder`, `hint`, `error`, `required`, `disabled`, `name` |
+| `Checkbox` | `label`, `bind checked`, `hint`, `disabled`, `required`, `name` |
+| `RadioGroup` | `label`, `bind value`, `options` (strings or `{ value, label, hint }`), `disabled`, `required`, `name` |
 | `Toggle` | `bind checked`, `label`, `disabled` |
 
 `hint` and `error` are linked to the control with `aria-describedby`; `error` also sets `aria-invalid`.
@@ -39,7 +41,7 @@ Tokens: `--ui-bg --ui-surface --ui-surface-2 --ui-text --ui-muted --ui-border --
 
 | Component | Parameters |
 |---|---|
-| `Modal` | `bind open`, `title`, `width`, `dismissible` (default true); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
+| `Modal` | `bind open`, `title`, `width`, `dismissible` (default true), `placement` (`center`, or `end` for a side panel); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
 | `Tabs` | `tabs` (labels), `bind selected` (index); slot: one element per tab, in order. Arrow keys, Home and End |
 | `Accordion` | `title`, `open`; built on `<details>`, works without JavaScript |
 
@@ -47,7 +49,7 @@ Tokens: `--ui-bg --ui-surface --ui-surface-2 --ui-text --ui-muted --ui-border --
 
 | Component | Parameters |
 |---|---|
-| `Table` | `columns` (`{ key, label, align: "end" }`), `rows`, `caption`, `sortable`, `empty`, `striped` |
+| `Table` | `columns` (`{ key, label, align: "end", format: (value, row) => text, sortable: false }`), `rows`, `caption`, `sortable`, `empty`, `striped` |
 | `Pagination` | `bind page` (1-based), `total`, `label` |
 | `Breadcrumbs` | `items` (`{ label, href }`, the last is the current page) |
 | `Navbar` | `brand`, `brandHref`; links as children, slot `brand` |
@@ -99,5 +101,5 @@ Layout rules that keep markup short:
 
 - Inside `Form`, each `Field`, `Select` and `Toggle` gets its own row and buttons sit side by side. Do not wrap form controls in `VStack` or `Inline`.
 - `Content` spaces its children evenly. Do not add margins between sections.
-- `Card` and `Modal` footers (`slot(name: "footer")`) right-align their buttons.
+- Put the actions of a `Card` or `Modal` in `slot(name: "footer")`.
 - Theme with `--ui-*` tokens on `:root`; do not restyle `.ui-*` classes.

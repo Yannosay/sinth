@@ -20,7 +20,7 @@ useHead({
 <style scoped>
 .embed-page {
   height: 100vh;
-  background: #0e0e13;
+  background: #120e19;
 }
 
 .embed-page > :deep(.playground) {

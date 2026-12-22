@@ -5,7 +5,7 @@
       :to="prev.href"
       class="docs-pager__link docs-pager__link--prev"
     >
-      <span class="docs-pager__label">← Previous</span>
+      <span class="docs-pager__label">Previous</span>
       <span class="docs-pager__title">{{ prev.title }}</span>
     </NuxtLink>
     <NuxtLink
@@ -13,7 +13,7 @@
       :to="next.href"
       class="docs-pager__link docs-pager__link--next"
     >
-      <span class="docs-pager__label">Next →</span>
+      <span class="docs-pager__label">Next</span>
       <span class="docs-pager__title">{{ next.title }}</span>
     </NuxtLink>
   </nav>

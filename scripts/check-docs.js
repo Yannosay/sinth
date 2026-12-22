@@ -5,7 +5,8 @@ const path = require("path");
 const { compileFiles, formatDiagnostic } = require("../dist/index");
 
 const docs = path.join(__dirname, "..", "docs");
-const ui = fs.readFileSync(path.join(__dirname, "..", "lib", "ui", "index.sinth"), "utf-8");
+const library = name => fs.readFileSync(path.join(__dirname, "..", "lib", name, "index.sinth"), "utf-8");
+const builtins = { "sinth:ui": library("ui"), "sinth:data": library("data") };
 const all = process.argv.includes("--all");
 let checked = 0;
 const failures = [];
@@ -20,7 +21,7 @@ for (const section of fs.readdirSync(docs, { withFileTypes: true })) {
       if (!m[1] && !all) continue;
       checked++;
       try {
-        compileFiles({ "/pages/index.sinth": m[2] }, { builtins: { "sinth:ui": ui } });
+        compileFiles({ "/pages/index.sinth": m[2] }, { builtins });
       } catch (err) {
         const line = text.slice(0, m.index).split("\n").length;
         failures.push(`${file}:${line}\n${err.diagnostic ? formatDiagnostic(err.diagnostic) : err.stack}`);

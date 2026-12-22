@@ -932,6 +932,8 @@ export class Parser {
 
   private parseHandler(): Stmt[] {
     const stmts: Stmt[] = [];
+    const objectLiteral = (this.peek(1).kind === "ident" || this.peek(1).kind === "string") && (this.isPunct(":", 2) || this.isPunct(",", 2));
+    if (this.isPunct("{") && !objectLiteral) return this.parseStmtBlock();
     for (;;) {
       if (this.atAttrBoundary()) break;
       stmts.push(...this.parseStmtList());
@@ -1088,6 +1090,14 @@ export class Parser {
           const [first, ...rest] = this.parseVarDecls();
           this.pendingStmts.push(...rest.map(d => ({ k: "var" as const, decl: d, loc: d.loc })));
           return { k: "var", decl: first, loc: first.loc };
+        }
+        case "async":
+        case "function": {
+          // A function inside a function is a constant that holds an arrow function.
+          if (t.value === "async" ? !this.isIdent("function", 1) : this.peek(1).kind !== "ident") break;
+          const fn = this.parseFunction();
+          if (fn.view) this.fail("A function that returns markup must be declared at the top level or in a component", t);
+          return { k: "var", decl: { kind: "const", name: fn.name, init: { k: "arrow", params: fn.params, body: fn.body, async: fn.async, loc: fn.loc }, persist: false, loc: fn.loc }, loc: fn.loc };
         }
         case "match":
           if (this.startsMatch()) return this.parseMatchStmt();
@@ -1299,6 +1309,12 @@ export class Parser {
       this.next();
       const op = t.value === "not" ? "!" : t.value;
       return { k: "unary", op, arg: this.parseUnary(), loc: t.loc };
+    }
+    if (this.isIdent("delete") && this.peek(1).kind === "ident" && !this.peek(1).newlineBefore) {
+      this.next();
+      const arg = this.parseCallMember();
+      if (arg.k !== "member" && arg.k !== "index") this.fail("'delete' needs a property, like delete item.note", t);
+      return { k: "unary", op: "delete", arg, loc: t.loc };
     }
     if (this.isPunct("++")) {
       this.next();
@@ -1529,7 +1545,7 @@ function emptyOwner(): BodyOwner {
 
 export function isStatementExpr(expr: Expr): boolean {
   if (expr.k === "assign" || expr.k === "update") return true;
-  if (expr.k === "unary" && expr.op === "await") return true;
+  if (expr.k === "unary" && (expr.op === "await" || expr.op === "delete")) return true;
   if (expr.k === "call") {
     const root = calleeRoot(expr.callee);
     return root === "console" || root === "alert" || root === "localStorage" || root === "sessionStorage" || root === "history";

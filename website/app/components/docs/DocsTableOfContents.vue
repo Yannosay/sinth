@@ -25,11 +25,9 @@ defineProps<{ headings: TocHeading[] }>()
 
 <style scoped>
 .docs-toc__label {
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fg-dim);
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--fg);
   margin-bottom: 0.8rem;
 }
 

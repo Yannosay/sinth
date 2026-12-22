@@ -48,7 +48,19 @@ badge("Inbox", 5)
 
 Use a default when there is a sensible value, and `num?` when "not given" means something different from any number (`count != null` is only true when it was passed, even for `0`). Optional parameters come after the required ones; named arguments let you skip ahead: `badge(name: "Inbox", count: 5)`. Component parameters work the same way.
 - Arguments can be named and given in any order: `greet(greeting: "Hi", name: "Ada")`.
-- Function bodies support `var`, `const`, `if`/`elif`/`else`, `for ... in`, `while`, `try`/`catch`/`finally`, `throw`, `return`, `break`, `continue`, and single-line `if cond return x`.
+- Function bodies support `var`, `const`, `if`/`elif`/`else`, `for ... in`, `while`, `try`/`catch`/`finally`, `throw`, `return`, `break`, `continue`, single-line `if cond return x`, `delete obj.key`, and functions declared inside the function.
+
+```sinth
+var obj filters = { city: "Berlin", open: true }
+
+function clear(str name) {
+  function log(str text) { console.log(text) }
+  delete filters[name]
+  log("removed " + name)
+}
+```
+
+`delete` updates everything that reads the object.
 
 ## Errors
 

@@ -1,0 +1,170 @@
+-- sinth:data: requests, loading states and live updates.
+-- Usage: import { query, request, live } from "sinth:data"
+
+-- Sends a request and returns the parsed response. Options: method, body (objects are sent as JSON),
+-- headers, timeout in ms (15000), retries (2 for GET, 0 otherwise) and signal.
+-- A failed response throws an Error with a readable message plus `status` and `data`.
+async function request(str url, obj options = {}) -> any {
+  const method = (options.method ?? "GET").toUpperCase()
+  const safe = method == "GET" or method == "HEAD"
+  const retries = options.retries ?? (safe ? 2 : 0)
+  const headers = new Headers(options.headers ?? {})
+  var any body = options.body
+  if isPlain(body) {
+    body = JSON.stringify(body)
+    if not headers.has("content-type") { headers.set("content-type", "application/json") }
+  }
+  if not headers.has("accept") { headers.set("accept", "application/json, text/plain;q=0.9, */*;q=0.8") }
+
+  for attempt in range(0, retries + 1) {
+    const timer = new AbortController()
+    const stop = () => timer.abort()
+    const timeout = options.timeout ?? 15000
+    const id = timeout > 0 ? setTimeout(stop, timeout) : 0
+    if options.signal {
+      if options.signal.aborted { stop() }
+      options.signal.addEventListener("abort", stop)
+    }
+    var any failure = null
+    var bool again = false
+    try {
+      const res = await fetch(url, { method: method, body: body, headers: headers, signal: timer.signal, credentials: options.credentials ?? "same-origin" })
+      const data = await parse(res)
+      if res.ok { return data }
+      failure = requestError(errorMessage(data) ?? "The server answered with status " + res.status, res.status, data)
+      again = res.status == 429 or res.status >= 500
+    } catch (e) {
+      if options.signal?.aborted { throw e }
+      failure = requestError(e.name == "AbortError" ? "The server took too long to answer" : e.name == "SyntaxError" ? "The server sent an answer that is not valid JSON" : "The server could not be reached", 0, null)
+      again = e.name != "SyntaxError"
+    } finally {
+      clearTimeout(id)
+      options.signal?.removeEventListener("abort", stop)
+    }
+    if not again or attempt == retries { throw failure }
+    await pause(300 * 2 ** attempt)
+    if options.signal?.aborted { throw failure }
+  }
+}
+
+function pause(num ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function isPlain(any value) -> bool {
+  if value == null or value == undefined or typeof value != "object" { return false }
+  const proto = Object.getPrototypeOf(value)
+  return Array.isArray(value) or proto == null or proto == Object.prototype
+}
+
+async function parse(any res) -> any {
+  if res.status == 204 or res.status == 205 { return null }
+  const text = await res.text()
+  const type = res.headers.get("content-type") ?? ""
+  if not /\bjson\b/.test(type) { return text }
+  if text == "" { return null }
+  try {
+    return JSON.parse(text)
+  } catch (e) {
+    if res.ok { throw e }
+    return text
+  }
+}
+
+function errorMessage(any data) -> any {
+  const found = data?.message ?? data?.error?.message ?? data?.error
+  return typeof found == "string" and found != "" ? found : null
+}
+
+function requestError(str message, num status, any data) -> any {
+  const any error = new Error(message)
+  error.name = "RequestError"
+  error.status = status
+  error.data = data
+  return error
+}
+
+-- Loads data and keeps track of it: { data, error, loading, reload(), load(url) }.
+-- A newer load cancels the one before it, so slow answers never overwrite fresh ones.
+function query(str url, obj options = {}) -> obj {
+  var any current = null
+  var str address = url
+  const obj state = { data: options.initial ?? null, error: null, loading: url != "" }
+
+  state.load = async (str? next) => {
+    if next != null and next != undefined { address = next }
+    if current { current.abort() }
+    const own = new AbortController()
+    current = own
+    state.loading = true
+    try {
+      const data = await request(address, { ...options, signal: own.signal })
+      if current == own {
+        state.data = data
+        state.error = null
+      }
+    } catch (e) {
+      if current == own { state.error = e }
+    } finally {
+      if current == own { state.loading = false }
+    }
+    return state.data
+  }
+  state.reload = () => state.load()
+
+  if url != "" and typeof window != "undefined" { state.load() }
+  return state
+}
+
+-- Receives live updates from a server route (channel(), live() or eventStream() from
+-- "@yannosay/sinth/server"). Reconnects on its own. Returns a function that stops it, so it can be
+-- returned from onMount. onStatus is called with "open" or "closed".
+function live(str url, any onData, any onStatus = null) -> any {
+  var any source = null
+  var any retry = null
+  var num wait = 1000
+  var bool stopped = false
+  var str status = ""
+
+  const report = (str next) => {
+    if status != next {
+      status = next
+      if onStatus { onStatus(next) }
+    }
+  }
+
+  const connect = () => {
+    if stopped { return }
+    clearTimeout(retry)
+    source?.close()
+    const own = new EventSource(url)
+    source = own
+    own.onopen = () => {
+      wait = 1000
+      report("open")
+    }
+    own.onmessage = (e) => {
+      onData(JSON.parse(e.data))
+    }
+    own.onerror = () => {
+      if stopped { return }
+      report("closed")
+      if own.readyState == 2 {
+        clearTimeout(retry)
+        retry = setTimeout(connect, wait)
+        wait = Math.min(wait * 2, 30000)
+      }
+    }
+  }
+
+  const online = () => { if source?.readyState != 1 { connect() } }
+  window.addEventListener("online", online)
+  connect()
+
+  return () => {
+    stopped = true
+    clearTimeout(retry)
+    window.removeEventListener("online", online)
+    source?.close()
+  }
+}

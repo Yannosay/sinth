@@ -198,18 +198,24 @@
           "slug": "functions",
           "title": "Server functions",
           "order": 2,
-          "description": "API routes and server code in functions/, from development to Cloudflare Pages."
+          "description": "API routes and server code in functions/, from development to Cloudflare or your own server."
+        },
+        {
+          "slug": "live-data",
+          "title": "Live data",
+          "order": 3,
+          "description": "Push updates from the server to every open page with channels and server-sent events."
         },
         {
           "slug": "environment",
           "title": "Environment variables",
-          "order": 3,
+          "order": 4,
           "description": "Public build-time variables for pages and secrets for server functions."
         },
         {
           "slug": "desktop",
           "title": "Desktop apps",
-          "order": 4,
+          "order": 5,
           "description": "Ship a Sinth project as a signed native app for Windows, macOS and Linux."
         }
       ]
@@ -229,24 +235,30 @@
           "slug": "deploy",
           "title": "Deploying",
           "order": 2,
-          "description": "Cloudflare Pages, Netlify, Vercel and any static host."
+          "description": "Cloudflare, Vercel, Netlify, GitHub Pages, your own server and any static host."
+        },
+        {
+          "slug": "self-hosting",
+          "title": "Self-hosting",
+          "order": 3,
+          "description": "Run a Sinth site with its server functions on your own server or in a container."
         },
         {
           "slug": "seo",
           "title": "SEO and social sharing",
-          "order": 3,
+          "order": 4,
           "description": "Prerendered HTML, metadata, structured data, sitemaps and link previews."
         },
         {
           "slug": "performance",
           "title": "Rendering and performance",
-          "order": 4,
+          "order": 5,
           "description": "How Sinth renders pages and keeps them fast."
         },
         {
           "slug": "security",
           "title": "Security",
-          "order": 5,
+          "order": 6,
           "description": "Escaping, CSP and security headers."
         }
       ]
@@ -306,15 +318,9 @@
           "description": "Every error and warning code."
         },
         {
-          "slug": "migration",
-          "title": "Migrating from Sinth 4",
-          "order": 2,
-          "description": "Upgrading from Sinth 4."
-        },
-        {
           "slug": "faq",
           "title": "FAQ",
-          "order": 3,
+          "order": 2,
           "description": "Frequently asked questions."
         }
       ]

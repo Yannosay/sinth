@@ -34,6 +34,8 @@ export interface LoadedRoute extends RouteDef {
 
 export interface DispatchOptions {
   env: Record<string, unknown>;
+  /** Subfolder the site is hosted in, like "/docs/". Routes match below it and from the root. */
+  base?: string;
   /** Serves a static file or page; used by `next()` when no further handler applies. */
   assets(request: Request): Promise<Response>;
   waitUntil(promise: Promise<unknown>): void;
@@ -137,7 +139,8 @@ function handlerFor(mod: FunctionModule, method: string): Handler[] {
  */
 export async function dispatch(routes: LoadedRoute[], request: Request, opts: DispatchOptions): Promise<Response | null> {
   const url = new URL(request.url);
-  const parts = decodeParts(url.pathname);
+  const base = opts.base ?? "/";
+  const parts = decodeParts(url.pathname.startsWith(base) ? url.pathname.slice(base.length - 1) : url.pathname);
   if (!parts) return null;
   const chain: { handler: Handler; params: Params; rel: string }[] = [];
   const middleware = routes.filter(r => r.middleware).sort((a, b) => a.segments.length - b.segments.length);

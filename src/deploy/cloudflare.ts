@@ -108,6 +108,12 @@ export async function deploy(root: string, config: SinthConfig, opts: DeployOpti
       return deployToVercel(root, opts);
     case "netlify":
       return deployToNetlify(root, config, opts);
+    case "node":
+      assertBuilt(config.outDir);
+      log.success(`Server written to ${c.bold(DEPLOY_DIR)}`);
+      log.step(`Run it: ${c.cyan(`node ${path.join(DEPLOY_DIR, "server.mjs")}`)}`);
+      log.step(`Or as a container: ${c.cyan(`docker build -t ${defaultProjectName(root)} ${DEPLOY_DIR}`)}`);
+      return;
     case "github-pages":
     case "static":
       throw new SinthError("E1106", `sinth deploy has no upload step for platform "${platform}"`, undefined, platform === "github-pages"

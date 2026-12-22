@@ -30,59 +30,84 @@ Main {
 
 ## In the browser
 
-Load data in `onMount`, in an event handler or in an `async function`. The page updates when the promise settles.
+`query()` from `sinth:data` loads JSON and keeps track of it. The page updates on its own:
 
 ```sinth live
-var obj[] users = []
-var bool loading = true
-var str? error
+import { query } from "sinth:data"
 
-onMount {
-  try {
-    const res = await fetch("https://jsonplaceholder.typicode.com/users")
-    users = await res.json()
-  } catch (e) {
-    error = "Could not load users"
-  }
-  loading = false
-}
+var obj users = query("https://jsonplaceholder.typicode.com/users")
 
 Main {
-  if loading {
-    Paragraph { "Loading..." }
-  } elif error {
-    Paragraph(role: "alert") { error }
-  } else {
+  if users.error {
+    Paragraph(role: "alert") { users.error.message }
+  } elif users.data {
     Ul {
-      for user in users key user.id {
+      for user in users.data key user.id {
         Li { user.name }
       }
     }
+    Button(onClick: users.reload(), disabled: users.loading) { "Reload" }
+  } else {
+    Paragraph { "Loading..." }
   }
 }
 ```
+
+| Field | |
+|---|---|
+| `data` | The parsed response, `null` until it arrives. It stays visible while a reload runs |
+| `error` | The last failure, or `null` |
+| `loading` | `true` while a request runs |
+| `reload()` | Loads the same address again |
+| `load(url)` | Loads another address, for a search or the next page. A slow older answer never replaces a newer one |
+
+The prerendered page shows the loading state. Start with `query("")` to load nothing until you call `load()`, or pass `{ initial: [] }` for a first value.
+
+### Sending data
+
+`request(url, options)` sends one request and returns the parsed answer. Objects in `body` are sent as JSON:
+
+```sinth
+import { request } from "sinth:data"
+
+var str draft = ""
+var str problem = ""
+
+async function add() {
+  try {
+    await request("/api/todos", { method: "POST", body: { text: draft } })
+    draft = ""
+    problem = ""
+  } catch (e) {
+    problem = e.message
+  }
+}
+```
+
+A failed request throws an error with `message` (the server's `message` or `error` field when it sends one), `status` (0 when the server could not be reached) and `data`. Options:
+
+| Option | Default | |
+|---|---|---|
+| `method`, `headers`, `body`, `credentials`, `signal` | as in `fetch` | |
+| `timeout` | `15000` | Milliseconds per attempt, `0` for none |
+| `retries` | 2 for `GET`, otherwise 0 | Repeats after network errors, timeouts, status 429 and 5xx, waiting longer each time |
+
+`query()` takes the same options. Plain `fetch` in `onMount`, a handler or an `async function` works too; the page updates when the promise settles.
 
 Use `key` when a list is replaced by new objects, so Sinth can reuse the existing elements.
 
 ## From your own API
 
-Put server code in [`functions/`](functions.md) and call it with `fetch("/api/...")`. Secrets stay on the server, and the same code runs locally and on Cloudflare Pages.
+Put server code in [`functions/`](functions.md) and call it by its path. Secrets stay on the server, and the same code runs locally, on Cloudflare and on [your own server](../production/self-hosting.md).
 
 ```sinth
-var str draft = ""
-var obj[] todos = []
+import { query, request } from "sinth:data"
 
-onMount {
-  todos = await (await fetch("/api/todos")).json()
-}
+var obj todos = query("/api/todos", { initial: [] })
+var str draft = ""
 
 async function add() {
-  const res = await fetch("/api/todos", {
-    method: "POST"
-    headers: { "content-type": "application/json" }
-    body: JSON.stringify({ text: draft })
-  })
-  todos.push(await res.json())
+  todos.data.push(await request("/api/todos", { method: "POST", body: { text: draft } }))
   draft = ""
 }
 
@@ -92,12 +117,14 @@ Main {
     Button(type: "submit") { "Add" }
   }
   Ul {
-    for todo in todos key todo.id {
+    for todo in todos.data key todo.id {
       Li { todo.text }
     }
   }
 }
 ```
+
+To show changes from other visitors right away, use [live data](live-data.md).
 
 ## Sharing loaded data
 

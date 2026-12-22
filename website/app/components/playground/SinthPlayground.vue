@@ -220,7 +220,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: #0e0e13;
+  background: #120e19;
   border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--line);
-  background: #111117;
+  background: var(--bg);
   font-size: 0.8rem;
   flex-wrap: wrap;
 }
@@ -265,7 +265,7 @@ onBeforeUnmount(() => {
 }
 
 .playground__select option {
-  background: #111117;
+  background: var(--bg);
 }
 
 .playground__status {
@@ -329,7 +329,7 @@ onBeforeUnmount(() => {
   gap: 0.25rem;
   padding: 0.35rem 0.5rem;
   border-bottom: 1px solid var(--line);
-  background: #111117;
+  background: var(--bg);
 }
 
 .playground__tab {
@@ -346,7 +346,7 @@ onBeforeUnmount(() => {
 
   &--active {
     color: var(--fg);
-    background: rgba(167, 139, 250, 0.14);
+    background: rgba(197, 139, 255, 0.14);
   }
 }
 

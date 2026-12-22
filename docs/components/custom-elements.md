@@ -58,4 +58,3 @@ In `sinth dev`, elements are served at `/elements/<tag>.js` too, so you can test
 - Tag names must be lowercase and contain a dash.
 - Component styles are injected once per page and stay scoped to the element.
 - Each file is standalone; when several elements are used on one page, load `index.js` to share one runtime.
-- The Sinth 4 syntax `custom-element Counter(export: <sinth-counter/>) { ... }` still works.

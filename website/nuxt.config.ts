@@ -14,7 +14,7 @@ function skillRoutes(dir: string, prefix = '/skills'): string[] {
     return dir === skillsDir ? [] : [`${prefix}/${name}`]
   })
 }
-const description = 'Sinth is a compiled, type-checked language for websites and web apps: reactive components, file-based routing with instant navigation, prerendered pages, API routes and one-command deploys.'
+const description = 'Sinth is a compiled, type-checked language for websites and web apps: reactive components, file-based routing, prerendered pages, API routes, live updates and one-command deploys or self-hosting.'
 
 export default defineNuxtConfig({
   css: ['~/assets/css/main.scss'],
@@ -34,7 +34,7 @@ export default defineNuxtConfig({
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'theme-color', content: '#0c0c10' },
+        { name: 'theme-color', content: '#181320' },
         { name: 'description', content: description },
         { property: 'og:site_name', content: 'Sinth' },
         { property: 'og:type', content: 'website' },
@@ -62,6 +62,9 @@ export default defineNuxtConfig({
       { baseName: 'docs', dir: fileURLToPath(new URL('../docs', import.meta.url)) },
       { baseName: 'skills', dir: skillsDir }
     ],
+    routeRules: {
+      '/docs/reference/migration': { redirect: { to: '/docs', statusCode: 301 } }
+    },
     prerender: {
       autoSubfolderIndex: false,
       crawlLinks: true,

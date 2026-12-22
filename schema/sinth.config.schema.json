@@ -7,7 +7,7 @@
     "options": {
       "type": "object",
       "properties": {
-        "platform": { "enum": ["cloudflare", "cloudflare-workers", "vercel", "netlify", "github-pages", "static"], "description": "Where the site is hosted: decides the host-specific build output and how sinth deploy uploads", "default": "cloudflare" },
+        "platform": { "enum": ["cloudflare", "cloudflare-workers", "vercel", "netlify", "github-pages", "node", "static"], "description": "Where the site is hosted: decides the host-specific build output and how sinth deploy uploads", "default": "cloudflare" },
         "srcDir": { "type": "string", "description": "Folder holding pages, components, libraries and assets. Defaults to app/ when that folder exists and the root has no pages/ folder or .sinth files, otherwise the project root" },
         "outDir": { "type": "string", "description": "Build output folder", "default": "dist" },
         "pagesDir": { "type": "string", "description": "Folder containing pages", "default": "pages" },
@@ -28,6 +28,7 @@
           "additionalProperties": false,
           "properties": {
             "headers": { "type": "boolean", "default": true, "description": "Write a _headers file" },
+            "hsts": { "type": "boolean", "default": false, "description": "Send Strict-Transport-Security. Enable it once the whole domain runs on HTTPS" },
             "csp": { "type": ["boolean", "string"], "default": true, "description": "true (generated), false, or a custom Content-Security-Policy" }
           }
         },
@@ -53,6 +54,28 @@
           "propertyNames": { "pattern": "^/" },
           "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } }
         },
+        "server": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The production server: sinth serve and platform \"node\"",
+          "properties": {
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 3000, "description": "Overridden by the PORT environment variable" },
+            "host": { "type": "string", "default": "0.0.0.0", "description": "Overridden by the HOST environment variable" },
+            "trustProxy": { "type": "boolean", "default": false, "description": "Read the client address, scheme and host from X-Forwarded-* headers. Only behind a proxy that sets them" },
+            "maxBodyMb": { "type": "number", "exclusiveMinimum": 0, "default": 10, "description": "Largest accepted request body in megabytes" },
+            "external": { "type": "array", "items": { "type": "string" }, "description": "npm packages functions/ loads from node_modules instead of bundling them" }
+          }
+        },
+        "budgets": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Largest size per page in kB (uncompressed). The build fails when a page exceeds one",
+          "properties": {
+            "js": { "type": "number", "exclusiveMinimum": 0 },
+            "css": { "type": "number", "exclusiveMinimum": 0 },
+            "html": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
         "allowedHosts": {
           "description": "Host names the dev and preview servers answer to besides localhost and IP addresses (a leading dot allows subdomains), or true for any",
           "oneOf": [{ "type": "boolean", "const": true }, { "type": "array", "items": { "type": "string" } }]
@@ -65,7 +88,7 @@
     "$schema": { "type": "string" },
     "platform": {}, "srcDir": {}, "outDir": {}, "pagesDir": {}, "publicDir": {}, "staticDirs": {}, "libraryPaths": {}, "site": {}, "base": {},
     "minify": {}, "sourcemap": {}, "port": {}, "host": {}, "previewPort": {}, "target": {}, "router": {}, "security": {},
-    "redirects": {}, "headers": {}, "allowedHosts": {},
+    "redirects": {}, "headers": {}, "allowedHosts": {}, "server": {}, "budgets": {},
     "cloudflare": {
       "type": "object",
       "additionalProperties": false,

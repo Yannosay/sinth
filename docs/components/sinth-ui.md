@@ -5,11 +5,11 @@ description: The built-in component library.
 
 # The sinth:ui library
 
-`sinth:ui` ships with Sinth: 28 components and a `toast()` function for forms, overlays, data and layout, written in Sinth itself. Import only what a file uses: `import { Button, Field, Modal } from "sinth:ui"`. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role, follows the system light or dark mode, and shares one set of sizes, so a page built only from `sinth:ui` looks finished without custom CSS. Theme it with custom properties instead of new CSS:
+`sinth:ui` ships with Sinth: 30 components and a `toast()` function for forms, overlays, data and layout, written in Sinth itself. Import only what a file uses: `import { Button, Field, Modal } from "sinth:ui"`. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role, follows the system light or dark mode, and shares one set of sizes, so a page built only from `sinth:ui` looks finished without custom CSS. Theme it with custom properties instead of new CSS:
 
 ```sinth
 style {
-  :root { --ui-accent: "#0ea5e9"; --ui-radius: "6px"; --ui-font: "'Inter', system-ui, sans-serif" }
+  :root { --ui-accent: "#7a3e0b"; --ui-accent-hover: "#5c2e08"; --ui-radius: "4px"; --ui-font: "'Inter', system-ui, sans-serif" }
 }
 ```
 
@@ -22,7 +22,7 @@ Tokens:
 | Shape and depth | `--ui-radius --ui-radius-lg --ui-control` (control height) `--ui-ring` (focus ring) `--ui-shadow --ui-shadow-lg` |
 | Type and motion | `--ui-font --ui-mono --ui-ease` |
 
-Set them on `:root` for the whole site, or on any element to theme just that part.
+Set them on `:root` for the whole site, or on any element to theme just that part. The default colors have a contrast of at least 4.5:1 in both modes; check yours when you change them, and set the dark values inside `dark { ... }`.
 
 ## Actions and feedback
 
@@ -45,6 +45,8 @@ Set them on `:root` for the whole site, or on any element to theme just that par
 |---|---|
 | `Field` | `label`, `bind value`, `type` (any input type or `textarea`), `placeholder`, `hint`, `error`, `required`, `disabled`, `name`, `autocomplete` |
 | `Select` | `label`, `bind value`, `options` (strings or `{ value, label }`), `placeholder`, `hint`, `error`, `required`, `disabled`, `name` |
+| `Checkbox` | `label`, `bind checked`, `hint`, `disabled`, `required`, `name` |
+| `RadioGroup` | `label`, `bind value`, `options` (strings or `{ value, label, hint }`), `disabled`, `required`, `name` |
 | `Toggle` | `bind checked`, `label`, `disabled` |
 
 `hint` and `error` are linked to the control with `aria-describedby`; `error` also sets `aria-invalid`.
@@ -55,7 +57,7 @@ Inside a `Form`, every field, select and toggle takes its own row with even spac
 
 | Component | Parameters |
 |---|---|
-| `Modal` | `bind open`, `title`, `width`, `dismissible` (default true); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
+| `Modal` | `bind open`, `title`, `width`, `dismissible` (default true), `placement` (`center`, or `end` for a side panel); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
 | `Tabs` | `tabs` (labels), `bind selected` (index); slot: one element per tab, in order. Arrow keys, Home and End |
 | `Accordion` | `title`, `open`; built on `<details>`, works without JavaScript |
 
@@ -63,7 +65,7 @@ Inside a `Form`, every field, select and toggle takes its own row with even spac
 
 | Component | Parameters |
 |---|---|
-| `Table` | `columns` (`{ key, label, align: "end" }`), `rows`, `caption`, `sortable`, `empty`, `striped` |
+| `Table` | `columns` (`{ key, label, align: "end", format: (value, row) => text, sortable: false }`), `rows`, `caption`, `sortable`, `empty`, `striped` |
 | `Pagination` | `bind page` (1-based), `total`, `label` |
 | `Breadcrumbs` | `items` (`{ label, href }`, the last is the current page) |
 | `Navbar` | `brand`, `brandHref`; links as children, slot `brand` |
@@ -113,10 +115,10 @@ Content(width: "sm") {
 
 ## Size
 
-Components a page does not use are removed from its JavaScript. A `Button` adds almost nothing over a plain button; a page that uses all 28 components, markup included, ships about 11 kB of gzipped JavaScript. The stylesheet is 5.2 kB gzipped and is built once as a shared, content-hashed file (`_sinth/lib-<hash>.css`), so a site downloads it once no matter how many pages use the library. Pages that do not import `sinth:ui` do not load it.
+Components a page does not use are removed from its JavaScript. A `Button` adds almost nothing over a plain button; a page that uses all 30 components, markup included, ships about 14 kB of gzipped JavaScript. The stylesheet is 5.2 kB gzipped and is built once as a shared, content-hashed file (`_sinth/lib-<hash>.css`), so a site downloads it once no matter how many pages use the library. Pages that do not import `sinth:ui` do not load it.
 
 ## Using a plain element inside a component
 
 A component named after an element, like a `component Button` in your own library, replaces that element everywhere in its file. Write `Html.Button(...)` when you need the native element anyway; `Html.` works with every built-in element.
 
-The library also sets a light base style for `body`, links and focus rings. The legacy `import SinthUI` imports the whole library.
+The library also sets a light base style for `body`, links and focus rings.

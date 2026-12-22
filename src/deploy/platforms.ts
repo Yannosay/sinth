@@ -5,7 +5,7 @@ import { Diagnostic, SinthError } from "../compiler/diagnostics";
 import type { OutputFile } from "../project/build";
 import { Platform } from "../project/config";
 import type { Project } from "../project/project";
-import { FUNCTIONS_DIR, scanFunctions } from "../server/functions";
+import { FUNCTIONS_DIR, scanFunctions, SERVER_ALIAS } from "../server/functions";
 import { routePatterns } from "../server/functions-router";
 import { defaultProjectName } from "./cloudflare";
 import { isPattern, vercelHeaderRoutes, vercelRedirectRoutes } from "./redirects";
@@ -18,21 +18,22 @@ export const DEPLOY_DIR = path.join(".sinth", "deploy");
 
 /** Hosts that read a `_headers` file from the output folder. */
 export function readsHeadersFile(platform: Platform): boolean {
-  return platform === "cloudflare" || platform === "cloudflare-workers" || platform === "netlify" || platform === "static";
+  return platform === "cloudflare" || platform === "cloudflare-workers" || platform === "netlify" || platform === "node" || platform === "static";
 }
 
 /** Hosts that can run the server routes in functions/. */
 export function runsFunctions(platform: Platform): boolean {
-  return platform === "cloudflare" || platform === "cloudflare-workers";
+  return platform === "cloudflare" || platform === "cloudflare-workers" || platform === "node";
 }
 
-export function securityHeaders(csp: string | undefined): Record<string, string> {
+export function securityHeaders(csp: string | undefined, hsts = false): Record<string, string> {
   const headers: Record<string, string> = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "SAMEORIGIN",
     "Cross-Origin-Opener-Policy": "same-origin",
   };
+  if (hsts) headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
   if (csp) headers["Content-Security-Policy"] = csp;
   return headers;
 }
@@ -60,7 +61,7 @@ export async function writePlatformOutput(project: Project, files: Map<string, O
     warnings.push({
       severity: "warning", code: "W0810",
       message: `The routes in ${FUNCTIONS_DIR}/ are not deployed on platform "${cfg.platform}"`,
-      hint: "Server functions run on Cloudflare: set \"platform\" to \"cloudflare\" or \"cloudflare-workers\" in sinth.config.json",
+      hint: "Server functions run on Cloudflare or your own server: set \"platform\" to \"cloudflare\", \"cloudflare-workers\" or \"node\" in sinth.config.json",
     });
   }
   if (cfg.platform === "github-pages") {
@@ -70,6 +71,7 @@ export async function writePlatformOutput(project: Project, files: Map<string, O
   }
   if (!write) return warnings;
   if (cfg.platform === "vercel") writeVercelOutput(project, files, headers);
+  if (cfg.platform === "node") await writeNodeServer(project, routes);
   if (cfg.platform === "cloudflare-workers") await writeWorker(project, routes);
   return warnings;
 }
@@ -159,7 +161,7 @@ async function bundleWorker(project: Project, routes: ReturnType<typeof scanFunc
     "export default {",
     "  async fetch(request, env, ctx) {",
     "    const assets = r => env.ASSETS.fetch(r);",
-    "    const response = await dispatch(routes, request, { env, assets, waitUntil: p => ctx.waitUntil(p), passThroughOnException: () => ctx.passThroughOnException() });",
+    "    const response = await dispatch(routes, request, { env, assets, waitUntil: p => ctx.waitUntil(p), passThroughOnException: () => ctx.passThroughOnException(), base: " + JSON.stringify(project.config.base) + " });",
     "    return response ?? assets(request);",
     "  },",
     "};",
@@ -170,10 +172,75 @@ async function bundleWorker(project: Project, routes: ReturnType<typeof scanFunc
       bundle: true, format: "esm", platform: "neutral", target: "es2022", outfile,
       mainFields: ["module", "main"], conditions: ["workerd", "worker", "browser"],
       minify: project.config.minify, logLevel: "silent", absWorkingDir: project.root,
+      alias: SERVER_ALIAS,
     });
   } catch (err) {
-    const first = (err as { errors?: esbuild.Message[] }).errors?.[0];
-    throw new SinthError("E0803", `Function build failed: ${first?.text ?? (err as Error).message}`,
-      first?.location ? { file: path.resolve(project.root, first.location.file), line: first.location.line, col: first.location.column + 1 } : undefined);
+    throw functionBuildError(err, project);
+  }
+}
+
+function functionBuildError(err: unknown, project: Project): SinthError {
+  const first = (err as { errors?: esbuild.Message[] }).errors?.[0];
+  return new SinthError("E0803", `Function build failed: ${first?.text ?? (err as Error).message}`,
+    first?.location ? { file: path.resolve(project.root, first.location.file), line: first.location.line, col: first.location.column + 1 } : undefined,
+    /No loader is configured for "\.node"/.test(first?.text ?? "") ? 'Native modules cannot be bundled: list the package in "server": { "external": ["name"] }' : undefined);
+}
+
+const DOCKERFILE = (install: boolean, port: number): string => `FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production PORT=${port}
+${install ? "COPY package.json ./\nRUN npm install --omit=dev --no-audit --no-fund\n" : ""}COPY . .
+USER node
+EXPOSE ${port}
+HEALTHCHECK --interval=30s --timeout=3s CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/_sinth/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+CMD ["node", "server.mjs"]
+`;
+
+/** Versions of the external packages as installed in the project, for the package.json next to the server. */
+function externalVersions(project: Project): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const name of project.config.server.external) {
+    const file = path.join(project.root, "node_modules", name, "package.json");
+    if (!fs.existsSync(file)) throw new SinthError("E0803", `"server.external" lists '${name}', which is not installed`, undefined, `Run: npm install ${name}`);
+    out[name] = (JSON.parse(fs.readFileSync(file, "utf-8")) as { version: string }).version;
+  }
+  return out;
+}
+
+/**
+ * A self-contained folder for any machine or container with Node.js: the site, and one bundled
+ * server file with functions/ and no dependencies apart from "server.external".
+ */
+async function writeNodeServer(project: Project, routes: ReturnType<typeof scanFunctions>): Promise<void> {
+  const cfg = project.config;
+  const dir = path.join(project.root, DEPLOY_DIR);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.cpSync(cfg.outDir, path.join(dir, "site"), { recursive: true });
+  const dependencies = externalVersions(project);
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: defaultProjectName(project.root), private: true, type: "module", ...(cfg.server.external.length ? { dependencies } : {}) }, null, 2) + "\n");
+  fs.writeFileSync(path.join(dir, "Dockerfile"), DOCKERFILE(cfg.server.external.length > 0, cfg.server.port));
+  fs.writeFileSync(path.join(dir, ".dockerignore"), "node_modules\n");
+  const { external, ...server } = cfg.server;
+  const contents = [
+    `import { serveStandalone } from ${JSON.stringify(path.join(__dirname, "..", "server", "standalone.js"))};`,
+    ...routes.map((r, i) => `import * as m${i} from ${JSON.stringify(r.file)};`),
+    "serveStandalone({",
+    `  ...${JSON.stringify({ ...server, base: cfg.base, redirects: cfg.redirects })},`,
+    '  dir: fileURLToPath(new URL("./site", import.meta.url)),',
+    "  routes: [",
+    ...routes.map((r, i) => `    { rel: ${JSON.stringify(r.rel)}, segments: ${JSON.stringify(r.segments)}, middleware: ${r.middleware}, module: m${i} },`),
+    "  ],",
+    "});",
+  ].join("\n");
+  try {
+    await esbuild.build({
+      stdin: { contents: `import { fileURLToPath } from "url";\n${contents}`, resolveDir: project.root, sourcefile: "sinth-server.js", loader: "js" },
+      bundle: true, format: "esm", platform: "node", target: "node18", outfile: path.join(dir, "server.mjs"),
+      banner: { js: 'import { createRequire as $$createRequire } from "module"; const require = $$createRequire(import.meta.url);' },
+      external, alias: SERVER_ALIAS, minify: false, logLevel: "silent", absWorkingDir: project.root, legalComments: "none",
+    });
+  } catch (err) {
+    throw functionBuildError(err, project);
   }
 }

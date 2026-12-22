@@ -49,14 +49,6 @@
   }
 }
 
-@mixin card-label {
-  font-size: 0.66rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fg-dim);
-  margin-bottom: 0.75rem;
-}
-
 @mixin card-title {
   font-family: var(--font-sans);
   font-weight: 600;

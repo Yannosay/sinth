@@ -47,10 +47,10 @@ description: Every error and warning code.
 | E0801 | Output folder not created by Sinth |
 | E0802 | No pages or custom elements found |
 | E0803 | A file in `functions/` failed to build |
-| E0804 | Request body sent to `functions/` in `sinth dev` or `sinth preview` is larger than 64 MB |
-| E0805 | The dev server port is taken and `--strict-port` is set |
+| E0805 | The port is taken: `sinth dev` with `--strict-port`, or `sinth serve` |
+| E0806 | A page is larger than [`budgets`](../tooling/configuration.md) allows |
 | E0899 | Internal compiler error (please report it) |
-| E0900–E0903 | Invalid configuration (including an unknown `platform`, a missing `srcDir`, or malformed `redirects`, `headers` or `allowedHosts`) |
+| E0900–E0903 | Invalid configuration (including an unknown `platform`, a missing `srcDir`, or malformed `redirects`, `headers`, `allowedHosts`, `server` or `budgets`) |
 | E1000 | No build to preview |
 | E1100–E1106 | Deployment errors (E1106: the platform has no `sinth deploy` upload, e.g. GitHub Pages) |
 | E1200–E1202 | Invalid command-line options |

@@ -37,6 +37,8 @@ Sinth code is short when it uses the language instead of working around it. Befo
 | State shared across pages | a module file with top-level `var`s (a store) | passing values through many components |
 | Navigation | files in `pages/` and `Link(href: ...)` | a router package or `onClick` + `location` |
 | Config values for the browser | `import { PUBLIC_API } from "sinth:env"` | hard-coded URLs |
+| Load JSON with loading and error states, send a request | `import { query, request } from "sinth:data"`: `var obj users = query("/api/users")` gives `users.data`, `users.error`, `users.loading`, `users.reload()`; `await request(url, { method: "POST", body: { ... } })` | hand-written `fetch` with loading flags |
+| Updates pushed from the server | `channel()` from `@yannosay/sinth/server` and `live()` from `sinth:data` ([references/project-and-deploy.md](references/project-and-deploy.md)) | polling timers, WebSocket libraries |
 | Native file dialogs, notifications, window title in a desktop app | `import { pickFile, saveFile, notify } from "sinth:desktop"` ([references/project-and-deploy.md](references/project-and-deploy.md)) | Electron, custom Tauri commands, or browser-only file inputs |
 | Redirects and response headers | `"redirects"` / `"headers"` in `sinth.config.json` | `_redirects` files per host or JS redirects |
 

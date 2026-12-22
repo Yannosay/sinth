@@ -45,7 +45,10 @@ export const ELEMENTS: Record<string, ElementInfo> = {
   Use: e("use", { svg: true }), Defs: e("defs", { svg: true }), Text: e("text", { svg: true }),
   LinearGradient: e("linearGradient", { svg: true }), RadialGradient: e("radialGradient", { svg: true }),
   Stop: e("stop", { svg: true }), Symbol: e("symbol", { svg: true }), ClipPath: e("clipPath", { svg: true }),
-  Mask: e("mask", { svg: true }), TSpan: e("tspan", { svg: true }),
+  Mask: e("mask", { svg: true }), TSpan: e("tspan", { svg: true }), TextPath: e("textPath", { svg: true }),
+  ForeignObject: e("foreignObject", { svg: true }), Marker: e("marker", { svg: true }), Pattern: e("pattern", { svg: true }),
+  Animate: e("animate", { svg: true }), AnimateTransform: e("animateTransform", { svg: true }),
+  AnimateMotion: e("animateMotion", { svg: true }),
 };
 
 export const SPECIAL_ELEMENTS: ReadonlySet<string> = new Set(["RawHTML", "Html", "Fragment", "Head", "Portal"]);
@@ -76,7 +79,13 @@ export const BOOLEAN_ATTRS: ReadonlySet<string> = new Set([
   "playsinline", "readonly", "required", "reversed", "selected",
 ]);
 
+/** Attributes whose value is the word "true" or "false" instead of being present or absent. Keep in sync with runtime/index.ts. */
+export const ENUMERATED_ATTR = /^(aria-.+|draggable|spellcheck|contenteditable)$/;
+
+const SVG_KEBAB_ATTR = /^(stroke(Width|Linecap|Linejoin|Dasharray|Dashoffset|Miterlimit|Opacity)|fill(Opacity|Rule)|clip(Path|Rule)|stop(Color|Opacity)|flood(Color|Opacity)|text(Anchor|Rendering)|dominantBaseline|alignmentBaseline|baselineShift|vectorEffect|shapeRendering|imageRendering|colorInterpolationFilters|paintOrder|marker(Start|Mid|End))$/;
+
 export function attrNameToHtml(name: string): string {
+  if (SVG_KEBAB_ATTR.test(name)) return name.replace(/[A-Z]/g, m => "-" + m.toLowerCase());
   if (/^(aria|data)[A-Z]/.test(name)) return name.replace(/[A-Z]/g, m => "-" + m.toLowerCase());
   const map: Record<string, string> = {
     className: "class", htmlFor: "for", tabIndex: "tabindex", readOnly: "readonly", maxLength: "maxlength",

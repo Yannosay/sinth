@@ -34,7 +34,7 @@ const agents: { name: string; path: string | null; color: string | null }[] = [
 .agent-logos__row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 1.25rem 2.5rem;
   margin: 0;
   padding: 0;
@@ -54,10 +54,9 @@ const agents: { name: string; path: string | null; color: string | null }[] = [
 
 .agent-logos__note {
   max-width: 34rem;
-  margin: 1.5rem auto 0;
-  font-size: 0.72rem;
+  margin: 1.25rem 0 0;
+  font-size: 0.85rem;
   line-height: 1.6;
-  text-align: center;
   color: var(--fg-dim);
 
   a {

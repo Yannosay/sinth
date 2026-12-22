@@ -177,7 +177,7 @@ useHead(() => ({
 }
 
 .doc-view__title {
-  font-family: var(--font-sans);
+  font-family: var(--font-display);
   font-weight: 700;
   font-size: clamp(1.5rem, 2.6vw, 1.85rem);
   letter-spacing: -0.02em;

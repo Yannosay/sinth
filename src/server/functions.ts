@@ -1,12 +1,10 @@
 import * as crypto from "crypto";
 import * as esbuild from "esbuild";
 import * as fs from "fs";
-import * as http from "http";
 import * as path from "path";
 import { SinthError } from "../compiler/diagnostics";
 import { log } from "../cli/ui";
 import { loadEnv, parseEnvFile } from "../project/env";
-import { MAX_BODY_BYTES } from "./static";
 import { compareRoutes, dispatch, FunctionModule, isFunctionFile, LoadedRoute, routeDef, RouteDef } from "./functions-router";
 
 /**
@@ -22,6 +20,8 @@ import { compareRoutes, dispatch, FunctionModule, isFunctionFile, LoadedRoute, r
  */
 
 export const FUNCTIONS_DIR = "functions";
+/** `@yannosay/sinth/server` resolves to this installation, also when Sinth runs through npx. */
+export const SERVER_ALIAS = { "@yannosay/sinth/server": path.join(__dirname, "live.js") };
 export type { FunctionContext } from "./functions-router";
 
 /** Serves a static file or page for `next()` and `env.ASSETS`. */
@@ -54,7 +54,7 @@ export class FunctionsHost {
   readonly dir: string;
   private readonly cacheDir: string;
 
-  constructor(private readonly root: string, private readonly mode: "development" | "production" = "development") {
+  constructor(private readonly root: string, private readonly mode: "development" | "production" = "development", private readonly external: string[] = []) {
     this.dir = path.join(root, FUNCTIONS_DIR);
     this.cacheDir = path.join(root, ".sinth", "functions");
     if (!globalThis.crypto) (globalThis as { crypto?: unknown }).crypto = crypto.webcrypto;
@@ -74,9 +74,22 @@ export class FunctionsHost {
     return this.routes;
   }
 
-  private async load(): Promise<void> {
+  /** Variables from .dev.vars and the .env files. */
+  env(): Record<string, string> {
+    return readDevVars(this.root, this.mode);
+  }
+
+  /** Compiles the routes when needed and returns them with their modules, most specific first. */
+  async load(): Promise<LoadedRoute[]> {
+    if (!this.enabled) return [];
+    const routes = this.scan();
+    if (!routes.length) return [];
     if (!this.building) this.building = this.compile();
-    return this.building;
+    await this.building;
+    return routes.flatMap(r => {
+      const mod = this.modules.get(r.file);
+      return mod ? [{ ...r, module: mod }] : [];
+    });
   }
 
   private async compile(): Promise<void> {
@@ -90,7 +103,7 @@ export class FunctionsHost {
     try {
       result = await esbuild.build({
         entryPoints, bundle: true, platform: "node", format: "cjs", target: "node18", outdir: this.cacheDir,
-        write: true, logLevel: "silent", sourcemap: "inline", absWorkingDir: this.root, outExtension: { ".js": ".cjs" },
+        write: true, logLevel: "silent", external: this.external, alias: SERVER_ALIAS, sourcemap: "inline", absWorkingDir: this.root, outExtension: { ".js": ".cjs" },
         entryNames: "[name]-" + Date.now().toString(36),
       });
     } catch (err) {
@@ -104,8 +117,13 @@ export class FunctionsHost {
       const out = fs.readdirSync(this.cacheDir).filter(f => f.startsWith(name + "-")).sort().pop();
       if (!out) continue;
       const full = path.join(this.cacheDir, out);
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      this.modules.set(file, require(full) as FunctionModule);
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        this.modules.set(file, require(full) as FunctionModule);
+      } catch (err) {
+        this.building = null;
+        throw new SinthError("E0803", `Function failed to load: ${(err as Error).message}`, { file, line: 1, col: 1 });
+      }
       for (const old of fs.readdirSync(this.cacheDir)) if (old.startsWith(name + "-") && old !== out) fs.rmSync(path.join(this.cacheDir, old), { force: true });
     }
   }
@@ -114,61 +132,15 @@ export class FunctionsHost {
    * Runs the middleware chain and the matching route for a request. Returns null when no
    * function applies, so the caller serves the request as a static file.
    */
-  async handle(request: Request, assets: AssetHandler): Promise<Response | null> {
-    if (!this.enabled) return null;
-    const routes = this.scan();
-    if (!routes.length) return null;
-    await this.load();
-    const loaded: LoadedRoute[] = routes.flatMap(r => {
-      const mod = this.modules.get(r.file);
-      return mod ? [{ ...r, module: mod }] : [];
-    });
-    const env: Record<string, unknown> = { ...readDevVars(this.root, this.mode), ASSETS: { fetch: (input: Request | string, init?: RequestInit) => assets(new Request(input, init)) } };
+  async handle(request: Request, assets: AssetHandler, base = "/"): Promise<Response | null> {
+    const loaded = await this.load();
+    if (!loaded.length) return null;
+    const env: Record<string, unknown> = { ...this.env(), ASSETS: { fetch: (input: Request | string, init?: RequestInit) => assets(new Request(input, init)) } };
     return dispatch(loaded, request, {
       env,
       assets,
+      base,
       waitUntil: p => { p.catch(err => log.error(String(err))); },
     });
   }
-}
-
-/** Converts a Node request into a Fetch API Request. */
-export async function toRequest(req: http.IncomingMessage): Promise<Request> {
-  const headers = new Headers();
-  for (const [k, v] of Object.entries(req.headers)) {
-    if (v === undefined) continue;
-    for (const value of Array.isArray(v) ? v : [v]) headers.append(k, value);
-  }
-  let body: Buffer | undefined;
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += (chunk as Buffer).byteLength;
-      if (size > MAX_BODY_BYTES) throw new SinthError("E0804", `Request body is larger than ${MAX_BODY_BYTES / 1024 / 1024} MB`);
-      chunks.push(chunk as Buffer);
-    }
-    body = Buffer.concat(chunks);
-  }
-  return new Request(`http://${req.headers.host ?? "localhost"}${req.url ?? "/"}`, { method: req.method, headers, body });
-}
-
-/** Streams a Fetch API Response to a Node response. */
-export async function sendResponse(res: http.ServerResponse, response: Response, head = false): Promise<void> {
-  const headers: Record<string, string | string[]> = {};
-  response.headers.forEach((value, key) => { if (key !== "set-cookie") headers[key] = value; });
-  const cookies = (response.headers as Headers & { getSetCookie?(): string[] }).getSetCookie?.() ?? [];
-  if (cookies.length) headers["set-cookie"] = cookies;
-  res.writeHead(response.status, response.statusText, headers);
-  if (!response.body || head) {
-    res.end();
-    return;
-  }
-  const reader = response.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    res.write(value);
-  }
-  res.end();
 }

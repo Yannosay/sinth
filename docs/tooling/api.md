@@ -39,7 +39,7 @@ result.warnings;
 
 Options: `entry` (default `/pages/index.sinth`), `builtins` (sources for `sinth:` libraries), `resolvePackage` (where bare npm imports point, by default `https://esm.sh/<name>`) and `dev`.
 
-A browser build is published at `@yannosay/sinth/dist/browser/sinth.js`. It is an ES module that exports `compileFiles` (with `sinth:ui` built in), `runtimeSource`, `formatDiagnostic` and `version`, and powers the [playground](https://sinth.yannosay.com/playground).
+A browser build is published at `@yannosay/sinth/dist/browser/sinth.js`. It is an ES module that exports `compileFiles` (with `sinth:ui` and `sinth:data` built in), `runtimeSource`, `formatDiagnostic` and `version`, and powers the [playground](https://sinth.yannosay.com/playground).
 
 ## Errors
 

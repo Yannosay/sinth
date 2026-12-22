@@ -96,11 +96,9 @@ const filteredSections = computed<ApiSection[]>(() => {
 }
 
 .docs-nav__section-title {
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fg-dim);
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--fg);
   margin-bottom: 0.7rem;
 }
 

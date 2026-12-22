@@ -38,6 +38,7 @@ let rerun = false;
 let scheduled = false;
 let devMode = false;
 let handling = 0;
+const moduleEffects: (() => void)[] = [];
 
 function createOwner(parent: Owner | null): Owner {
   const owner: Owner = { parent, effects: [], children: [], cleanups: [], disposed: false, paused: false };
@@ -115,6 +116,7 @@ export function update(): void {
     let passes = 0;
     do {
       rerun = false;
+      for (const fn of moduleEffects) fn();
       runOwner(rootOwner);
       if (++passes > 50) {
         console.warn("[sinth] Updates keep changing state (possible infinite loop). Stopped after 50 passes.");
@@ -242,8 +244,10 @@ export function sanitizeUrl(value: string): string {
 }
 
 const URL_ATTRS = new Set(["href", "src", "action", "formaction", "poster", "cite", "background", "xlink:href", "data"]);
+const ENUMERATED_ATTR = /^(aria-.+|draggable|spellcheck|contenteditable)$/;
 
 function setAttr(node: Element, name: string, value: unknown): void {
+  if (typeof value === "boolean" && ENUMERATED_ATTR.test(name)) value = String(value);
   if (value === null || value === undefined || value === false) {
     node.removeAttribute(name);
     return;
@@ -528,8 +532,8 @@ export function when(parent: ParentNode, branches: [Getter | null, Render][], op
   const cache = new Map<number, Branch>();
 
   const remove = (b: Branch, index: number): void => {
+    b.owner.paused = true;
     if (options.persist) {
-      b.owner.paused = true;
       b.saved = takeRange(start, end);
       cache.set(index, b);
       return;
@@ -652,7 +656,11 @@ export function each(
         const rowCtx: LoopContext = { item: ctx.item, index: ctx.index, key: ctx.key };
         const frag = document.createDocumentFragment();
         frag.appendChild(rowStart);
-        withOwner(childOwner, () => render(frag, rowCtx));
+        try {
+          withOwner(childOwner, () => render(frag, rowCtx));
+        } catch (err) {
+          reportError(err);
+        }
         frag.appendChild(rowEnd);
         row = { ctx: rowCtx, owner: childOwner, start: rowStart, end: rowEnd };
         end.parentNode?.insertBefore(frag, end);
@@ -723,7 +731,11 @@ export function html(parent: ParentNode, get: Getter<unknown>): void {
 export function component(parent: ParentNode, comp: Component, props: Props, slots: Slots, fallthrough?: (el: Element) => void): Element | null {
   const before = parent.lastChild;
   const owner = createOwner(current);
-  withOwner(owner, () => comp(parent, props, slots, fallthrough));
+  try {
+    withOwner(owner, () => comp(parent, props, slots, fallthrough));
+  } catch (err) {
+    reportError(err);
+  }
   let n = before ? before.nextSibling : parent.firstChild;
   while (n && n.nodeType !== 1) n = n.nextSibling;
   return n as Element | null;
@@ -742,9 +754,14 @@ export function onMount(fn: () => unknown): void {
   queueMicrotask(() => {
     if (owner.disposed) return;
     try {
-      const cleanup = withOwner(owner, fn);
-      if (typeof cleanup === "function") owner.cleanups.push(cleanup as Cleanup);
-      settle(cleanup);
+      const register = (cleanup: unknown): void => {
+        if (typeof cleanup !== "function") return;
+        if (owner.disposed) (cleanup as Cleanup)();
+        else owner.cleanups.push(cleanup as Cleanup);
+      };
+      const result = withOwner(owner, fn);
+      if (result && typeof (result as Promise<unknown>).then === "function") settle((result as Promise<unknown>).then(register));
+      else register(result);
     } catch (err) {
       reportError(err);
     }
@@ -756,10 +773,16 @@ export function onDestroy(fn: Cleanup): void {
   current.cleanups.push(fn);
 }
 
+function collections(_key: string, value: unknown): unknown {
+  if (value instanceof Map) return { map: Array.from(value) };
+  if (value instanceof Set) return { set: Array.from(value) };
+  return value;
+}
+
 function snapshot(value: unknown): unknown {
   if (value === null || typeof value !== "object") return value;
   try {
-    return JSON.stringify(value);
+    return JSON.stringify(value, collections);
   } catch {
     return value;
   }
@@ -796,23 +819,53 @@ export function persisted<T>(key: string, fallback: T): T {
   }
 }
 
-export function persist(key: string, get: Getter): void {
-  let last: string | undefined;
-  effect(() => {
-    let raw: string;
+function persister(key: string, get: Getter, set: (value: unknown) => void): { save(): void; sync(e: StorageEvent): void } {
+  const read = (): string | undefined => {
     try {
-      raw = JSON.stringify(get());
+      return JSON.stringify(get());
     } catch {
-      return;
+      return undefined;
     }
-    if (raw === last) return;
-    last = raw;
-    try {
-      localStorage.setItem(key, raw);
-    } catch {
-      return;
-    }
-  });
+  };
+  let last = read();
+  return {
+    save() {
+      const raw = read();
+      if (raw === undefined || raw === last) return;
+      last = raw;
+      try {
+        localStorage.setItem(key, raw);
+      } catch {
+        return;
+      }
+    },
+    sync(e) {
+      if (e.key !== key || e.newValue === null || e.newValue === last) return;
+      try {
+        set(JSON.parse(e.newValue));
+      } catch {
+        return;
+      }
+      last = e.newValue;
+      schedule();
+    },
+  };
+}
+
+/** Saves a page or component variable to localStorage and follows changes made in other tabs. */
+export function persist(key: string, get: Getter, set: (value: unknown) => void): void {
+  const { save, sync } = persister(key, get, set);
+  effect(save);
+  if (typeof window === "undefined") return;
+  window.addEventListener("storage", sync);
+  current.cleanups.push(() => window.removeEventListener("storage", sync));
+}
+
+/** Like persist(), for variables of a store module, which outlive the page that imported them. */
+export function persistModule(key: string, get: Getter, set: (value: unknown) => void): void {
+  const { save, sync } = persister(key, get, set);
+  moduleEffects.push(save);
+  if (typeof window !== "undefined") window.addEventListener("storage", sync);
 }
 
 const memoCache = new Map<string, Map<string, unknown>>();
@@ -838,15 +891,24 @@ export function memo<T>(site: string, fn: () => T, args: unknown[]): T {
   return value;
 }
 
+/** Decimal places of a number, so range(0, 1, 0.1) counts 0.1, 0.2, 0.3 without rounding errors. */
+function decimals(n: number): number {
+  const [mantissa, exponent] = String(n).split("e");
+  return Math.min(20, Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent ?? 0)));
+}
+
 export function range(a: number, b?: number, step = 1): number[] {
   const startN = b === undefined ? 0 : a;
   const endN = b === undefined ? a : b;
   if (step === 0) throw new Error("range() step cannot be 0");
   if (!Number.isFinite(startN) || !Number.isFinite(endN) || !Number.isFinite(step)) throw new Error("range() needs finite numbers");
   const out: number[] = [];
-  if (step > 0) for (let i = startN; i < endN; i += step) out.push(i);
-  else for (let i = startN; i > endN; i += step) out.push(i);
-  return out;
+  const digits = Math.max(decimals(startN), decimals(step));
+  for (let i = 0; ; i++) {
+    const n = digits ? Number((startN + i * step).toFixed(digits)) : startN + i * step;
+    if (step > 0 ? n >= endN : n <= endN) return out;
+    out.push(n);
+  }
 }
 
 export function iter(value: unknown): [unknown, number, unknown][] {

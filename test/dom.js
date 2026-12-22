@@ -5,7 +5,7 @@ const { JSDOM } = require("jsdom");
 const { project } = require("./helpers");
 
 /** Builds a page in development mode and boots it in jsdom. */
-async function run(source, extra = {}) {
+async function run(source, extra = {}, before = () => {}) {
   const p = project({ "pages/index.sinth": source, ...extra }, "development");
   const file = path.join(p.root, "pages/index.sinth");
   p.compile(file);
@@ -22,7 +22,8 @@ async function run(source, extra = {}) {
       },
     }],
   });
-  const dom = new JSDOM("<!DOCTYPE html><body></body>", { runScripts: "outside-only", pretendToBeVisual: true });
+  const dom = new JSDOM("<!DOCTYPE html><body></body>", { url: "http://localhost/", runScripts: "outside-only", pretendToBeVisual: true });
+  before(dom.window);
   dom.window.eval(result.outputFiles[0].text);
   await new Promise(r => setTimeout(r, 0));
   const doc = dom.window.document;

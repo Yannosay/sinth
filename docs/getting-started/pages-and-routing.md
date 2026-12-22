@@ -11,8 +11,6 @@ There are two kinds of `.sinth` files.
 
 **Modules** (files outside `pages/`, usually in `components/`) contain components, functions and shared variables that pages import.
 
-> Sinth 4 required pages to start with the keyword `page`. That keyword has been removed: a file that still starts with it fails with E0104. Delete the line; where a file lives decides whether it is a page.
-
 Order inside a page is flexible, but the usual layout is:
 
 ```sinth

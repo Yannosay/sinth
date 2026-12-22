@@ -77,19 +77,19 @@ const currentYear = computed(() => new Date().getFullYear())
 .site-footer__brand-img {
   height: 1.25rem;
   width: auto;
-  opacity: 0.35;
+  opacity: 0.8;
   transition: opacity 0.3s;
 }
 
 .site-footer__brand:hover .site-footer__brand-img {
-  opacity: 0.7;
+  opacity: 1;
 }
 
 .site-footer__nav {
   display: flex;
   align-items: center;
   gap: 1.25rem;
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   flex-wrap: wrap;
 }
 
@@ -120,7 +120,7 @@ const currentYear = computed(() => new Date().getFullYear())
 .site-footer__copy,
 .site-footer__credit {
   color: var(--fg-dim);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   margin: 0;
 }
 </style>

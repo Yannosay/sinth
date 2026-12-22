@@ -427,7 +427,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
     for (const d of cfg.staticDirs) copyDir(staticDirPath(cfg, d), path.join(cfg.outDir, d), files, cfg.outDir);
     if (readsHeadersFile(cfg.platform)) {
       // Sinth's rules come first; a _headers file from public/ is appended so both apply.
-      const own = (cfg.security.headers ? headersFile(securityHeaders(csp), cfg.base) : "") + headerRulesFile(cfg.headers, cfg.base);
+      const own = (cfg.security.headers ? headersFile(securityHeaders(csp, cfg.security.hsts), cfg.base) : "") + headerRulesFile(cfg.headers, cfg.base);
       const user = files.get("_headers");
       if (own.trim()) files.set("_headers", { path: path.join(cfg.outDir, "_headers"), contents: Buffer.from(own + (user ? "\n" + Buffer.from(user.contents).toString("utf-8") : "")) });
     }
@@ -456,6 +456,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
     }
   }
 
+  if (!project.dev) checkBudgets(pageOutputs, files, project);
   if (options.write) {
     prepareOutDir(cfg.outDir);
     for (const f of files.values()) {
@@ -463,7 +464,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       fs.writeFileSync(f.path, f.contents);
     }
   }
-  const platformWarnings = project.dev ? [] : await writePlatformOutput(project, files, cfg.security.headers ? securityHeaders(csp) : {}, options.write);
+  const platformWarnings = project.dev ? [] : await writePlatformOutput(project, files, cfg.security.headers ? securityHeaders(csp, cfg.security.hsts) : {}, options.write);
 
   const bundlerWarnings: Diagnostic[] = result.warnings.map(w => ({
     severity: "warning",
@@ -473,6 +474,27 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
   }));
   const warnings = dedupeWarnings([...compiled.flatMap(c => c.warnings), ...bundlerWarnings, ...platformWarnings]);
   return { pages: pageOutputs, files, warnings, durationMs: Date.now() - started };
+}
+
+/** Fails the build when a page is larger than "budgets" allows. Script and style sizes include every shared chunk the page loads up front. */
+function checkBudgets(pages: PageOutput[], files: Map<string, OutputFile>, project: Project): void {
+  const { budgets, base } = project.config;
+  const kinds = (["html", "js", "css"] as const).filter(k => budgets[k] !== undefined);
+  if (!kinds.length) return;
+  const patterns = { js: /<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+\.js)"/g, css: /<link\b[^>]*?\bhref="([^"]+\.css)"/g };
+  const over: string[] = [];
+  for (const page of pages) {
+    for (const kind of kinds) {
+      const bytes = kind === "html" ? page.bytes : [...new Set([...page.html.matchAll(patterns[kind])].map(m => m[1]))]
+        .reduce((sum, url) => sum + (files.get(url.startsWith(base) ? url.slice(base.length) : url)?.contents.byteLength ?? 0), 0);
+      const limit = budgets[kind] as number;
+      if (bytes > limit * 1000) over.push(`${page.page.route}: ${kind} ${(bytes / 1000).toFixed(1)} kB, budget ${limit} kB`);
+    }
+  }
+  if (over.length) {
+    throw new SinthError("E0806", `${over.length === 1 ? "A page exceeds" : `${over.length} pages or files exceed`} the size budget: ${over.slice(0, 5).join("; ")}${over.length > 5 ? "; ..." : ""}`, undefined,
+      'Remove or lazy-load what the page does not need, or raise "budgets" in sinth.config.json');
+  }
 }
 
 /**

@@ -16,12 +16,33 @@ export const DOMAIN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+
 
 export interface SecurityConfig {
   headers: boolean;
+  /** Send Strict-Transport-Security, so browsers only use HTTPS for the site from then on. */
+  hsts: boolean;
   csp: boolean | string;
 }
 
+/** The production server: `sinth serve` and the output of `platform: "node"`. */
+export interface ServerConfig {
+  port: number;
+  host: string;
+  /** Read the client address, scheme and host from X-Forwarded-* headers set by a reverse proxy. */
+  trustProxy: boolean;
+  /** Largest accepted request body in megabytes. */
+  maxBodyMb: number;
+  /** npm packages functions/ loads from node_modules instead of bundling them (native modules such as better-sqlite3). */
+  external: string[];
+}
+
+/** Size limits per page in kilobytes; a build that exceeds one fails. */
+export interface BudgetConfig {
+  js?: number;
+  css?: number;
+  html?: number;
+}
+
 /** Where the site is hosted. Decides which host-specific files the build writes and how `sinth deploy` uploads. */
-export type Platform = "cloudflare" | "cloudflare-workers" | "vercel" | "netlify" | "github-pages" | "static";
-export const PLATFORMS: Platform[] = ["cloudflare", "cloudflare-workers", "vercel", "netlify", "github-pages", "static"];
+export type Platform = "cloudflare" | "cloudflare-workers" | "vercel" | "netlify" | "github-pages" | "node" | "static";
+export const PLATFORMS: Platform[] = ["cloudflare", "cloudflare-workers", "vercel", "netlify", "github-pages", "node", "static"];
 
 export interface SinthConfig {
   platform: Platform;
@@ -48,12 +69,15 @@ export interface SinthConfig {
   headers: HeaderRules;
   /** Extra host names the dev and preview servers answer to (DNS rebinding protection), or true for any. */
   allowedHosts: string[] | true;
+  server: ServerConfig;
+  budgets: BudgetConfig;
 }
 
-type Partialish = Partial<Omit<SinthConfig, "security" | "cloudflare" | "redirects">> & {
+type Partialish = Partial<Omit<SinthConfig, "security" | "cloudflare" | "redirects" | "server">> & {
   redirects?: Record<string, string | { to: string; status?: number }>;
   security?: Partial<SecurityConfig>;
   cloudflare?: CloudflareConfig;
+  server?: Partial<ServerConfig>;
   development?: Partialish;
   production?: Partialish;
   sharedRuntime?: unknown;
@@ -77,16 +101,18 @@ export const DEFAULT_CONFIG: SinthConfig = {
   previewPort: 4000,
   target: ["es2020", "chrome90", "firefox90", "safari15", "edge90"],
   router: true,
-  security: { headers: true, csp: true },
+  security: { headers: true, hsts: false, csp: true },
   cloudflare: {},
   redirects: [],
   headers: {},
   allowedHosts: [],
+  server: { port: 3000, host: "0.0.0.0", trustProxy: false, maxBodyMb: 10, external: [] },
+  budgets: {},
 };
 
 const KNOWN_KEYS = new Set([
   "platform", "srcDir", "outDir", "pagesDir", "publicDir", "staticDirs", "libraryPaths", "site", "base", "minify", "sourcemap", "port", "host",
-  "previewPort", "target", "router", "security", "cloudflare", "development", "production", "$schema", "redirects", "headers", "allowedHosts",
+  "previewPort", "target", "router", "security", "cloudflare", "development", "production", "$schema", "redirects", "headers", "allowedHosts", "server", "budgets",
   "sharedRuntime", "inlineJS", "inlineCSS",
 ]);
 
@@ -118,6 +144,12 @@ function validate(raw: Record<string, unknown>, file: string, warnings: string[]
   check("redirects", 'an object like { "/old": "/new" } (status 301, 302, 303, 307 or 308)', v => isObj(v) && Object.entries(v).every(([from, to]) =>
     from.startsWith("/") && (typeof to === "string" || (isObj(to) && typeof to.to === "string" && (to.status === undefined || REDIRECT_STATUSES.includes(to.status as number))))));
   check("cloudflare", 'an object; "domains" must be host names like ["app.example.com"]', v => isObj(v) && (v.domains === undefined || (Array.isArray(v.domains) && v.domains.every(d => typeof d === "string" && DOMAIN.test(d.toLowerCase())))));
+  const isPort = (v: unknown): boolean => Number.isInteger(v) && (v as number) > 0 && (v as number) < 65536;
+  const known = (v: unknown, rules: Record<string, (x: unknown) => boolean>): boolean => isObj(v) && Object.entries(v).every(([k, x]) => rules[k]?.(x));
+  const positive = (v: unknown): boolean => typeof v === "number" && v > 0;
+  check("security", 'an object with "headers", "hsts" (true or false) and "csp" (true, false or a policy)', v => known(v, { headers: x => typeof x === "boolean", hsts: x => typeof x === "boolean", csp: x => typeof x === "boolean" || typeof x === "string" }));
+  check("server", 'an object with "port", "host", "trustProxy", "maxBodyMb" and "external" (package names)', v => known(v, { port: isPort, host: str, trustProxy: x => typeof x === "boolean", maxBodyMb: positive, external: strArr }));
+  check("budgets", 'an object with sizes in kB, like { "js": 60, "css": 30 }', v => known(v, { js: positive, css: positive, html: positive }));
   check("allowedHosts", "an array of host names or true", v => v === true || (Array.isArray(v) && v.every(x => typeof x === "string")));
   check("headers", 'an object like { "/api/*": { "Cache-Control": "no-store" } }', v => isObj(v) && Object.entries(v).every(([p, h]) =>
     p.startsWith("/") && isObj(h) && Object.entries(h).every(([k, x]) => /^[A-Za-z0-9-]+$/.test(k) && typeof x === "string" && !/[\r\n]/.test(x))));
@@ -153,6 +185,8 @@ export function loadConfig(root: string, mode: "development" | "production"): Lo
     ...stripNested(envOverrides),
     security: { ...DEFAULT_CONFIG.security, ...(raw.security ?? {}), ...(envOverrides.security ?? {}) },
     cloudflare: { ...(raw.cloudflare ?? {}) },
+    server: { ...DEFAULT_CONFIG.server, ...(raw.server ?? {}), ...(envOverrides.server ?? {}) },
+    budgets: { ...(raw.budgets ?? {}), ...(envOverrides.budgets ?? {}) },
     redirects: normalizeRedirects({ ...(raw.redirects ?? {}), ...(envOverrides.redirects ?? {}) }),
     headers: { ...(raw.headers ?? {}), ...(envOverrides.headers ?? {}) },
   };
@@ -207,7 +241,7 @@ export function staticDirPath(config: SinthConfig, dir: string): string {
 function stripNested(raw: Partialish): Partial<SinthConfig> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (k === "development" || k === "production" || k === "security" || k === "cloudflare" || k === "redirects" || k === "headers" || k === "$schema" || LEGACY_KEYS.has(k)) continue;
+    if (k === "development" || k === "production" || k === "security" || k === "cloudflare" || k === "redirects" || k === "headers" || k === "server" || k === "budgets" || k === "$schema" || LEGACY_KEYS.has(k)) continue;
     if (v !== undefined) out[k] = v;
   }
   return out as Partial<SinthConfig>;

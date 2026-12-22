@@ -25,4 +25,5 @@ Panel(title: "Settings") {
 - `$slot` renders the default slot (all children that are not inside a `slot(...)` block).
 - `$slot(name: "x")` renders a named slot.
 - Fallback content is given in braces after `$slot` or with `fallback:`.
+- `if $slot { ... }` and `if $slot(name: "footer") { ... }` render something only when the caller filled that slot, such as a wrapper around it.
 - Slot content uses the caller's variables and styles.

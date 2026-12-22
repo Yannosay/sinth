@@ -131,6 +131,9 @@ const completionProvider: vscode.CompletionItemProvider = {
       const lib = new vscode.CompletionItem("sinth:ui", K.Module);
       lib.detail = "Built-in component library";
       items.push(lib);
+      const data = new vscode.CompletionItem("sinth:data", K.Module);
+      data.detail = "query, request and live for loading data";
+      items.push(data);
       const env = new vscode.CompletionItem("sinth:env", K.Module);
       env.detail = "PUBLIC_ environment variables from .env";
       items.push(env);

@@ -62,9 +62,9 @@ export function matchRedirect(rules: Redirect[], sitePath: string, search = ""):
     const m = c.regex.exec(sitePath);
     if (!m) continue;
     let to = r.to;
-    for (const [name, i] of byLength(c.names)) to = to.split(":" + name).join(m[i + 1] ?? "");
+    for (const [name, i] of byLength(c.names)) to = to.split(":" + name).join(encodeURI(m[i + 1] ?? ""));
     if (search && !to.includes("?")) to += search;
-    return { location: to, status: r.status };
+    return { location: to.replace(/[^\x21-\x7e]+/g, encodeURI), status: r.status };
   }
   return null;
 }

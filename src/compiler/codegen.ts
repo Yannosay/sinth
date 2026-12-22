@@ -3,7 +3,7 @@ import {
   TypeRef, VarDecl,
 } from "./ast";
 import { DiagnosticBag, levenshtein, Loc, mangleName, SinthError, suggest } from "./diagnostics";
-import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, INLINE_STYLE_PROPS, SPECIAL_ELEMENTS, VOID_TAGS } from "./elements";
+import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, SPECIAL_ELEMENTS, VOID_TAGS } from "./elements";
 import { JS_GLOBALS, RUNTIME_GLOBALS } from "./globals";
 import { isStatementExpr, Parser } from "./parser";
 import { tokenize } from "./lexer";
@@ -253,10 +253,11 @@ class ModuleCompiler {
       body.push(`export const $$vars = { ${accessors.join(", ")} };`);
     }
 
+    if (!file.isPage) for (const v of stateVars) if (v.persist) body.push(this.genPersist("persistModule", this.persistKey(v.name), v.name));
     if (file.isPage) {
       const ctx: RenderCtx = { scope: new Scope(this.moduleScope, "function"), svg: false };
       const renderBody: string[] = [];
-      for (const v of stateVars) if (v.persist) renderBody.push(`$$.persist(${JSON.stringify(this.persistKey(v.name))}, () => ${v.name});`);
+      for (const v of stateVars) if (v.persist) renderBody.push(this.genPersist("persist", this.persistKey(v.name), v.name));
       renderBody.push(...this.genLifecycle(file.lifecycle, file.watchers, ctx.scope));
       renderBody.push(this.genNodes(file.body, "$$root", ctx));
       body.push(`export function render($$root) {\n${indent(renderBody.filter(Boolean).join("\n"))}\n}`);
@@ -286,6 +287,10 @@ class ModuleCompiler {
       js, css: this.css.join("\n\n"), exports: this.exportsInfo, interactive: anyInteractive, base: moduleBase,
       components: this.componentInfo, page: pageInfo, usesState: this.usesState, diagnostics: this.diagnostics,
     };
+  }
+
+  private genPersist(fn: "persist" | "persistModule", key: string, name: string): string {
+    return `$$.${fn}(${JSON.stringify(key)}, () => ${name}, $$v => { ${name} = $$v; });`;
   }
 
   private persistKey(name: string): string {
@@ -393,6 +398,8 @@ class ModuleCompiler {
       this.diagnostics.warn("W0201", "'int' is deprecated; use 'num'", v.loc);
     }
     if (v.type && v.init) this.checkAssignable(v.type, v.init, scope, v.loc, `'${v.name}'`);
+    // An arrow function may call itself, so its name is in scope while its body is compiled.
+    if (v.init?.k === "arrow" && v.kind !== "computed") scope.define(v.name, { kind: v.kind === "const" ? "const" : moduleLevel ? "state" : "local", js: v.name, type });
     let init = v.init ? this.expr(v.init, scope) : defaultFor(v.type);
     let line: string;
     if (v.kind === "computed") {
@@ -445,7 +452,7 @@ class ModuleCompiler {
     for (const v of c.vars) {
       this.checkDuplicate(scope, v.name, v.loc);
       lines.push(this.genVarDecl(v, scope, false));
-      if (v.persist) lines.push(`$$.persist(${JSON.stringify(this.persistKey(c.name + "." + v.name))}, () => ${v.name});`);
+      if (v.persist) lines.push(this.genPersist("persist", this.persistKey(c.name + "." + v.name), v.name));
     }
     for (const f of c.functions) {
       scope.define(f.name, { kind: "function", js: f.name, fn: { name: f.name, params: f.params, returnType: f.returnType, ui: f.returnType?.base === "ui" } });
@@ -590,7 +597,7 @@ class ModuleCompiler {
         return b?.kind === "const" && !b.js.includes(".");
       }
       case "binary": return this.isConstantExpr(expr.left, scope) && this.isConstantExpr(expr.right, scope);
-      case "unary": return expr.op !== "await" && this.isConstantExpr(expr.arg, scope);
+      case "unary": return expr.op !== "await" && expr.op !== "delete" && this.isConstantExpr(expr.arg, scope);
       case "tpl": return expr.parts.every(p => typeof p === "string" || this.isConstantExpr(p, scope));
       case "cond": return this.isConstantExpr(expr.test, scope) && this.isConstantExpr(expr.then, scope) && this.isConstantExpr(expr.else, scope);
       default: return false;
@@ -658,7 +665,7 @@ class ModuleCompiler {
         this.fail("E0334", `Inline event attribute '${a.name}' is not allowed`, a.loc, `Use '${"on" + a.name[2].toUpperCase() + a.name.slice(3)}: ...' with a Sinth handler instead`);
       }
       if (a.value === null) {
-        attrs[attrNameToHtml(a.name)] = "";
+        attrs[attrNameToHtml(a.name)] = attrText(attrNameToHtml(a.name), true) ?? "";
         continue;
       }
       if (a.name === "class" && a.value.k === "lit") {
@@ -674,9 +681,8 @@ class ModuleCompiler {
         if (a.value.value !== null && a.value.value !== false) styles.push(`${kebabCss(a.name)}: ${a.value.value}`);
         continue;
       }
-      const v = a.value.value;
-      if (v === false || v === null) continue;
-      attrs[attrNameToHtml(a.name)] = v === true ? "" : String(v);
+      const v = attrText(attrNameToHtml(a.name), a.value.value);
+      if (v !== null) attrs[attrNameToHtml(a.name)] = v;
     }
     if (classes.length) attrs.class = classes.join(" ");
     if (styles.length) attrs.style = [attrs.style, ...styles].filter(Boolean).join("; ");
@@ -902,9 +908,12 @@ class ModuleCompiler {
       for (const a of fallthrough) {
         if (a.handler || !a.value || a.value.k !== "lit") continue;
         if (a.name === "class") lines.push(`${fv}.classList.add(...${JSON.stringify(String(a.value.value).split(/\s+/).filter(Boolean))});`);
-        else if (a.value.value !== false && a.value.value !== null) lines.push(`${fv}.setAttribute(${JSON.stringify(attrNameToHtml(a.name))}, ${JSON.stringify(a.value.value === true ? "" : String(a.value.value))});`);
+        else {
+          const value = attrText(attrNameToHtml(a.name), a.value.value);
+          if (value !== null) lines.push(`${fv}.setAttribute(${JSON.stringify(attrNameToHtml(a.name))}, ${JSON.stringify(value)});`);
+        }
       }
-      for (const a of fallthrough) if (a.value === null && !a.handler) lines.push(`${fv}.setAttribute(${JSON.stringify(attrNameToHtml(a.name))}, "");`);
+      for (const a of fallthrough) if (a.value === null && !a.handler) lines.push(`${fv}.setAttribute(${JSON.stringify(attrNameToHtml(a.name))}, ${JSON.stringify(attrText(attrNameToHtml(a.name), true) ?? "")});`);
       ft = `, (${fv}) => {\n${indent(lines.join("\n"))}\n}`;
     }
     const call = `$$.component(${parent}, ${b.js}, { ${props.join(", ")} }, { ${slotEntries.join(", ")} }${ft});`;
@@ -1137,6 +1146,11 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
     return out.join(", ");
   }
 
+  private slotTest(name: string, loc: Loc, scope: Scope): string {
+    if (!scope.inComponent()) this.fail("E0310", "'$slot' can only be used inside a component", loc);
+    return `(!!$$s[${JSON.stringify(name)}])`;
+  }
+
   expr(e: Expr, scope: Scope): string {
     switch (e.k) {
       case "lit":
@@ -1145,12 +1159,20 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
         for (const p of e.parts) if (typeof p !== "string") this.rejectFunctionAsText(p, scope);
         return "`" + e.parts.map(p => (typeof p === "string" ? p.replace(/[`\\$]/g, m => "\\" + m) : "${$$.toText(" + this.expr(p, scope) + ")}")).join("") + "`";
       case "id":
+        if (e.name === "$slot") return this.slotTest("default", e.loc, scope);
         return this.bindingJs(this.resolveId(e.name, e.loc, scope), scope);
       case "member":
         return `${this.expr(e.object, scope)}${e.optional ? "?." : "."}${e.prop}`;
       case "index":
         return `${this.expr(e.object, scope)}${e.optional ? "?.[" : "["}${this.expr(e.index, scope)}]`;
       case "call": {
+        if (e.callee.k === "id" && e.callee.name === "$slot") {
+          const arg = e.args[0];
+          if (e.args.length !== 1 || (arg.name && arg.name !== "name") || arg.value.k !== "lit" || typeof arg.value.value !== "string") {
+            this.fail("E0310", "'$slot(...)' in a condition takes the slot name as a string", e.loc, 'Write: if $slot(name: "footer") { ... }');
+          }
+          return this.slotTest(arg.value.value, e.loc, scope);
+        }
         const b = this.calleeBinding(e.callee, scope);
         if (e.callee.k === "id" && !b) this.resolveId(e.callee.name, e.callee.loc, scope);
         if (b?.kind === "component") this.fail("E0371", `'${e.callee.k === "id" ? e.callee.name : ""}' is a component; use it as markup, not as a function call`, e.loc);
@@ -1171,6 +1193,7 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
         return `new ${this.expr(e.callee, scope)}(${e.args.map(a => (a.spread ? "..." : "") + this.expr(a.value, scope)).join(", ")})`;
       case "unary": {
         const arg = this.expr(e.arg, scope);
+        if (e.op === "delete") return this.isTracked(e.arg, scope) ? `$$.changed(delete ${arg})` : `(delete ${arg})`;
         if (e.op === "typeof" || e.op === "await") return `(${e.op} ${arg})`;
         return `(${e.op}${arg})`;
       }
@@ -1321,6 +1344,13 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
       this.fail("E0403", `Type mismatch: cannot assign ${typeName(actual)} to ${typeName(target)} ${what}`, loc, fix);
     }
   }
+}
+
+/** The text of a literal attribute value, or null when the attribute is left out. */
+function attrText(name: string, value: string | number | boolean | null): string | null {
+  if (typeof value === "boolean" && ENUMERATED_ATTR.test(name)) return String(value);
+  if (value === null || value === false) return null;
+  return value === true ? "" : String(value);
 }
 
 function defaultFor(t?: TypeRef): string {

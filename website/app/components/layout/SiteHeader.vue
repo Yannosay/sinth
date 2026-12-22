@@ -31,7 +31,7 @@
           href="https://discord.gg/SUvcrafTQm"
           target="_blank"
           rel="noopener noreferrer"
-          class="site-nav__link"
+          class="site-nav__link site-nav__link--optional"
         >
           Discord
         </a>
@@ -50,12 +50,7 @@
   width: 100%;
   z-index: 50;
   border-bottom: 1px solid var(--line-soft);
-  background-color: rgba(12, 12, 16, 0.72);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
-  will-change: backdrop-filter;
-  transform: translateZ(0);
-  isolation: isolate;
+  background-color: var(--bg);
 }
 
 .site-nav {
@@ -75,8 +70,8 @@
 .site-nav__links {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
-  font-size: 0.82rem;
+  gap: 1.1rem;
+  font-size: 0.95rem;
   font-weight: 400;
 
   @media (min-width: 768px) {
@@ -95,6 +90,12 @@
 
   &.site-nav__link--active {
     color: var(--fg);
+  }
+}
+
+.site-nav__link--optional {
+  @media (max-width: 479px) {
+    display: none;
   }
 }
 

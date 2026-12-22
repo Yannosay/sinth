@@ -18,7 +18,7 @@ export type Expr =
   | { k: "index"; object: Expr; index: Expr; optional: boolean; loc: Loc }
   | { k: "call"; callee: Expr; args: Arg[]; optional: boolean; memo: boolean; loc: Loc }
   | { k: "new"; callee: Expr; args: Arg[]; loc: Loc }
-  | { k: "unary"; op: "!" | "-" | "+" | "~" | "typeof" | "await"; arg: Expr; loc: Loc }
+  | { k: "unary"; op: "!" | "-" | "+" | "~" | "typeof" | "await" | "delete"; arg: Expr; loc: Loc }
   | { k: "binary"; op: BinaryOp; left: Expr; right: Expr; loc: Loc }
   | { k: "cond"; test: Expr; then: Expr; else: Expr; loc: Loc }
   | { k: "assign"; op: AssignOp; target: Expr; value: Expr; loc: Loc }

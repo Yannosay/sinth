@@ -74,7 +74,7 @@
           </div>
           <div class="ide__terminal">
             <div class="ide__term-tabs"><span class="is-active">Run</span><span>Terminal 1</span></div>
-            <pre class="ide__term"><span class="t-dim">  Sinth dev v5.4.0</span>
+            <pre class="ide__term"><span class="t-dim">  Sinth dev v{{ sinthVersion }}</span>
   <span class="t-green">➜</span>  Local:   <span class="t-cyan">http://localhost:3000/</span>
 <span class="t-green">✓</span> <span class="t-dim">pages/orders.sinth updated in 21ms</span></pre>
           </div>
@@ -82,7 +82,7 @@
       </div>
       <div class="ide__status">
         <span>⊘ 0 &nbsp;△ 0</span>
-        <span>Sinth 5.4.0</span>
+        <span>Sinth {{ sinthVersion }}</span>
         <span class="ide__status-right">Ln 15, Col 5 &nbsp; UTF-8 &nbsp; LF &nbsp; Sinth</span>
       </div>
     </div>
@@ -90,6 +90,7 @@
 </template>
 
 <script setup lang="ts">
+const { sinthVersion } = useRuntimeConfig().public
 const code = `import { Button, Table, toast } from "sinth:ui"
 import { PUBLIC_API_URL } from "sinth:env"
 
@@ -177,8 +178,8 @@ const highlighted = code.split('\n').map(highlight)
   --i-fg: #f5f5f6;
   --i-muted: rgba(245, 245, 246, 0.6);
   --i-subtle: rgba(245, 245, 246, 0.38);
-  --i-accent: #a78bfa;
-  --i-accent-soft: rgba(167, 139, 250, 0.12);
+  --i-accent: #c58bff;
+  --i-accent-soft: rgba(197, 139, 255, 0.12);
   font-family: var(--font-sans);
   letter-spacing: -0.005em;
 }
@@ -197,7 +198,7 @@ svg {
   overflow: hidden;
   background: var(--i-bg0);
   color: var(--i-fg);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(167, 139, 250, 0.05);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(197, 139, 255, 0.05);
   font-size: 10.5px;
   user-select: none;
 }
@@ -367,7 +368,7 @@ svg {
   flex-shrink: 0;
   background: var(--i-subtle);
 
-  &.dir { background: #a78bfa; opacity: 0.55; border-radius: 1px 3px 2px 2px; }
+  &.dir { background: #c58bff; opacity: 0.55; border-radius: 1px 3px 2px 2px; }
   &.sinth { background: var(--i-accent); }
   &.ts { background: #60a5fa; }
   &.json { background: #fbbf24; }
@@ -563,7 +564,7 @@ svg {
   align-self: flex-start;
   padding: 0.4rem 0.7rem;
   border-radius: 7px;
-  background: #7c3aed;
+  background: #0b5a7a;
   color: #fff;
   font-size: 9.5px;
   font-weight: 600;

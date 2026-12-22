@@ -12,6 +12,7 @@ A handler can be:
 ```sinth
 Button(onClick: count += 1)                         -- a statement
 Button(onClick: count += 1; message = "Clicked")    -- several, separated by ;
+Button(onClick: { count += 1; save() })             -- or in braces, also over several lines
 Button(onClick: reset)                              -- a function name
 Button(onClick: addItem(draft))                     -- a call
 Button(onClick: (e) => console.log(e.clientX))      -- an arrow function

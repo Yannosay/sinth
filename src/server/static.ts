@@ -102,16 +102,23 @@ export function routeCandidates(urlPath: string): string[] {
 export function listen(server: http.Server, port: number, host: string, attempts = 10): Promise<number> {
   return new Promise((resolve, reject) => {
     let current = port;
-    const tryListen = (): void => {
-      server.once("error", (err: NodeJS.ErrnoException) => {
-        if (err.code === "EADDRINUSE" && current < port + attempts) {
-          current++;
-          tryListen();
-        } else reject(err);
-      });
-      server.listen(current, host, () => resolve(current));
+    const last = Math.min(port + attempts, 65535);
+    const onError = (err: NodeJS.ErrnoException): void => {
+      if (err.code === "EADDRINUSE" && current < last) server.listen(++current, host);
+      else {
+        server.off("listening", onListening);
+        server.off("error", onError);
+        reject(err);
+      }
     };
-    tryListen();
+    const onListening = (): void => {
+      server.off("error", onError);
+      const address = server.address();
+      resolve(address && typeof address === "object" ? address.port : current);
+    };
+    server.on("error", onError);
+    server.once("listening", onListening);
+    server.listen(current, host);
   });
 }
 

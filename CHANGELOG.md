@@ -1,5 +1,53 @@
 # Changelog
 
+## 5.7.0
+
+Sinth sites can now run on your own server and show changes as they happen. `sinth:ui` has a new look, and a round of testing with unusual input fixed bugs in the runtime, the compiler and the servers.
+
+### Self-hosting
+
+- **`"platform": "node"`** builds `.sinth/deploy/`: one server file with your `functions/` and no dependencies, the site, and a Dockerfile. `sinth serve` runs the same server from the project folder.
+- The server compresses text, answers with 304 and byte ranges, applies your headers and redirects, logs one JSON line per request with a request id, has a health check at `/_sinth/health`, and on `SIGTERM` finishes running requests before it exits. Errors in functions show visitors only the request id.
+- New `server` options in `sinth.config.json`: `port`, `host`, `trustProxy`, `maxBodyMb` and `external`. `"security": { "hsts": true }` sends `Strict-Transport-Security`.
+- Guide: https://sinth.yannosay.com/docs/production/self-hosting
+
+### Live data
+
+- **`channel()`** from `@yannosay/sinth/server` publishes to every open page over server-sent events, and **`live()`** from the new `sinth:data` library receives it and reconnects on its own. For several instances and for Cloudflare there is a variant that needs no shared memory.
+- **`query()`** and **`request()`** in `sinth:data` load and send JSON with loading and error states, timeouts and retries. An older, slower answer never replaces a newer one.
+- `request.signal` in functions aborts when the visitor leaves, and streamed responses follow the speed of the client.
+
+### sinth:ui
+
+- New look: solid colors, clear borders, one petrol accent instead of violet, readable contrast in both modes, no blur or tinted pills. The tokens and parameters are the same, so your theme and pages keep working. Set `--ui-accent` if you relied on the violet.
+- New `Checkbox` and `RadioGroup`. `Modal(placement: "end")` opens as a side panel. Table columns accept `format` and `sortable: false`, and sorting handles text with numbers and empty values.
+- Escape closes only the topmost dialog or menu, menus support Home, End and Tab, tooltips close with Escape, and tabs work with up to 20 panels.
+- Tables are no longer striped unless you set `striped: true`.
+
+### Language and tools
+
+- Handlers accept a block: `onClick: { count += 1; save() }`, also over several lines.
+- `if $slot` and `if $slot(name: "footer")` test whether a slot was filled.
+- `delete item.note` removes a property and updates the page.
+- Functions can be declared inside functions and call themselves.
+- `persist var` works in stores and stays the same in every open tab.
+- New SVG elements: `Marker`, `Pattern`, `TextPath`, `ForeignObject`, `Animate`, `AnimateTransform` and `AnimateMotion`.
+- `sinth routes` lists every page, server route and redirect. `"budgets"` fails the build when a page grows past a size you set.
+
+### Changed
+
+- `sinth serve` was another name for `sinth preview`. It is now the production server and listens on all addresses. Keep using `sinth preview` to look at a build on your computer.
+
+### Fixed
+
+- An error in one component or list row no longer stops the rest of the page.
+- Content that fades out no longer reads state that is already gone.
+- `aria-*`, `draggable`, `spellcheck` and `contenteditable` render `"true"` and `"false"`. SVG attributes such as `strokeWidth` get their real names.
+- `range()` with decimals has no rounding errors. An `onMount` with `await` may return its cleanup. Watchers notice changes inside a `Map` or `Set`.
+- Redirects to addresses with non-English letters no longer crash the preview server, and too large request bodies get status 413 instead of 500.
+- Functions run under `base` as well as from the root.
+- `sinth check --json` prints JSON also when the config is invalid.
+
 ## 5.6.2
 
 ### Fixed

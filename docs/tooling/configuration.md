@@ -26,10 +26,12 @@ description: All sinth.config.json options.
   "previewPort": 4000,
   "target": ["es2020", "chrome90", "firefox90", "safari15", "edge90"],
   "router": true,
-  "security": { "headers": true, "csp": true },
+  "security": { "headers": true, "hsts": false, "csp": true },
   "redirects": { "/old": "/new", "/blog/:slug": "/posts/:slug" },
   "headers": { "/api/*": { "Cache-Control": "no-store" } },
   "allowedHosts": [".ngrok.app"],
+  "server": { "port": 3000, "host": "0.0.0.0", "trustProxy": false, "maxBodyMb": 10, "external": [] },
+  "budgets": { "js": 60, "css": 30 },
   "cloudflare": { "projectName": "my-site", "accountId": "…", "productionBranch": "main", "domains": ["www.example.com"] },
   "development": { "sourcemap": true },
   "production": { "minify": true }
@@ -38,7 +40,7 @@ description: All sinth.config.json options.
 
 | Option | Default | Description |
 |---|---|---|
-| `platform` | `cloudflare` | Where the site is hosted: `cloudflare`, `cloudflare-workers`, `vercel`, `netlify`, `github-pages` or `static`. Decides the host-specific build output and what `sinth deploy` does (see [Deploying](../production/deploy.md)) |
+| `platform` | `cloudflare` | Where the site is hosted: `cloudflare`, `cloudflare-workers`, `vercel`, `netlify`, `github-pages`, `node` or `static`. Decides the host-specific build output and what `sinth deploy` does (see [Deploying](../production/deploy.md)) |
 | `srcDir` | `app` or `.` | Folder holding pages, components, libraries and assets. `app` when an `app/` folder exists and the root has no `pages/` folder or `.sinth` files, otherwise the project root (see [Project structure](../getting-started/project-structure.md#the-app-folder)) |
 | `outDir` | `dist` | Build output folder (relative to the project root) |
 | `pagesDir` | `pages` | Folder containing pages (relative to `srcDir`) |
@@ -54,14 +56,17 @@ description: All sinth.config.json options.
 | `target` | modern browsers | esbuild targets for JS and CSS |
 | `router` | `true` | [Client-side navigation](../getting-started/pages-and-routing.md#client-side-navigation) between pages; `false` uses full page loads |
 | `security.headers` | `true` | Security and caching headers (`_headers`, or the Vercel config on `platform: "vercel"`) |
+| `security.hsts` | `false` | Send `Strict-Transport-Security` for one year, including subdomains. Turn it on once the whole domain runs on HTTPS |
 | `security.csp` | `true` | `true` (generated), `false`, or a custom policy string |
 | `redirects` | `{}` | [Redirects](#redirects), applied the same way in `sinth dev`, `sinth preview` and on every platform |
 | `headers` | `{}` | [Custom response headers](#custom-headers) by path pattern |
 | `allowedHosts` | `[]` | Host names the dev and preview servers answer to besides `localhost` and IP addresses. A leading dot allows subdomains (`".ngrok.app"`); `true` allows any host |
+| `server` | see above | The production server used by `sinth serve` and `platform: "node"` (see [Self-hosting](../production/self-hosting.md#settings)) |
+| `budgets` | `{}` | Largest size per page in kB, uncompressed: `js`, `css` and `html`. The build fails with E0806 and names the pages when one is exceeded |
 | `cloudflare` | `{}` | Deployment settings: `projectName`, `accountId`, `productionBranch` and `domains`, custom domains `sinth deploy` attaches (see [Deploying](../production/deploy.md#custom-domains)) |
 | `development` / `production` | none | Overrides per mode |
 
-Command-line flags override the config file. Unknown keys produce a warning; wrong types produce an error. The Sinth 4 options `sharedRuntime`, `inlineJS` and `inlineCSS` are accepted and ignored, since splitting and bundling are automatic.
+Command-line flags override the config file. Unknown keys produce a warning; wrong types produce an error.
 
 ## Redirects
 

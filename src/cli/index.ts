@@ -1,13 +1,15 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as readline from "readline";
-import { setDisplayRoot, SinthError } from "../compiler/diagnostics";
+import { setDisplayRoot, SinthError, suggest } from "../compiler/diagnostics";
 import { buildProject, checkProject } from "../project/build";
 import { loadConfig, Platform, PLATFORMS } from "../project/config";
 import { Project } from "../project/project";
 import { deploy } from "../deploy/cloudflare";
 import { startDevServer } from "../server/dev";
-import { startPreview } from "../server/preview";
+import { startPreview, startServer } from "../server/preview";
+import { FUNCTIONS_DIR, scanFunctions } from "../server/functions";
+import type { LogFormat } from "../server/site";
 import { FlagSpec, parseArgs, ParsedArgs } from "./args";
 import { componentTemplate, pageTemplate, TemplateName, TEMPLATES, templateFiles } from "./templates";
 import { brand, c, formatBytes, formatMs, log, printDiagnostic, table } from "./ui";
@@ -30,6 +32,12 @@ const ROOT_FLAG: Record<string, FlagSpec> = {
 
 function projectRoot(args: ParsedArgs): string {
   return path.resolve(String(args.flags.root ?? process.cwd()));
+}
+
+function portFlag(args: ParsedArgs, fallback: number, env?: string): number {
+  const port = Number(args.flags.port ?? (env || fallback));
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new SinthError("E1202", `'${args.flags.port ?? env}' is not a port number (0-65535)`);
+  return port;
 }
 
 function openProject(args: ParsedArgs, mode: "development" | "production"): Project {
@@ -64,7 +72,7 @@ const commands: Record<string, Command> = {
       const project = openProject(args, "development");
       const update = startUpdateCheck(VERSION);
       await startDevServer(project, {
-        port: Number(args.flags.port ?? project.config.port),
+        port: portFlag(args, project.config.port),
         host: String(args.flags.host ?? project.config.host),
         open: !!args.flags.open,
         strictPort: !!args.flags["strict-port"],
@@ -130,14 +138,35 @@ const commands: Record<string, Command> = {
     async run(args) {
       console.log(`\n  ${brand("preview", VERSION)}`);
       const project = openProject(args, "production");
-      await startPreview(project.config.outDir, {
-        port: Number(args.flags.port ?? project.config.previewPort),
+      await startPreview(project.root, project.config, {
+        port: portFlag(args, project.config.previewPort),
         host: String(args.flags.host ?? project.config.host),
         open: !!args.flags.open,
-        base: project.config.base,
-        root: project.root,
-        redirects: project.config.redirects,
-        allowedHosts: project.config.allowedHosts,
+      });
+      return -1;
+    },
+  },
+  serve: {
+    summary: "Run the production server (self-hosting)",
+    usage: "sinth serve [--port 3000] [--host 0.0.0.0] [--trust-proxy] [--log json|text|off]",
+    flags: {
+      ...ROOT_FLAG,
+      port: { type: "number", alias: "p", description: "Port to listen on (default: PORT, then server.port)" },
+      host: { type: "string", description: "Address to listen on (default: HOST, then server.host)" },
+      out: { type: "string", description: "Directory to serve (default: outDir)" },
+      "trust-proxy": { type: "boolean", description: "Read the client address and scheme from X-Forwarded-* headers" },
+      log: { type: "string", description: "Request log: json, text or off (default: text in a terminal, otherwise json)" },
+    },
+    async run(args) {
+      const project = openProject(args, "production");
+      const server = project.config.server;
+      const format = String(args.flags.log ?? process.env.SINTH_LOG ?? (process.stdout.isTTY ? "text" : "json"));
+      if (!["json", "text", "off"].includes(format)) throw new SinthError("E1202", `Option '--log' expects json, text or off, got '${format}'`);
+      await startServer(project.root, project.config, {
+        port: portFlag(args, server.port, process.env.PORT),
+        host: String(args.flags.host ?? (process.env.HOST || server.host)),
+        trustProxy: !!(args.flags["trust-proxy"] ?? server.trustProxy),
+        log: format as LogFormat,
       });
       return -1;
     },
@@ -183,8 +212,14 @@ const commands: Record<string, Command> = {
       const maxWarnings = args.flags["max-warnings"] === undefined ? Infinity : Number(args.flags["max-warnings"]);
       if (args.flags.json) {
         const root = projectRoot(args);
-        const { config } = loadConfig(root, "production");
-        const result = checkProject(new Project(root, config, false));
+        let result: Pick<ReturnType<typeof checkProject>, "errors" | "warnings">;
+        try {
+          const { config } = loadConfig(root, "production");
+          result = checkProject(new Project(root, config, false));
+        } catch (err) {
+          if (!(err instanceof SinthError)) throw err;
+          result = { errors: [err], warnings: [] };
+        }
         process.stdout.write(JSON.stringify({ version: 1, errors: result.errors.map(e => e.diagnostic), warnings: result.warnings }) + "\n");
         return result.errors.length || result.warnings.length > maxWarnings ? 1 : 0;
       }
@@ -203,6 +238,33 @@ const commands: Record<string, Command> = {
         return 1;
       }
       log.success(`${result.pages.length} page(s) checked, no errors${result.warnings.length ? `, ${result.warnings.length} warning(s)` : ""} ${c.gray(formatMs(Date.now() - started))}`);
+      return 0;
+    },
+  },
+  routes: {
+    summary: "List every page, server route and redirect",
+    usage: "sinth routes [--json]",
+    flags: { ...ROOT_FLAG, json: { type: "boolean", description: "Print the routes as JSON" } },
+    async run(args) {
+      const root = projectRoot(args);
+      setDisplayRoot(root);
+      const { config } = loadConfig(root, "production");
+      const project = new Project(root, config, false);
+      const rel = (file: string): string => path.relative(root, file).split(path.sep).join("/");
+      const pages = project.findPages().map(p => ({ kind: "page", route: p.route, file: rel(p.file) }));
+      const functions = scanFunctions(path.join(root, FUNCTIONS_DIR)).map(r => ({
+        kind: r.middleware ? "middleware" : "function",
+        route: "/" + r.segments.map(s => (s.kind === "static" ? s.value : s.kind === "param" ? `:${s.name}` : `:${s.name}*`)).join("/") + (r.middleware && r.segments.length ? "/*" : r.middleware ? "*" : ""),
+        file: `${FUNCTIONS_DIR}/${r.rel}`,
+      }));
+      const redirects = config.redirects.map(r => ({ kind: "redirect", route: r.from, file: `${r.status} ${r.to}` }));
+      const all = [...pages, ...functions, ...redirects];
+      if (args.flags.json) {
+        process.stdout.write(JSON.stringify(all.map(({ kind, route, file }) => (kind === "redirect" ? { kind, route, target: file } : { kind, route, file }))) + "\n");
+        return 0;
+      }
+      console.log(`\n  ${brand("routes", VERSION)}\n`);
+      console.log(table(all.map(r => ["  " + c.cyan(r.route), r.kind, c.gray(r.file)])) + "\n");
       return 0;
     },
   },
@@ -313,7 +375,7 @@ const commands: Record<string, Command> = {
   },
 };
 
-const ALIASES: Record<string, string> = { init: "create", serve: "preview", start: "dev", "-v": "version", "--version": "version", "-h": "help", "--help": "help" };
+const ALIASES: Record<string, string> = { init: "create", start: "dev", "-v": "version", "--version": "version", "-h": "help", "--help": "help" };
 
 function titleCase(s: string): string {
   return s.replace(/[-_]+/g, " ").replace(/\b\w/g, m => m.toUpperCase());
@@ -450,7 +512,7 @@ export async function main(argv: string[]): Promise<void> {
   }
   const cmd = commands[name];
   if (!cmd) {
-    const near = Object.keys(commands).find(k => k.startsWith(name.slice(0, 2)));
+    const near = suggest(name, [...Object.keys(commands), "help", "version"]);
     log.error(`Unknown command '${name}'${near ? `. Did you mean '${near}'?` : ""}`);
     printHelp();
     process.exitCode = 1;

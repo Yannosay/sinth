@@ -16,7 +16,7 @@ Every built-in element maps to an HTML tag.
 | Media | `Img`/`Image`, `Logo`, `Picture`, `Source`, `Track`, `Video`, `Audio`, `Figure`, `Figcaption`, `Canvas`, `IFrame`, `Embed`, `Object`, `Map`, `Area` |
 | Lists | `Ul`, `Ol`, `Li`, `List` (ul), `ListItem` (li), `Dl`, `Dt`, `Dd` |
 | Tables | `Table`, `Caption`, `Thead`, `Tbody`, `Tfoot`, `Tr`, `Th`, `Td`, `Colgroup`, `Col` |
-| SVG | `Svg`, `Path`, `Circle`, `Rect`, `Line`, `Polyline`, `Polygon`, `Ellipse`, `G`, `Use`, `Defs`, `Text`, `TSpan`, `LinearGradient`, `RadialGradient`, `Stop`, `Symbol`, `ClipPath`, `Mask` |
+| SVG | `Svg`, `Path`, `Circle`, `Rect`, `Line`, `Polyline`, `Polygon`, `Ellipse`, `G`, `Use`, `Defs`, `Text`, `TSpan`, `LinearGradient`, `RadialGradient`, `Stop`, `Symbol`, `ClipPath`, `Mask`, `Marker`, `Pattern`, `TextPath`, `ForeignObject`, `Animate`, `AnimateTransform`, `AnimateMotion` |
 | Other | `Hr`, `Br`, `Wbr`, `Template`, `Slot`, `NoScript` |
 | Special | `Fragment` (children without a wrapper), `RawHTML`/`Html` (trusted HTML) |
 

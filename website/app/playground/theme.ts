@@ -5,13 +5,13 @@ import { tags as t } from '@lezer/highlight'
 /** Editor theme matching the site's colors. */
 export const editorTheme = [
   EditorView.theme({
-    '&': { color: '#e4e4ea', backgroundColor: '#0e0e13', height: '100%', fontSize: '13.5px' },
+    '&': { color: '#e4e4ea', backgroundColor: '#120e19', height: '100%', fontSize: '13.5px' },
     '.cm-content': { fontFamily: 'var(--font-mono)', caretColor: '#c4b5fd', padding: '12px 0' },
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.6' },
-    '.cm-gutters': { backgroundColor: '#0e0e13', color: '#4b4b58', border: 'none' },
-    '.cm-activeLine': { backgroundColor: 'rgba(167, 139, 250, 0.05)' },
+    '.cm-gutters': { backgroundColor: '#120e19', color: '#7d7190', border: 'none' },
+    '.cm-activeLine': { backgroundColor: 'rgba(197, 139, 255, 0.05)' },
     '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#a1a1aa' },
-    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(167, 139, 250, 0.28) !important' },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(197, 139, 255, 0.28) !important' },
     '.cm-cursor': { borderLeftColor: '#c4b5fd' },
     '&.cm-focused': { outline: 'none' },
     '.cm-error-line': { backgroundColor: 'rgba(248, 113, 113, 0.12)' }

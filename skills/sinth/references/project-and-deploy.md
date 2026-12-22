@@ -24,6 +24,8 @@ npx sinth dev                 dev server with hot reload (http://localhost:3000)
 npx sinth check [--json]      type-check everything, no output files (--max-warnings 0 for CI)
 npx sinth build [--platform name]
 npx sinth preview             serve the production build locally
+npx sinth serve               production server for self-hosting (dist/ plus functions/)
+npx sinth routes [--json]     list pages, server routes and redirects
 npx sinth deploy [--platform name] [--preview] [--create] [--project name]
 npx sinth new page blog/first-post
 npx sinth new component ProductCard
@@ -52,7 +54,7 @@ Redirects and headers work the same in `sinth dev`, `sinth preview` and on every
 
 The dev and preview servers answer only to localhost and IP addresses; tunnels need `"allowedHosts": [".ngrok.app"]`.
 
-Other options: `srcDir`, `outDir` (default `dist`), `pagesDir`, `publicDir`, `staticDirs`, `base`, `minify`, `router`, `security.headers`, `security.csp`. Full list: https://sinth.yannosay.com/docs/tooling/configuration
+Other options: `srcDir`, `outDir` (default `dist`), `pagesDir`, `publicDir`, `staticDirs`, `base`, `minify`, `router`, `security.headers`, `security.csp`, `security.hsts`, `server`, `budgets` (kB per page: `js`, `css`, `html`). Full list: https://sinth.yannosay.com/docs/tooling/configuration
 
 ## Platforms
 
@@ -63,6 +65,7 @@ Other options: `srcDir`, `outDir` (default `dist`), `pagesDir`, `publicDir`, `st
 | `vercel` | `.vercel/output/` (Build Output API: clean URLs, headers, 404) | `vercel deploy --prebuilt` | no |
 | `netlify` | `dist/` with `_headers` | `netlify deploy` | no |
 | `github-pages` | `dist/` with `.nojekyll` | none: publish with GitHub Actions | no |
+| `node` | `dist/` plus `.sinth/deploy/` (one `server.mjs` with the functions, the site, a Dockerfile) | none: `node .sinth/deploy/server.mjs` or `docker build .sinth/deploy` | yes |
 | `static` | `dist/` | none: upload `dist/` anywhere | no |
 
 - Deploying needs the user's own login for the host (`npx wrangler@4 login`, `npx vercel login`, `npx netlify-cli login`) or a CI token (`CLOUDFLARE_API_TOKEN` plus `CLOUDFLARE_ACCOUNT_ID`, `VERCEL_TOKEN`, `NETLIFY_AUTH_TOKEN` plus `NETLIFY_SITE_ID`). Never ask the user to paste tokens into the chat.
@@ -81,6 +84,20 @@ export const onRequestGet = ({ request, env }) => {
 ```
 
 `[id].ts` gives `params.id`, `[[path]].ts` catches the rest as an array, `_middleware.ts` runs before routes below its folder and calls `next()`. Functions run in `sinth dev` and `sinth preview` too.
+
+Self-hosting (`platform: "node"` or `sinth serve`): settings in `"server": { port, host, trustProxy, maxBodyMb, external }`, overridden by `PORT`, `HOST`, `SINTH_TRUST_PROXY` and `SINTH_LOG` (`json`, `text`, `off`). Health check at `/_sinth/health`. Native npm modules go into `server.external`. Set `trustProxy` only behind a proxy that sets `X-Forwarded-*`.
+
+### Live updates
+
+```ts
+// functions/api/orders.ts
+import { channel } from "@yannosay/sinth/server";
+const orders = channel("orders");
+export const onRequestGet = ({ request }) => orders.stream(request, { initial: () => loadOrders() });
+export const onRequestPost = async ({ request }) => { orders.publish(await saveOrder(await request.json())); return new Response(null, { status: 204 }); };
+```
+
+In the page: `onMount { return live("/api/orders", (data) => { orders = data }) }` with `live` from `sinth:data`. Channels live in one process. With several instances or on Cloudflare, use `live(request, read, { interval })` from `@yannosay/sinth/server`, which polls `read` and sends changes.
 
 ## Environment variables
 
