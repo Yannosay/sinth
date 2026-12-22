@@ -187,21 +187,25 @@ function track(event: PointerEvent): void {
   justify-content: space-between;
   background: #f7f8f9;
   color: #15202b;
-  transition: color 0.35s;
+
+  > * { position: relative; }
 
   &::before {
     content: '';
     position: absolute;
-    z-index: -1;
-    inset: 0;
+    top: 50%;
+    left: 2.1rem;
+    width: 220%;
+    aspect-ratio: 1;
+    border-radius: 50%;
     background: #10181e;
-    clip-path: circle(0 at 2.1rem 50%);
-    transition: clip-path 0.6s var(--ease-out);
+    transform: translate(-50%, -50%) scale(0);
+    transition: transform 0.6s var(--ease-out);
+    will-change: transform;
   }
 }
 
-.kit--dark { color: #e8eef2; }
-.kit--dark::before { clip-path: circle(120% at 2.1rem 50%); }
+.kit--dark::before { transform: translate(-50%, -50%) scale(1); }
 
 .kit__switch {
   display: inline-flex;
@@ -212,10 +216,12 @@ function track(event: PointerEvent): void {
   background: none;
   border: 0;
   cursor: pointer;
+  transition: color 0.1s 0.2s;
 
   &:focus-visible { outline: 2px solid #0b5a7a; outline-offset: 4px; border-radius: 6px; }
 }
 
+.kit--dark .kit__switch { color: #e8eef2; transition-delay: 0.02s; }
 .kit--dark .kit__switch:focus-visible { outline-color: #7cc7e2; }
 .kit__track { width: 2.4rem; height: 1.4rem; padding: 0.2rem; border-radius: 1rem; background: #8b98a3; transition: background-color 0.3s; }
 .kit__thumb { display: block; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; transition: transform 0.45s var(--spring), background-color 0.3s; }
@@ -227,10 +233,12 @@ function track(event: PointerEvent): void {
   align-items: center;
   gap: 0.45rem;
   font-size: 0.9rem;
+  transition: color 0.1s 0.1s;
 
   &::before { content: ''; width: 0.55rem; height: 0.55rem; border-radius: 2px; background: #1d8a4f; }
 }
 
-.kit__button { padding: 0.4rem 0.9rem; font-size: 0.9rem; font-weight: 600; color: #fff; background: #0b5a7a; border-radius: 6px; transition: background-color 0.35s, color 0.35s; }
-.kit--dark .kit__button { color: #10181e; background: #7cc7e2; }
+.kit--dark .kit__badge { color: #e8eef2; transition-delay: 0.08s; }
+.kit__button { padding: 0.4rem 0.9rem; font-size: 0.9rem; font-weight: 600; color: #fff; background: #0b5a7a; border-radius: 6px; transition: background-color 0.15s, color 0.15s; }
+.kit--dark .kit__button { color: #10181e; background: #7cc7e2; transition-delay: 0.14s; }
 </style>
