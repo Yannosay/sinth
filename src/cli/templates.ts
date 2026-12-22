@@ -86,10 +86,8 @@ component Layout(str current = "/") {
   }
 
   style {
-    main { padding: "3rem 0" }
     .site-footer {
       borderTop: "1px solid var(--ui-border)"
-      padding: "1.5rem 0"
       color: "var(--ui-muted)"
     }
   }
@@ -108,7 +106,7 @@ var str[] features = ["Reactive by default", "Zero-config builds", "Deploy anywh
 computed str greeting = name.trim() ? "Hello, " + name.trim() + "!" : "Hello, stranger!"
 
 Layout(current: "/") {
-  UI.Badge(tone: "accent") { "Sinth ${version}" }
+  Small(class: "version") { "Sinth ${version}" }
   Heading(level: 1) { greeting }
   Paragraph(class: "lead") { "Edit pages/index.sinth and save. Your changes appear instantly, state included." }
 
@@ -135,6 +133,7 @@ Layout(current: "/") {
 }
 
 style {
+  .version { color: "var(--ui-muted)" }
   .lead {
     fontSize: "1.15rem"
     color: "var(--ui-muted)"
