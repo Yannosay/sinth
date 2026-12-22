@@ -218,4 +218,6 @@ Components you do not use are left out, however you import them: their JavaScrip
 
 A component named after an element, like a `component Button` in your own library, replaces that element everywhere in its file. Write `Html.Button(...)` when you need the native element anyway; `Html.` works with every built-in element.
 
+`Button`, `Select`, `Checkbox`, `Table` and `Kbd` exist as elements and as `sinth:ui` components. If a file imports some components by name but not the one it uses, `sinth check` and your editor give a hint (W0311). Import the component, or write `Html.Button` to say that you mean the plain element. With `import * as UI` there is nothing to mix up.
+
 The library also sets a small base style for `body`, links and focus rings.

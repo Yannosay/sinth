@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as readline from "readline";
-import { setDisplayRoot, SinthError, suggest } from "../compiler/diagnostics";
+import { Diagnostic, setDisplayRoot, SinthError, suggest } from "../compiler/diagnostics";
 import { buildProject, checkProject } from "../project/build";
 import { loadConfig, Platform, PLATFORMS, realRoot } from "../project/config";
 import { Project } from "../project/project";
@@ -29,6 +29,10 @@ interface Command {
 const ROOT_FLAG: Record<string, FlagSpec> = {
   root: { type: "string", description: "Project root (default: current directory)" },
 };
+
+function countWarnings(list: Diagnostic[]): number {
+  return list.filter(d => d.severity === "warning").length;
+}
 
 function projectRoot(args: ParsedArgs): string {
   return realRoot(String(args.flags.root ?? process.cwd()));
@@ -109,7 +113,7 @@ const commands: Record<string, Command> = {
         const size = out.transferSize(p);
         rows.push([
           c.cyan(p.page.route),
-          c.gray(p.page.outFile),
+          c.gray(p.onRequest ? "on request" : p.page.outFile),
           "html " + formatBytes(size.html),
           !size.js ? c.green("no js") : p.interactive ? c.yellow("js " + formatBytes(size.js)) : c.green("router " + formatBytes(size.js)),
           size.css ? c.magenta("css " + formatBytes(size.css)) : "",
@@ -228,7 +232,7 @@ const commands: Record<string, Command> = {
           result = { errors: [err], warnings: [] };
         }
         process.stdout.write(JSON.stringify({ version: 1, errors: result.errors.map(e => e.diagnostic), warnings: result.warnings }) + "\n");
-        return result.errors.length || result.warnings.length > maxWarnings ? 1 : 0;
+        return result.errors.length || countWarnings(result.warnings) > maxWarnings ? 1 : 0;
       }
       console.log(`\n  ${brand("check", VERSION)}\n`);
       const project = openProject(args, "production");
@@ -240,11 +244,12 @@ const commands: Record<string, Command> = {
         log.error(`${result.errors.length} error(s) in ${result.pages.length} page(s)`);
         return 1;
       }
-      if (result.warnings.length > maxWarnings) {
-        log.error(`${result.warnings.length} warning(s), more than the allowed ${maxWarnings}`);
+      const warnings = countWarnings(result.warnings);
+      if (warnings > maxWarnings) {
+        log.error(`${warnings} warning(s), more than the allowed ${maxWarnings}`);
         return 1;
       }
-      log.success(`${result.pages.length} page(s) checked, no errors${result.warnings.length ? `, ${result.warnings.length} warning(s)` : ""} ${c.gray(formatMs(Date.now() - started))}`);
+      log.success(`${result.pages.length} page(s) checked, no errors${warnings ? `, ${warnings} warning(s)` : ""} ${c.gray(formatMs(Date.now() - started))}`);
       return 0;
     },
   },
@@ -258,7 +263,7 @@ const commands: Record<string, Command> = {
       const { config } = loadConfig(root, "production");
       const project = new Project(root, config, false);
       const rel = (file: string): string => path.relative(root, file).split(path.sep).join("/");
-      const pages = project.findPages().map(p => ({ kind: "page", route: p.route, file: rel(p.file) }));
+      const pages = project.findPages().map(p => ({ kind: project.serverFile(p.file) ? "page on request" : "page", route: p.route, file: rel(p.file) }));
       const functions = scanFunctions(path.join(root, FUNCTIONS_DIR)).map(r => ({
         kind: r.middleware ? "middleware" : "function",
         route: "/" + r.segments.map(s => (s.kind === "static" ? s.value : s.kind === "param" ? `:${s.name}` : `:${s.name}*`)).join("/") + (r.middleware && r.segments.length ? "/*" : r.middleware ? "*" : ""),

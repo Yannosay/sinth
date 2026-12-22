@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.10.0
+
+- Completion for `data` in pages that are rendered for each request.
+- Hints of the compiler, like a plain `Button` in a file that uses `sinth:ui`, are shown as information instead of warnings.
+
 ## 5.9.0
 
 - Completions, hover and go to definition for namespace imports: `import * as UI from "sinth:ui"` and then `UI.Button`.

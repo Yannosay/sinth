@@ -6,7 +6,7 @@ import { createRequire } from "module";
 import { ImportDecl, SinthFile } from "../compiler/ast";
 import { CodegenOptions, compileModule, collectExports, ModuleExports, ModuleOutput, ResolvedImport } from "../compiler/codegen";
 import { Diagnostic, Loc, SinthError, suggest } from "../compiler/diagnostics";
-import { dataConstants, isPlainData, sharesObjects } from "../compiler/page-data";
+import { dataConstants, isPlainData, sharesObjects, usesBrowser } from "../compiler/page-data";
 import { evaluatePaths, prerenderPage, PrerenderHost } from "../compiler/prerender";
 import { MetaValue } from "../compiler/html";
 import { parseSinth } from "../compiler/parser";
@@ -47,6 +47,8 @@ export interface CompiledPage {
   module: ModuleOutput;
   graph: string[];
   interactive: boolean;
+  /** The `.server.ts` file of a page that is rendered for each request. */
+  server?: string;
   /** One entry per generated HTML file. Static routes have exactly one; dynamic routes one per `paths` item. */
   instances: PageInstance[];
   styleImports: string[];
@@ -114,7 +116,10 @@ export class Project {
       throw new SinthError("E0600", `File not found: ${path.relative(this.root, abs) || abs}`);
     }
     const cached = this.parsed.get(abs);
-    if (cached && cached.mtime === stat.mtimeMs) return cached.file;
+    if (cached && cached.mtime === stat.mtimeMs) {
+      cached.file.server = cached.file.isPage && !!this.serverFile(abs);
+      return cached.file;
+    }
     const source = fs.readFileSync(abs, "utf-8");
     const parsed = parseSinth(source, abs);
     parsed.isPage = this.isPageFile(abs, parsed);
@@ -122,9 +127,23 @@ export class Project {
       const rel = relativeInside(this.pagesBase(), abs);
       const params = rel ? routeParams(rel) : [];
       if (params.length) parsed.params = params;
+      parsed.server = !!this.serverFile(abs);
     }
     this.parsed.set(abs, { mtime: stat.mtimeMs, file: parsed });
     return parsed;
+  }
+
+  /** The file with `load` next to a page, which makes it a page that is rendered for each request. */
+  serverFile(page: string): string | undefined {
+    const base = path.resolve(page).replace(/\.sinth$/, ".server.");
+    return ["ts", "js", "mjs"].map(ext => base + ext).find(f => fs.existsSync(f));
+  }
+
+  /** Why a file must not be bundled for the browser, when it is the server file of a page. */
+  serverOnly(file: string): string | undefined {
+    const page = path.resolve(file).replace(/\.server\.(ts|js|mjs)$/, ".sinth");
+    if (page === path.resolve(file) || !fs.existsSync(page)) return undefined;
+    return `${path.relative(this.root, file).replace(/\\/g, "/")} runs on the server and cannot be imported for the browser`;
   }
 
   /**
@@ -259,6 +278,13 @@ export class Project {
   }
 
   private resolveImport(decl: ImportDecl, file: SinthFile): ResolvedImport {
+    const resolved = this.resolveSource(decl, file);
+    const reason = resolved.kind === "module" ? this.serverOnly(resolved.specifier) : undefined;
+    if (reason) throw new SinthError("E0718", reason, decl.loc, "Return the values from 'load' and read them as 'data', or move shared code to a file of its own");
+    return resolved;
+  }
+
+  private resolveSource(decl: ImportDecl, file: SinthFile): ResolvedImport {
     const from = file.path;
     let source = decl.source;
     if (decl.kind === "library") {
@@ -444,28 +470,32 @@ export class Project {
         if (imp.kind === "font") fonts.push(imp.specifier);
       }
     }
-    const host: PrerenderHost = { getFile: f => this.getFile(f), getImports: f => this.resolveImports(f) };
+    const file = this.getFile(page.file);
+    const imports = (f: SinthFile): ResolvedImport[] => (file.server ? this.resolveImports(f).map(i => (i.json === undefined ? i : { ...i, json: structuredClone(i.json) })) : this.resolveImports(f));
+    const host: PrerenderHost = { getFile: f => this.getFile(f), getImports: imports };
     const { accessibility } = this.config;
     if (accessibility && !this.dev) host.isLibrary = f => f.startsWith(LIB_ROOT + path.sep) || /[\\/]node_modules[\\/]/.test(f);
-    const file = this.getFile(page.file);
     const instances: PageInstance[] = [];
     const constants: Record<string, unknown>[] = [];
+    const server = file.server ? this.serverFile(page.file) : undefined;
+    if (server && /(^|\/)404$/.test(page.route)) throw new SinthError("E0715", "The 404 page cannot be rendered for each request", { file: server, line: 1, col: 1 }, "Remove the .server file. Hosts send this page as a plain file");
+    if (server) interactive ||= graph.some(f => usesBrowser(this.getFile(f)));
     for (const params of this.expandParams(page, file, host)) {
       const pre = prerenderPage(file, host, params);
-      if (!pre.complete) interactive = true;
+      if (!pre.complete && !server) interactive = true;
       const [problem] = pre.accessibility;
       if (problem && accessibility === "error") throw new SinthError(problem.code.replace("W", "E"), problem.message, problem.loc, problem.hint);
       warnings.push(...pre.accessibility);
       const inst: PageInstance = { page: params ? fillRoute(page, params) : page, prerendered: pre.html, meta: pre.meta, params };
       for (const m of inst.meta) {
-        if (!m.known) throw new SinthError("E0700", `Metadata '${m.key}' must be computable at build time`, m.loc, "Use literals, imported JSON, constants and route params. Values that need the browser (fetch, localStorage, user input) can't go in the page head");
+        if (!m.known && !server) throw new SinthError("E0700", `Metadata '${m.key}' must be computable at build time`, m.loc, "Use literals, imported JSON, constants and route params. Values that need the browser (fetch, localStorage, user input) can't go in the page head");
       }
       instances.push(inst);
       constants.push(pre.constants);
     }
-    if (interactive) module = this.withPageData(file, module, instances, constants);
+    if (interactive && !server) module = this.withPageData(file, module, instances, constants);
     return {
-      page, module, graph, interactive, instances, styleImports: unique(styleImports),
+      page, module, graph, interactive, server, instances, styleImports: unique(styleImports),
       externalStyles: unique(externalStyles), externalScripts, fonts: unique(fonts), warnings,
     };
   }
@@ -489,6 +519,10 @@ export class Project {
   private expandParams(page: PageInfo, file: SinthFile, host: PrerenderHost): (Record<string, string> | undefined)[] {
     const names = file.params;
     const pathsMeta = file.meta.find(m => m.key === "paths");
+    if (file.server) {
+      if (pathsMeta) throw new SinthError("E0713", "'paths' is not used by a page that is rendered for each request", pathsMeta.loc, "Remove it. Every address that fits the file name reaches 'load', which can answer with a 404");
+      return [undefined];
+    }
     if (!names?.length) {
       if (pathsMeta) throw new SinthError("E0713", "'paths' is only used by dynamic routes", pathsMeta.loc, "Name the file with a [param] segment, e.g. pages/blog/[slug].sinth");
       return [undefined];

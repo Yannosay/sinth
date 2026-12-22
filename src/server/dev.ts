@@ -22,6 +22,7 @@ interface PageHash {
   cssHash: string;
   head: string;
   body: string;
+  onRequest?: boolean;
 }
 
 const CLIENT_URL = "/__sinth/client.js";
@@ -57,6 +58,8 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
   let hashes: PageHash[] = [];
   let building: Promise<void> | null = null;
   let pending: string | undefined | null = null;
+  let pageRoutes = "";
+  const functions = new FunctionsHost(project.root, "development", cfg.server.external);
 
   const broadcast = (msg: unknown): void => {
     const data = `data: ${JSON.stringify(msg)}\n\n`;
@@ -68,7 +71,7 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     const fileFor = (url?: string): Uint8Array | undefined => (url ? out.files.get(url.slice(cfg.base.length))?.contents : undefined);
     return {
       route: p.page.route, js: p.js, css: p.css, jsHash: hash(fileFor(p.js)), cssHash: hash(fileFor(p.css)),
-      head: hash(p.html.slice(0, headEnd).replace(/\?t=\d+/g, "")), body: hash(p.html.slice(headEnd)),
+      head: hash(p.html.slice(0, headEnd).replace(/\?t=\d+/g, "")), body: hash(p.onRequest ? [...out.pageRoutes.values()].join() : p.html.slice(headEnd)), onRequest: p.onRequest,
     };
   });
 
@@ -78,11 +81,15 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
       const out = await buildProject(project, { write: false, devClient: CLIENT_URL });
       output = out;
       lastError = null;
+      const pagesChanged = [...out.pageRoutes].join() !== pageRoutes;
+      pageRoutes = [...out.pageRoutes].join();
+      const serverCode = !!changed && !/\.(sinth|css|scss|sass)$/i.test(changed) && out.pageRoutes.size > 0;
+      if (pagesChanged || serverCode) functions.invalidatePages();
       const next = computeHashes(out);
       const routesChanged = next.map(p => p.route).join() !== hashes.map(p => p.route).join();
       hashes = next;
       for (const w of out.warnings) printDiagnostic(w);
-      broadcast({ type: "update", pages: next, full: routesChanged });
+      broadcast({ type: "update", pages: next, full: routesChanged || serverCode });
       if (changed) log.success(`${c.gray(path.relative(project.root, changed).replace(/\\/g, "/"))} ${c.dim("updated in " + formatMs(Date.now() - started))}`);
     } catch (err) {
       if (!(err instanceof SinthError)) {
@@ -146,7 +153,6 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     return !urlPath || ambiguousPath(rawPath) ? { status: 404, body: findPage("/404") ?? errorPage("404 Not Found", "No page or file matches this address"), type: HTML } : resolve(urlPath);
   };
 
-  const functions = new FunctionsHost(project.root, "development", cfg.server.external);
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     if (!hostAllowed(req.headers.host, cfg.allowedHosts === true || [...cfg.allowedHosts, opts.host])) return forbiddenHost(res, req.headers.host);
     const urlPath = decodePath(req.url);

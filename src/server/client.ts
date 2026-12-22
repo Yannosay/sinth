@@ -94,13 +94,19 @@ async function hotSwap(js) {
   keepScroll(x, y);
 }
 
+function matches(pattern, route) {
+  const want = pattern.split("/"), have = route.split("/");
+  return want.length === have.length && want.every((part, i) => /^\[.+\]$/.test(part) || part === decodeURIComponent(have[i]));
+}
+
 function apply(pages) {
   const route = currentRoute();
-  const me = pages.find(p => p.route === route);
-  const prev = state.hashes && state.hashes.find(p => p.route === route);
+  const find = list => list && (list.find(p => p.route === route && !p.onRequest) || list.find(p => p.onRequest && matches(p.route, route)));
+  const me = find(pages);
+  const prev = find(state.hashes);
   state.hashes = pages;
   if (!me || !prev) return;
-  if (me.head !== prev.head || (!!me.js) !== (!!prev.js) || (me.jsHash === prev.jsHash && me.body !== prev.body)) {
+  if (me.head !== prev.head || (!!me.js) !== (!!prev.js) || (me.jsHash === prev.jsHash && me.body !== prev.body) || me.onRequest && (me.jsHash !== prev.jsHash || me.body !== prev.body)) {
     reload();
     return;
   }

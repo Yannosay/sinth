@@ -60,7 +60,7 @@ export const onRequest = async ({ request, env, data, next }) => {
 };
 ```
 
-Routes then read `data.session`. Pages are prerendered and the same for everyone, so load private data through a protected route instead of writing it into a page.
+Routes then read `data.session`. Prerendered pages are the same for everyone, so load private data through a protected route or show it in a [page on request](pages-on-request.md).
 
 `sameOrigin(request)` is `false` when another website made the browser send a request that can change something. Leave it out for routes that other websites are meant to call.
 

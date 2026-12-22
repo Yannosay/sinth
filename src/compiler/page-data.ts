@@ -46,3 +46,11 @@ export function sharesObjects(values: unknown[], seen = new Set<unknown>()): boo
     return sharesObjects(Object.values(value), seen);
   });
 }
+
+const BROWSER_NAMES = ["window", "document", "navigator", "location", "history", "screen", "localStorage", "sessionStorage", "matchMedia", "fetch", "innerWidth", "innerHeight", "devicePixelRatio"];
+
+/** True when a file reads something only the browser has, so the page needs its script. */
+export function usesBrowser(file: SinthFile): boolean {
+  const names = identifiers({ ...file, imports: [] }, new Set());
+  return file.scripts.length > 0 || BROWSER_NAMES.some(n => names.has(n));
+}

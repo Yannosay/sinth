@@ -5,6 +5,7 @@ import * as path from "path";
 import { SinthError } from "../compiler/diagnostics";
 import { log } from "../cli/ui";
 import { loadEnv, parseEnvFile } from "../project/env";
+import { pageRoutesDir, readPageRoutes } from "../project/page-routes";
 import { compareRoutes, dispatch, FunctionModule, isFunctionFile, LoadedRoute, routeDef, RouteDef } from "./functions-router";
 
 /**
@@ -21,7 +22,7 @@ import { compareRoutes, dispatch, FunctionModule, isFunctionFile, LoadedRoute, r
 
 export const FUNCTIONS_DIR = "functions";
 /** `@yannosay/sinth/server` resolves to this installation, also when Sinth runs through npx. */
-export const SERVER_ALIAS = { "@yannosay/sinth/server": path.join(__dirname, "index.js") };
+export const SERVER_ALIAS = { "@yannosay/sinth/server": path.join(__dirname, "index.js"), "sinth-page-route": path.join(__dirname, "page-route.js") };
 export type { FunctionContext } from "./functions-router";
 
 /** Serves a static file or page for `next()` and `env.ASSETS`. */
@@ -47,31 +48,38 @@ function readDevVars(root: string, mode: "development" | "production"): Record<s
   return { ...loadEnv(root, mode), ...parseEnvFile(path.join(root, ".dev.vars")) };
 }
 
+interface RouteGroup {
+  routes?: (RouteDef & { file: string })[];
+  modules: Map<string, FunctionModule>;
+  building?: Promise<void>;
+}
+
 export class FunctionsHost {
-  private routes: (RouteDef & { file: string })[] | null = null;
-  private modules = new Map<string, FunctionModule>();
-  private building: Promise<void> | null = null;
+  private readonly functions: RouteGroup = { modules: new Map() };
+  private readonly pages: RouteGroup = { modules: new Map() };
   readonly dir: string;
   private readonly cacheDir: string;
+  private readonly pagesDir: string;
 
   constructor(private readonly root: string, private readonly mode: "development" | "production" = "development", private readonly external: string[] = []) {
     this.dir = path.join(root, FUNCTIONS_DIR);
     this.cacheDir = path.join(root, ".sinth", "functions");
+    this.pagesDir = pageRoutesDir(root, mode === "development");
     if (!globalThis.crypto) (globalThis as { crypto?: unknown }).crypto = crypto.webcrypto;
   }
 
   get enabled(): boolean {
-    return fs.existsSync(this.dir);
+    return fs.existsSync(this.dir) || fs.existsSync(this.pagesDir);
   }
 
   invalidate(): void {
-    this.routes = null;
-    this.building = null;
+    this.functions.routes = this.functions.building = undefined;
+    this.invalidatePages();
   }
 
-  private scan(): (RouteDef & { file: string })[] {
-    if (!this.routes) this.routes = scanFunctions(this.dir);
-    return this.routes;
+  /** Compiles only the routes of pages again, so functions/ keep what they hold in memory. */
+  invalidatePages(): void {
+    this.pages.routes = this.pages.building = undefined;
   }
 
   /** Variables from .dev.vars and the .env files. */
@@ -81,21 +89,21 @@ export class FunctionsHost {
 
   /** Compiles the routes when needed and returns them with their modules, most specific first. */
   async load(): Promise<LoadedRoute[]> {
-    if (!this.enabled) return [];
-    const routes = this.scan();
-    if (!routes.length) return [];
-    if (!this.building) this.building = this.compile();
-    await this.building;
-    return routes.flatMap(r => {
-      const mod = this.modules.get(r.file);
-      return mod ? [{ ...r, module: mod }] : [];
-    });
+    const loaded: LoadedRoute[] = [];
+    for (const group of [this.functions, this.pages]) {
+      const routes = (group.routes ??= group === this.functions ? scanFunctions(this.dir) : readPageRoutes(this.root, this.mode === "development"));
+      if (!routes.length) continue;
+      await (group.building ??= this.compile(group, routes));
+      for (const r of routes) {
+        const module = group.modules.get(r.file);
+        if (module) loaded.push({ ...r, module });
+      }
+    }
+    return loaded.sort(compareRoutes);
   }
 
-  private async compile(): Promise<void> {
-    const routes = this.scan();
-    this.modules.clear();
-    if (!routes.length) return;
+  private async compile(group: RouteGroup, routes: (RouteDef & { file: string })[]): Promise<void> {
+    group.modules.clear();
     fs.mkdirSync(this.cacheDir, { recursive: true });
     const entryPoints: Record<string, string> = {};
     for (const r of routes) entryPoints[crypto.createHash("sha1").update(r.file).digest("hex").slice(0, 16)] = r.file;
@@ -108,7 +116,7 @@ export class FunctionsHost {
       });
     } catch (err) {
       const first = (err as { errors?: esbuild.Message[] }).errors?.[0];
-      this.building = null;
+      group.building = undefined;
       throw new SinthError("E0803", `Function build failed: ${first?.text ?? (err as Error).message}`,
         first?.location ? { file: path.resolve(this.root, first.location.file), line: first.location.line, col: first.location.column + 1 } : undefined);
     }
@@ -119,9 +127,9 @@ export class FunctionsHost {
       const full = path.join(this.cacheDir, out);
       try {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        this.modules.set(file, require(full) as FunctionModule);
+        group.modules.set(file, require(full) as FunctionModule);
       } catch (err) {
-        this.building = null;
+        group.building = undefined;
         throw new SinthError("E0803", `Function failed to load: ${(err as Error).message}`, { file, line: 1, col: 1 });
       }
       for (const old of fs.readdirSync(this.cacheDir)) if (old.startsWith(name + "-") && old !== out) fs.rmSync(path.join(this.cacheDir, old), { force: true });

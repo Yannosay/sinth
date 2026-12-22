@@ -44,8 +44,12 @@ description: Every error and warning code.
 | E0710 | Dynamic route without `paths` |
 | E0711 | `paths` is not an array computable at build time |
 | E0712 | Invalid, missing or duplicate value in `paths` |
-| E0713 | `paths` in a page that is not a dynamic route |
+| E0713 | `paths` in a page that is not a dynamic route, or that is rendered for each request |
 | E0714 | Invalid route parameter name |
+| E0715 | `.server` file next to the 404 page |
+| E0716 | `.server` file without a `load` function |
+| E0717 | [Page on request](../full-stack/pages-on-request.md) on GitHub Pages, which only serves files |
+| E0718 | `.server` file of a page imported for the browser |
 | E0800 | Bundling error (e.g. missing npm package) |
 | E0801 | Output folder not created by Sinth |
 | E0802 | No pages or custom elements found |
@@ -74,9 +78,11 @@ description: Every error and warning code.
 | W0302 | Unknown event name such as `onClik` (likely typo; other names listen for custom events) |
 | W0331 | Children of a void element such as `Input` in static markup (ignored; in dynamic markup this is E0331) |
 | W0310 | Unknown component parameter passed to the root element (likely typo) |
+| W0311 | Hint: a plain element like `Button` in a file that imports other components from `sinth:ui`. Import the component too, or write `Html.Button`. Hints do not count for `--max-warnings` |
 | W0401 | `null` assigned to a non-nullable variable |
 | W0800 | Bundler warning |
 | W0810 | `functions/` exists but the `platform` cannot run server functions |
 | W0811 | Redirect patterns or custom headers on a platform that cannot apply them (GitHub Pages) |
 | W0812 | `"errorReporting": true` on a platform without the Sinth server |
+| W0813 | [Page on request](../full-stack/pages-on-request.md) on a platform that cannot render it |
 | W1501–W1509 | [Accessibility](../production/accessibility.md) problems (E1501–E1509 with `"accessibility": "error"`) |

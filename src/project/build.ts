@@ -10,6 +10,7 @@ import { headerRulesFile, isPattern, redirectPage, redirectsFile } from "../depl
 import { staticDirPath } from "./config";
 import { CompiledPage, fontHref, PageInfo, Project, ERRORS_RUNTIME_PATH, PACKAGE_ROOT, ROUTER_PATH, RUNTIME_PATH, UI_LIBRARY_PATH } from "./project";
 import { BuildReport, enforcePolicy, externalHosts, gzipSize, sha256, shippedPackages } from "./report";
+import { PageRouteInput, pageRouteFiles, readPageRoutes, writePageRoutes } from "./page-routes";
 import { removeUnusedUiCss } from "./unused-css";
 import { workerPlugin, WorkerOutput } from "./workers";
 
@@ -25,11 +26,15 @@ export interface PageOutput {
   css?: string;
   interactive: boolean;
   bytes: number;
+  /** The page is rendered for each request; `html` is the page without its data. */
+  onRequest?: boolean;
 }
 
 export interface BuildOutput {
   pages: PageOutput[];
   files: Map<string, OutputFile>;
+  /** Text of the server routes for pages that are rendered for each request. */
+  pageRoutes: ReadonlyMap<string, string>;
   warnings: Diagnostic[];
   durationMs: number;
   /** Gzipped bytes a visitor downloads to open a page. */
@@ -80,6 +85,19 @@ function writeLibraryCss(css: LibraryCss, outDir: string, dev: boolean, minify: 
   const name = dev ? "_sinth/lib.css" : `_sinth/lib-${crypto.createHash("sha256").update(text).digest("hex").slice(0, 8).toUpperCase()}.css`;
   files.set(name, { path: path.join(outDir, name), contents: Buffer.from(text) });
   return name;
+}
+
+/** Stops the build when browser code imports the server file of a page, however indirectly. */
+function serverFilePlugin(project: Project): esbuild.Plugin {
+  return {
+    name: "sinth-server-files",
+    setup(b) {
+      b.onLoad({ filter: /\.server\.(ts|js|mjs)$/ }, a => {
+        const reason = project.serverOnly(a.path);
+        return reason ? { errors: [{ text: reason, detail: "E0718" }] } : undefined;
+      });
+    },
+  };
 }
 
 function sinthPlugin(project: Project, entries: Map<string, string>, injectCss = false, libraryCss?: LibraryCss): esbuild.Plugin {
@@ -193,7 +211,7 @@ export async function buildCustomElements(project: Project): Promise<esbuild.Out
       entryPoints, bundle: true, format: "esm", platform: "browser", target: project.config.target,
       outdir: project.config.outDir, entryNames: "[dir]/[name]", minify: project.config.minify, write: false,
       logLevel: "silent", charset: "utf8", legalComments: "none", loader: { ...ASSET_LOADERS, ".svg": "dataurl", ".png": "dataurl" },
-      plugins: [sinthPlugin(project, entries, true)], absWorkingDir: project.root,
+      plugins: [serverFilePlugin(project), sinthPlugin(project, entries, true)], absWorkingDir: project.root,
     });
     return result.outputFiles;
   } catch (err) {
@@ -226,7 +244,7 @@ function esbuildErrorToSinth(err: unknown, project: Project): SinthError {
       `Generated line ${loc?.line}: ${loc?.lineText?.trim().slice(0, 200)}. Please report this at https://github.com/Yannosay/sinth/issues`);
   }
   return new SinthError(
-    "E0800",
+    first.detail === "E0718" ? first.detail : "E0800",
     first.text,
     file && !isGenerated ? { file, line: loc?.line ?? 1, col: (loc?.column ?? 0) + 1 } : undefined,
     hint,
@@ -371,7 +389,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       legalComments: cfg.minify ? "none" : "eof",
       loader: ASSET_LOADERS,
       define: nodeEnv,
-      plugins: [sinthPlugin(project, entries, false, libraryCss), workerPlugin({ target: cfg.target, minify: cfg.minify, loader: ASSET_LOADERS, define: nodeEnv, absWorkingDir: project.root }, cfg.base, project.dev, workers)],
+      plugins: [serverFilePlugin(project), sinthPlugin(project, entries, false, libraryCss), workerPlugin({ plugins: [serverFilePlugin(project)], target: cfg.target, minify: cfg.minify, loader: ASSET_LOADERS, define: nodeEnv, absWorkingDir: project.root }, cfg.base, project.dev, workers)],
       absWorkingDir: project.root,
     });
   } catch (err) {
@@ -392,13 +410,14 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
   const uiCss = libraryCss.get(cssModuleId(project, UI_LIBRARY_PATH));
   if (uiCss && !project.dev) {
     const scripts = [...files.entries()].filter(([name]) => name.endsWith(".js")).map(([, f]) => Buffer.from(f.contents).toString("utf-8"));
-    const markup = compiled.flatMap(c => c.instances.map(i => i.prerendered));
+    const markup = compiled.flatMap(c => (c.server ? c.graph.map(f => project.compile(f).js) : c.instances.map(i => i.prerendered)));
     libraryCss.set(cssModuleId(project, UI_LIBRARY_PATH), removeUnusedUiCss(uiCss, [...scripts, ...markup]));
   }
   const sharedCss = writeLibraryCss(libraryCss, cfg.outDir, project.dev, cfg.minify, files);
 
   const csp = contentSecurityPolicy(compiled, cfg.security.csp, cfg.policy.hosts);
   const pageOutputs: PageOutput[] = [];
+  const onRequest: PageRouteInput[] = [];
   const summaries: { route: string; title?: string; description?: string }[] = [];
   const toUrl = (abs: string): string => cfg.base + path.relative(cfg.outDir, path.resolve(project.root, abs)).replace(/\\/g, "/");
   for (const c of compiled) {
@@ -433,17 +452,19 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
     if (shipsJs && jsOut) scripts.push({ src: toUrl(jsOut), module: true, attrs: { "data-sinth-entry": true } });
     if (options.devClient) inlineHead.push(`<script type="module" src="${options.devClient}"></script>`);
     if (!shipsJs && jsOut) files.delete(path.relative(cfg.outDir, path.resolve(project.root, jsOut)).replace(/\\/g, "/"));
+    const assets = { styles, scripts, preloads: shipsJs ? preloads : [], inlineHead };
+    if (c.server) onRequest.push({ compiled: c, assets });
     for (const inst of c.instances) {
-      const head = buildHead(inst.meta, v => project.resolveAsset(v, c.page.file));
-      summaries.push({ route: inst.page.route, title: head.title, description: head.metaNames.find(([k]) => k === "description")?.[1] });
+      const head = buildHead(c.server ? inst.meta.filter(m => m.known) : inst.meta, v => project.resolveAsset(v, c.page.file));
+      if (!c.server) summaries.push({ route: inst.page.route, title: head.title, description: head.metaNames.find(([k]) => k === "description")?.[1] });
       const pageHead = inst.params && c.interactive
         ? [...inlineHead, '<script type="application/json" id="sinth-params">' + JSON.stringify(inst.data ? { ...inst.params, "": inst.data } : inst.params).replace(/</g, "\\u003c") + "</script>"]
         : inlineHead;
-      const html = renderDocument(head, inst.prerendered, { styles, scripts, preloads: shipsJs ? preloads : [], inlineHead: pageHead });
-      files.set(inst.page.outFile, { path: path.join(cfg.outDir, inst.page.outFile), contents: Buffer.from(html) });
+      const html = renderDocument(head, inst.prerendered, { ...assets, inlineHead: pageHead });
+      if (!c.server) files.set(inst.page.outFile, { path: path.join(cfg.outDir, inst.page.outFile), contents: Buffer.from(html) });
       pageOutputs.push({
         page: inst.page, html, interactive: c.interactive, bytes: Buffer.byteLength(html),
-        js: shipsJs && jsOut ? toUrl(jsOut) : undefined, css: cssOut ? toUrl(cssOut) : undefined,
+        js: shipsJs && jsOut ? toUrl(jsOut) : undefined, css: cssOut ? toUrl(cssOut) : undefined, ...(c.server ? { onRequest: true } : {}),
       });
     }
   }
@@ -479,7 +500,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
     if (cfg.platform === "github-pages" && !files.has(".nojekyll")) files.set(".nojekyll", { path: path.join(cfg.outDir, ".nojekyll"), contents: Buffer.alloc(0) });
     if (cfg.site) {
       const site = cfg.site.replace(/\/$/, "");
-      const urls = pageOutputs.filter(p => !/(^|\/)404$/.test(p.page.route)).map(p => `  <url><loc>${escapeHtml(site + p.page.route)}</loc></url>`);
+      const urls = pageOutputs.filter(p => !p.onRequest && !/(^|\/)404$/.test(p.page.route)).map(p => `  <url><loc>${escapeHtml(site + p.page.route)}</loc></url>`);
       files.set("sitemap.xml", { path: path.join(cfg.outDir, "sitemap.xml"), contents: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`) });
       if (!files.has("llms.txt")) files.set("llms.txt", { path: path.join(cfg.outDir, "llms.txt"), contents: Buffer.from(llmsTxt(site, summaries)) });
       if (!files.has("robots.txt")) files.set("robots.txt", { path: path.join(cfg.outDir, "robots.txt"), contents: Buffer.from(`User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`) });
@@ -490,6 +511,9 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
   const packages = project.dev ? [] : shippedPackages(project.root, result.metafile);
   const hosts = project.dev ? [] : externalHosts(pageOutputs.map(p => ({ route: p.page.route, html: p.html })), cfg.site);
   if (!project.dev) enforcePolicy(cfg.policy, packages, hosts);
+  const defaultHeaders = cfg.security.headers ? securityHeaders(csp, cfg.security.hsts) : {};
+  const pageRoutes = await pageRouteFiles(project, onRequest, project.dev ? {} : defaultHeaders, pageOutputs.filter(p => !p.onRequest).map(p => decodeURI(p.page.route)));
+  if (options.write || project.dev) writePageRoutes(project, pageRoutes);
   if (options.write) {
     prepareOutDir(cfg.outDir);
     for (const f of files.values()) {
@@ -497,7 +521,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       fs.writeFileSync(f.path, f.contents);
     }
   }
-  const platformWarnings = project.dev ? [] : await writePlatformOutput(project, files, cfg.security.headers ? securityHeaders(csp, cfg.security.hsts) : {}, options.write);
+  const platformWarnings = project.dev ? [] : await writePlatformOutput(project, files, defaultHeaders, options.write, readPageRoutes(project.root, project.dev, pageRoutes.routes));
 
   const bundlerWarnings: Diagnostic[] = result.warnings.map(w => ({
     severity: "warning",
@@ -527,13 +551,13 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
     for (const w of warnings) counts[w.code] = (counts[w.code] ?? 0) + 1;
     return {
       sinth: sinthVersion(),
-      pages: pageOutputs.map(p => ({ route: p.page.route, file: p.page.outFile, interactive: p.interactive, ...transferSize(p) })),
+      pages: pageOutputs.map(p => ({ route: p.page.route, file: p.page.outFile, interactive: p.interactive, ...(p.onRequest ? { onRequest: true } : {}), ...transferSize(p) })),
       packages, externalHosts: hosts, contentSecurityPolicy: (cfg.security.headers && csp) || null,
       warnings: Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))),
       files: [...files.entries()].map(([name, f]) => ({ path: name, bytes: f.contents.byteLength, sha256: sha256(f.contents) })).sort((a, b) => (a.path < b.path ? -1 : 1)),
     };
   };
-  return { pages: pageOutputs, files, warnings, durationMs: Date.now() - started, transferSize, report };
+  return { pages: pageOutputs, files, pageRoutes: pageRoutes.files, warnings, durationMs: Date.now() - started, transferSize, report };
 }
 
 const sinthVersion = (): string => (JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, "package.json"), "utf-8")) as { version: string }).version;

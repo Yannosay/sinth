@@ -26,6 +26,8 @@ export interface RouteDef {
   rel: string;
   segments: Segment[];
   middleware: boolean;
+  /** Renders a page. Routes in functions/ with the same path win. */
+  page?: boolean;
 }
 
 export interface LoadedRoute extends RouteDef {
@@ -77,6 +79,7 @@ export function compareRoutes(a: RouteDef, b: RouteDef): number {
   const ra = rank(a);
   const rb = rank(b);
   for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+  if (!!a.page !== !!b.page) return a.page ? 1 : -1;
   return a.rel.localeCompare(b.rel);
 }
 
@@ -111,6 +114,10 @@ export function routePatterns(routes: RouteDef[]): string[] {
     for (const s of r.segments) {
       if (s.kind !== "static") break;
       fixed.push(s.value);
+    }
+    if (!r.segments.length && !r.middleware) {
+      out.add("/");
+      continue;
     }
     if (!fixed.length) return ["/*"];
     const prefix = "/" + fixed.join("/");
@@ -152,7 +159,7 @@ export async function dispatch(routes: LoadedRoute[], request: Request, opts: Di
   const middleware = routes.filter(r => r.middleware).sort((a, b) => a.segments.length - b.segments.length);
   for (const r of middleware) {
     const params = matchRoute(r, parts, true);
-    if (params) for (const handler of handlerFor(r.module, request.method)) chain.push({ handler, params, rel: r.rel });
+    if (params) for (const handler of handlerFor(r.module, request.method)) chain.push({ handler, params, rel: `functions/${r.rel}` });
   }
   for (const r of routes) {
     if (r.middleware) continue;
@@ -160,7 +167,7 @@ export async function dispatch(routes: LoadedRoute[], request: Request, opts: Di
     if (!params) continue;
     const handlers = handlerFor(r.module, request.method);
     if (!handlers.length) continue;
-    for (const handler of handlers) chain.push({ handler, params, rel: r.rel });
+    for (const handler of handlers) chain.push({ handler, params, rel: r.page ? r.rel : `functions/${r.rel}` });
     break;
   }
   // Matching middleware runs even when no route does: its next() then serves the static file.
@@ -178,7 +185,7 @@ export async function dispatch(routes: LoadedRoute[], request: Request, opts: Di
       passThroughOnException: () => opts.passThroughOnException?.(),
     });
     if (!(result instanceof Response)) {
-      throw new Error(`functions/${step.rel} must return a Response (got ${result === undefined ? "undefined" : typeof result})`);
+      throw new Error(`${step.rel} must return a Response (got ${result === undefined ? "undefined" : typeof result})`);
     }
     return result;
   };

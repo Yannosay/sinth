@@ -171,6 +171,13 @@ function isPageDocument(doc: vscode.TextDocument): boolean {
   return doc.isUntitled || /^(?:title|descr|description)\s*=|^[A-Z]\w*\s*(?:\(|\{)/m.test(doc.getText());
 }
 
+/** A page with a .server file next to it is rendered for each request and reads `data`. */
+function hasServerFile(doc: vscode.TextDocument): boolean {
+  if (doc.uri.scheme !== "file") return false;
+  const base = doc.uri.fsPath.replace(/\.sinth$/, ".server.");
+  return ["ts", "js", "mjs"].some(ext => fs.existsSync(base + ext));
+}
+
 function isEmpty(doc: vscode.TextDocument): boolean {
   return doc.getText().trim().length === 0;
 }
@@ -324,6 +331,12 @@ const completionProvider: vscode.CompletionItemProvider = {
       it.sortText = "8" + t;
       items.push(it);
     }
+    if (hasServerFile(doc)) {
+      const it = new vscode.CompletionItem("data", K.Variable);
+      it.documentation = "What `load` in the .server file next to this page returns";
+      it.sortText = "0data";
+      items.push(it);
+    }
     if (/^\s*\w*$/.test(before) && isPageDocument(doc)) {
       for (const [k, d] of Object.entries(META_KEYS)) {
         const it = new vscode.CompletionItem({ label: k, description: "metadata" }, K.Property);
@@ -461,7 +474,7 @@ function terminalPrefix(root: string): string {
 }
 
 interface CheckDiagnostic {
-  severity: "error" | "warning";
+  severity: "error" | "warning" | "hint";
   code: string;
   message: string;
   hint?: string;
@@ -526,7 +539,7 @@ class Diagnostics {
       const diag = new vscode.Diagnostic(
         new vscode.Range(line, col, line, col + Math.max(1, d.loc.length ?? 1)),
         d.hint ? `${d.message}\n${d.hint}` : d.message,
-        d.severity === "error" ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning,
+        { error: vscode.DiagnosticSeverity.Error, warning: vscode.DiagnosticSeverity.Warning, hint: vscode.DiagnosticSeverity.Information }[d.severity],
       );
       diag.code = { value: d.code, target: vscode.Uri.parse(DOCS_URL + "#34-error-reference") };
       diag.source = "sinth";

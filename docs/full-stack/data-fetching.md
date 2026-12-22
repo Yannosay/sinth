@@ -5,7 +5,7 @@ description: Load data at build time, in the browser, or from your own API.
 
 # Fetching data
 
-A Sinth page can get its data at three points. Use the earliest one that has the data.
+A Sinth page can get its data at four points. Use the earliest one that has the data.
 
 ## At build time
 
@@ -27,6 +27,10 @@ Main {
 ```
 
 [Dynamic routes](../getting-started/pages-and-routing.md#dynamic-routes) generate one page per item from the same data.
+
+## On the server, for each request
+
+For data that depends on the visitor, put a `.server.ts` file next to the page. It loads the data, and the server sends finished HTML. See [Pages on request](pages-on-request.md).
 
 ## In the browser
 

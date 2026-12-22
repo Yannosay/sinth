@@ -92,7 +92,11 @@
       <div class="stack">
         <div v-reveal class="intro">
           <h2 id="hosts-heading" class="heading">Change hosts by changing one word</h2>
-          <p class="body">Pages and server routes stay the same. The build writes what each host needs.</p>
+          <p class="body">
+            Pages and server routes stay the same. The build writes what each host needs. A page that looks different for
+            every visitor gets one more file and is
+            <NuxtLink to="/docs/full-stack/pages-on-request">rendered on request</NuxtLink>.
+          </p>
         </div>
         <HostPicker v-reveal />
         <p v-reveal class="body stack__note">

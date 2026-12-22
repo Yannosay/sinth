@@ -79,6 +79,7 @@ Rules:
 | `pages/about.sinth` | `/about` |
 | `pages/blog/index.sinth` | `/blog` |
 | `pages/blog/[slug].sinth` | `/blog/hello-world`, ... |
+| `pages/account.sinth` with `account.server.ts` | `/account`, [rendered for each request](../full-stack/pages-on-request.md) |
 | `pages/404.sinth` | shown for unknown URLs |
 | `pages/_draft.sinth` | not a page (leading underscore) |
 | `pages/feed.xml.ts` | `/feed.xml`, [made at build time](../components/imports.md#files-made-at-build-time) |
@@ -117,7 +118,7 @@ Layout(current: "/about") {
 Links between pages of your site load without a full page reload. When a visitor clicks a link, Sinth fetches the next page's prerendered HTML, updates the title, meta tags and stylesheets, swaps the content and starts the page's interactive code. Pages are prefetched when a link is hovered or focused, so most navigations feel instant.
 
 - Back and forward buttons, scroll positions and `#anchors` work as expected.
-- Every page stays a real HTML file: search engines, link previews and visitors without JavaScript get the full page.
+- Every page stays real HTML: search engines, link previews and visitors without JavaScript get the full page.
 - Each page starts with fresh state. State in shared modules ([stores](../components/stores.md)) is kept across pages.
 - Links to other origins, links with `target`, `download` or `rel="external"`, and file downloads are left to the browser.
 

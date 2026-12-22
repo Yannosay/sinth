@@ -16,7 +16,7 @@ const RUNNER = path.join(__dirname, "build-module-runner.js");
 const TIMEOUT = 120_000;
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
-export const GENERATED_FILE = /^([^_.].*\.(?!(?:d|test|spec)\.)[a-z0-9]+)\.(?:js|mjs|ts)$/i;
+export const GENERATED_FILE = /^([^_.].*\.(?!(?:d|test|spec|server)\.)[a-z0-9]+)\.(?:js|mjs|ts)$/i;
 
 export function runBuildModule(root: string, file: string, dev: boolean, loc?: Loc): BuildModuleResult {
   const dir = path.join(root, ".sinth", "build");

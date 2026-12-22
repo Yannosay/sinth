@@ -1,6 +1,6 @@
 declare module 'sinth-compiler' {
   export interface Diagnostic {
-    severity: 'error' | 'warning'
+    severity: 'error' | 'warning' | 'hint'
     code: string
     message: string
     loc?: { file: string; line: number; col: number; length?: number }

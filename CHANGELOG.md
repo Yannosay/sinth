@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.10.0
+
+Pages can now be rendered on the server for each visitor.
+
+- **Pages on request**: put `account.server.ts` with a `load` function next to `account.sinth`, and the server renders the page for each request, with the data in `data`. Sign-in, redirects, status codes, cookies and forms work without JavaScript in the browser. All other pages stay plain files. Runs with `sinth serve`, Cloudflare Pages and Workers, Vercel and Netlify. Guide: https://sinth.yannosay.com/docs/full-stack/pages-on-request
+- Pages on request are never cached unless you allow it, and never publicly when they set a cookie.
+- Types `PageLoad`, `PageContext` and `PageResponse` in `@yannosay/sinth/server`.
+- `sinth check` and the editor give a hint when a file uses the plain `Button`, `Select`, `Checkbox`, `Table` or `Kbd` although it imports other components from `sinth:ui` (W0311). `Html.Button` says that the plain element is meant. Hints never fail a build or `--max-warnings`.
+- Links inside the site show the right address after a redirect.
+
 ## 5.9.0
 
 Sinth for larger sites and stricter teams: content from anywhere, functions on more hosts, rules that the build enforces, and a `sinth:ui` that takes on your design.

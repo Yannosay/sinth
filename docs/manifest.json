@@ -201,27 +201,33 @@
           "description": "API routes and server code in functions/, from development to Cloudflare or your own server."
         },
         {
+          "slug": "pages-on-request",
+          "title": "Pages on request",
+          "order": 3,
+          "description": "Render a page on the server for each visitor, with sign-in, forms, status codes and cookies."
+        },
+        {
           "slug": "sessions",
           "title": "Sign-in and sessions",
-          "order": 3,
+          "order": 4,
           "description": "Keep visitors signed in with encrypted cookies and block requests from other websites."
         },
         {
           "slug": "live-data",
           "title": "Live data",
-          "order": 4,
+          "order": 5,
           "description": "Push updates from the server to every open page with channels and server-sent events."
         },
         {
           "slug": "environment",
           "title": "Environment variables",
-          "order": 5,
+          "order": 6,
           "description": "Public build-time variables for pages and secrets for server functions."
         },
         {
           "slug": "desktop",
           "title": "Desktop apps",
-          "order": 6,
+          "order": 7,
           "description": "Ship a Sinth project as a signed native app for Windows, macOS and Linux."
         }
       ]

@@ -19,7 +19,7 @@ Docs: https://sinth.yannosay.com/docs · All docs in one file: https://sinth.yan
 
 New files: `npx sinth new page <path>`, `npx sinth new component <Name>`.
 
-Element names like `Button`, `Input`, `Form` and `Link` are native HTML unless the file imports or defines a component with that name; there is no need to write `Html.Button` otherwise.
+Element names like `Button`, `Input`, `Form` and `Link` are native HTML unless the file imports or defines a component with that name; there is no need to write `Html.Button` otherwise. One exception: in a file that imports other `sinth:ui` components by name, a plain `Button`, `Select`, `Checkbox`, `Table` or `Kbd` gives hint W0311. Import the component, or write `Html.Button` if the plain element is meant.
 
 ## Write lean Sinth
 
@@ -53,7 +53,7 @@ Also:
 ## A page
 
 ```sinth
-import { Button, Field, toast } from "sinth:ui"
+import { Button, Checkbox, Field, toast } from "sinth:ui"
 
 title = "Todos"                          -- metadata, evaluated at build time
 
@@ -77,7 +77,7 @@ Main {
   Ul {
     for todo, i in todos {
       Li(class: { done: todo.done }) {
-        Label { Checkbox(model: todo.done) " " + todo.text }
+        Checkbox(label: todo.text, checked: todo.done)
         Button(variant: "ghost", size: "sm", ariaLabel: "Remove", onClick: todos.splice(i, 1)) { "×" }
       }
     } else {
