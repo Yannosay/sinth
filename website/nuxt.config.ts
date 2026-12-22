@@ -28,7 +28,9 @@ const highlightedSamples = {
     const [file, query] = id.split('?')
     if (query !== 'highlight' || !file) return
     const language = file.split('.').at(-2) ?? 'plaintext'
-    return `export default ${JSON.stringify(hljs.highlight(readFileSync(file, 'utf-8').trimEnd(), { language }).value)}`
+    const lines = hljs.highlight(readFileSync(file, 'utf-8').trimEnd(), { language }).value.split(/\r?\n/)
+    const html = lines.length === 1 ? lines[0] : lines.map((line, i) => `<span class="line" style="--line:${i}">${line}</span>`).join('')
+    return `export default ${JSON.stringify(html)}`
   }
 }
 

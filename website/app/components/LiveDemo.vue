@@ -5,7 +5,8 @@
         <span class="wire__line" />
         <span v-for="pulse in pulses" :key="pulse.id" class="wire__pulse" :class="{ 'wire__pulse--back': pulse.from === 1 }" />
       </div>
-      <section class="window" :aria-label="visitor.name">
+      <section v-reveal="{ from: index ? 'right' : 'left' }" class="window" :aria-label="visitor.name">
+        <span v-if="visitor.received" :key="visitor.received" class="window__glow" aria-hidden="true" />
         <header class="window__bar">
           <span>{{ visitor.name }}</span>
           <button type="button" class="window__button" @click="order(index)">Place order</button>
@@ -27,13 +28,13 @@ import { onBeforeUnmount, reactive } from 'vue'
 interface Order { id: number; title: string }
 
 const TITLES = ['Desk lamp', 'Coffee beans', 'Notebook', 'Headphones', 'Plant pot', 'Backpack']
-const TRAVEL_MS = 480
+const TRAVEL_MS = 560
 const VISIBLE = 4
 
 const first: Order[] = [{ id: 1042, title: 'Backpack' }, { id: 1041, title: 'Plant pot' }]
 const visitors = reactive([
-  { name: 'Visitor in Berlin', orders: [...first] },
-  { name: 'Visitor in Tokyo', orders: [...first] }
+  { name: 'Visitor in Berlin', orders: [...first], received: 0 },
+  { name: 'Visitor in Tokyo', orders: [...first], received: 0 }
 ])
 const pulses = reactive<{ id: number; from: number }[]>([])
 const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -50,11 +51,19 @@ function order(from: number): void {
   const item = { id, title: TITLES[(id - 1043) % TITLES.length] ?? 'Order' }
   add(from, item)
   pulses.push({ id, from })
+  after(TRAVEL_MS, () => {
+    add(1 - from, item)
+    const receiver = visitors[1 - from]
+    if (receiver) receiver.received = id
+  })
+  after(TRAVEL_MS * 2, () => { pulses.splice(pulses.findIndex(p => p.id === id), 1) })
+}
+
+function after(ms: number, run: () => void): void {
   const timer = setTimeout(() => {
     timers.delete(timer)
-    pulses.splice(pulses.findIndex(p => p.id === id), 1)
-    add(1 - from, item)
-  }, TRAVEL_MS)
+    run()
+  }, ms)
   timers.add(timer)
 }
 
@@ -73,12 +82,26 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
 }
 
 .window {
+  position: relative;
   height: 13.6rem;
   overflow: hidden;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+.window__glow {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  animation: glow 0.7s ease-out;
+}
+
+@keyframes glow { from { opacity: 1; } }
 
 .window__bar {
   display: flex;
@@ -98,11 +121,12 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
   background: var(--accent);
   border: 0;
   border-radius: 6px;
+  box-shadow: 0 2px 0 #7d4bb0;
   cursor: pointer;
-  transition: background-color 0.12s, transform 0.2s var(--ease-out);
+  transition: background-color 0.12s, transform 0.25s var(--spring), box-shadow 0.25s var(--spring);
 
   &:hover { background: var(--accent-soft); }
-  &:active { transform: scale(0.95); transition-duration: 0.12s, 0.05s; }
+  &:active { transform: translateY(2px); box-shadow: 0 0 0 #7d4bb0; transition-duration: 0.05s; }
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 
@@ -144,18 +168,19 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
   height: 11px;
   border-radius: 50%;
   background: var(--accent);
-  animation: travel 0.48s cubic-bezier(0.5, 0, 0.3, 1) both;
+  animation: travel 0.56s cubic-bezier(0.45, 0, 0.35, 1) both, pulse 0.56s linear both;
 }
 
 .wire__pulse--back { animation-direction: reverse; }
 
-@keyframes travel { to { transform: translateY(100cqh); } }
+@keyframes travel { from { translate: 0 6px; } to { translate: 0 calc(100cqh - 6px); } }
+@keyframes pulse { 0%, 100% { scale: 0; } 22%, 78% { scale: 1; } }
 
 @media (min-width: 700px) {
   .wire { height: auto; }
   .wire__line { inset: 50% 0 auto; border-left: 0; border-top: 1px dashed var(--line-strong); }
-  .wire__pulse { top: calc(50% - 5px); left: -5px; animation-name: travel-x; }
+  .wire__pulse { top: calc(50% - 5px); left: -5px; animation-name: travel-x, pulse; }
 }
 
-@keyframes travel-x { to { transform: translateX(100cqw); } }
+@keyframes travel-x { from { translate: 6px 0; } to { translate: calc(100cqw - 6px) 0; } }
 </style>

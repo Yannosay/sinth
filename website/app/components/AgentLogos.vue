@@ -1,7 +1,7 @@
 <template>
   <div class="agent-logos">
     <ul class="agent-logos__row" aria-label="Coding agents that can use the Sinth skill">
-      <li v-for="agent in agents" :key="agent.name" class="agent-logos__item">
+      <li v-for="(agent, i) in agents" :key="agent.name" v-reveal="{ delay: i * 60 }" class="agent-logos__item">
         <svg v-if="agent.path" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path :d="agent.path" :fill="agent.color ?? 'currentColor'" /></svg>
         <span>{{ agent.name }}</span>
       </li>

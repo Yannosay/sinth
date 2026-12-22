@@ -27,7 +27,7 @@ defineProps({
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.7rem 1.15rem;
+  padding: 0.75rem 1.25rem;
   border-radius: 7px;
   font-family: var(--font-sans);
   font-size: 0.95rem;
@@ -38,15 +38,22 @@ defineProps({
   text-decoration: none;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.2s var(--ease-out);
+  box-shadow: 0 3px 0 var(--edge);
+  transition: background-color 0.15s, border-color 0.15s, transform 0.3s var(--spring), box-shadow 0.3s var(--spring);
   user-select: none;
   -webkit-user-select: none;
   white-space: nowrap;
 }
 
+.si-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 var(--edge);
+}
+
 .si-btn:active {
-  transform: scale(0.96);
-  transition-duration: 0.12s, 0.12s, 0.12s, 0.05s;
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--edge);
+  transition-duration: 0.05s;
 }
 
 .si-btn:focus-visible {
@@ -55,6 +62,7 @@ defineProps({
 }
 
 .si-btn--filled {
+  --edge: #a497b5;
   background: var(--fg);
   color: var(--bg);
   border-color: var(--fg);
@@ -66,17 +74,19 @@ defineProps({
 }
 
 .si-btn--ghost {
-  background: transparent;
+  --edge: #100c17;
+  background: #2c2239;
   color: var(--fg);
-  border-color: var(--line-strong);
+  border-color: #44365a;
 }
 
 .si-btn--ghost:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.24);
+  background: #37294a;
+  border-color: #5a4775;
 }
 
 .si-btn--accent {
+  --edge: #7d4bb0;
   background: var(--accent);
   color: var(--bg);
   border-color: var(--accent);

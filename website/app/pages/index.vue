@@ -32,7 +32,7 @@
 
     <section class="band band--raised" aria-labelledby="live-heading">
       <div class="live">
-        <div class="intro">
+        <div v-reveal class="intro">
           <h2 id="live-heading" class="heading">Changes reach every open page</h2>
           <p class="body">
             A server route publishes to a channel, and each visitor sees the update without reloading. It needs no
@@ -49,13 +49,13 @@
           </p>
         </div>
         <LiveDemo />
-        <p class="live__note">Place an order in either window. The demo is simulated in your browser; this is the code behind it:</p>
+        <p v-reveal class="live__note">Place an order in either window. The demo is simulated in your browser; this is the code behind it:</p>
         <div class="live__code">
-          <figure>
+          <figure v-reveal>
             <figcaption>functions/api/orders.ts</figcaption>
             <pre tabindex="0"><code v-html="ordersServer" /></pre>
           </figure>
-          <figure>
+          <figure v-reveal="{ delay: 120 }">
             <figcaption>pages/orders.sinth</figcaption>
             <pre tabindex="0"><code v-html="ordersPage" /></pre>
           </figure>
@@ -65,30 +65,25 @@
 
     <section class="band" aria-labelledby="stack-heading">
       <div class="stack">
-        <div class="intro">
+        <div v-reveal class="intro">
           <h2 id="stack-heading" class="heading">What comes with it</h2>
           <p class="body">
             Parts you would otherwise pick, connect and update one by one. Here they share one version and one compiler.
           </p>
         </div>
-        <dl class="stack__list">
-          <div v-for="row in stack" :key="row.need" class="stack__row">
-            <dt><NuxtLink :to="row.href">{{ row.need }}</NuxtLink></dt>
-            <dd>{{ row.how }}</dd>
-          </div>
-        </dl>
+        <FeatureCards />
       </div>
     </section>
 
     <section class="band" aria-labelledby="agents-heading">
       <div class="agents__container intro">
-        <h2 id="agents-heading" class="heading">Built for working with AI agents</h2>
-        <p class="body">
+        <h2 id="agents-heading" v-reveal class="heading">Built for working with AI agents</h2>
+        <p v-reveal class="body">
           A Sinth page is one short file with its markup, state and styles, so an agent reads less and changes less.
           The compiler checks every edit and returns machine-readable fixes, and the Sinth skill teaches the agent to
           build with <code>sinth:ui</code> instead of piling up custom code.
         </p>
-        <div class="agents__install">
+        <div v-reveal class="agents__install">
           <CopyCommand :command="skillCommand" :html="skillHtml" />
           <p class="agents__or">in a Sinth project, or paste this into your agent:</p>
           <AgentPrompt class="agents__prompt" />
@@ -100,7 +95,7 @@
 
     <section class="band band--raised" aria-labelledby="ide-heading">
       <div class="ide-section__container">
-        <div class="ide-section__text">
+        <div v-reveal="{ from: 'left' }" class="ide-section__text">
           <h2 id="ide-heading" class="heading">Sinth IDE</h2>
           <p class="body">
             A desktop editor made for Sinth. Open a folder and press Run: the page appears in a built-in preview next to
@@ -119,15 +114,15 @@
           </div>
           <p class="ide-section__note">Free and open source. Feedback is welcome on GitHub.</p>
         </div>
-        <IdeShowcase class="ide-section__shot" />
+        <IdeShowcase v-reveal="{ from: 'tilt' }" class="ide-section__shot" />
       </div>
     </section>
 
     <section class="band" aria-labelledby="start-heading">
       <div class="start__container intro">
-        <h2 id="start-heading" class="heading">Start in a minute</h2>
-        <pre class="start__commands"><code v-html="startHtml" /></pre>
-        <p class="body">
+        <h2 id="start-heading" v-reveal class="heading">Start in a minute</h2>
+        <pre v-reveal class="start__commands"><code v-html="startHtml" /></pre>
+        <p v-reveal class="body">
           Needs Node.js 18.17 or newer. Works with the <a href="https://github.com/Yannosay/sinth/releases/latest" target="_blank" rel="noopener">VS Code extension</a>
           and <a href="https://github.com/Yannosay/sinth-ide/releases/latest" target="_blank" rel="noopener">Sinth IDE</a>.
         </p>
@@ -139,6 +134,7 @@
 <script setup lang="ts">
 import UiButton from '~/components/ui/Button.vue'
 import CopyCommand from '~/components/ui/CopyCommand.vue'
+import FeatureCards from '~/components/FeatureCards.vue'
 import LiveDemo from '~/components/LiveDemo.vue'
 import SinthLogo from '~/components/SinthLogo.vue'
 import SinthPlayground from '~/components/playground/SinthPlayground.vue'
@@ -153,19 +149,6 @@ import startHtml from '~~/samples/start.sh.txt?highlight'
 
 const installCommand = 'npx @yannosay/sinth create my-site'
 const skillCommand = 'npx sinth skill'
-const stack = [
-  { need: 'Reactive components', how: 'Assign to a variable and only the affected parts of the page update.', href: '/docs/language/variables' },
-  { need: 'Type checking', how: 'Unknown names, wrong types and missing parameters are errors that say how to fix them.', href: '/docs/reference/errors' },
-  { need: 'Routing', how: 'Each file in pages/ is a prerendered page. Links load the next one without a reload.', href: '/docs/getting-started/pages-and-routing' },
-  { need: 'Component library', how: '30 accessible components for forms, tables, dialogs and menus, in light and dark.', href: '/docs/components/sinth-ui' },
-  { need: 'Server routes', how: 'Files in functions/ answer requests with the standard Fetch API.', href: '/docs/full-stack/functions' },
-  { need: 'Data loading', how: 'Loading states, retries, timeouts and stale answers are handled for you.', href: '/docs/full-stack/data-fetching' },
-  { need: 'Search and sharing', how: 'Meta tags, sitemap, structured data and llms.txt come from the page itself.', href: '/docs/production/seo' },
-  { need: 'Security', how: 'Escaped output, checked URLs, a Content Security Policy and headers are on by default.', href: '/docs/production/security' },
-  { need: 'Deploys', how: 'One command for Cloudflare, Vercel and Netlify, or a server you run yourself.', href: '/docs/production/deploy' },
-  { need: 'Desktop apps', how: 'The same project as an installer for Windows, macOS and Linux.', href: '/docs/full-stack/desktop' }
-]
-
 const demoCode = `var str name = "world"
 var num count = 0
 
@@ -241,6 +224,16 @@ useHead({
   align-items: center;
   text-align: center;
 }
+
+.hero__title, .hero__tagline, .hero__cta, .hero__text > .command, .hero__demo { animation: hero-in 0.8s var(--ease-out) backwards; }
+.hero__title { animation-name: hero-title; }
+.hero__tagline { animation-delay: 0.08s; }
+.hero__cta { animation-delay: 0.16s; }
+.hero__text > .command { animation-delay: 0.24s; }
+.hero__demo { animation-duration: 1.1s; animation-delay: 0.3s; }
+
+@keyframes hero-title { from { transform: translateY(28px); } }
+@keyframes hero-in { from { opacity: 0; transform: translateY(36px); } }
 
 .hero__logo { width: min(100%, 25rem); }
 
@@ -370,40 +363,6 @@ useHead({
 }
 
 .stack { @include page.container; }
-
-.stack__list {
-  margin-top: 2.5rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
-  gap: 0 4rem;
-}
-
-.stack__row {
-  position: relative;
-  display: grid;
-  gap: 0.15rem 1.5rem;
-  padding: 1rem 0;
-  border-top: 1px solid var(--line);
-
-  @media (min-width: 560px) { grid-template-columns: 11.5rem 1fr; }
-
-  dt { font-weight: 600; }
-  dt a { color: var(--accent-soft); text-underline-offset: 0.2em; }
-  dt a::after { content: ''; position: absolute; inset: 0; }
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset: -1px 0 auto;
-    height: 1px;
-    background: var(--accent);
-    transform: scaleX(0);
-    transform-origin: left;
-    transition: transform 0.4s var(--ease-out);
-  }
-
-  &:is(:hover, :focus-within)::before { transform: none; }
-}
 
 .agents__container, .start__container {
   @include page.container;

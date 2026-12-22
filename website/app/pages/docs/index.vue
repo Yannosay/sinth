@@ -15,7 +15,7 @@
     <p v-else-if="sections.length === 0" class="docs-index__state">Documentation is being written.</p>
 
     <div v-else class="docs-index__sections">
-      <section v-for="section in sections" :key="section.slug" class="docs-section">
+      <section v-for="section in sections" :key="section.slug" v-reveal class="docs-section">
         <h2 class="docs-section__title">{{ section.title }}</h2>
         <ul class="docs-section__pages">
           <li v-for="page in section.pages" :key="page.slug">

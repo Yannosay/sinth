@@ -1,0 +1,10 @@
+computed num total = price * quantity
+import { Button, Toggle } from "sinth:ui"
+var num total = "12" -- E0403
+pages/blog/[slug].sinth
+functions/api/orders.ts
+var obj u = query("/api/me")
+description = "Open orders"
+Paragraph { comment.text }
+npx sinth deploy
+npx sinth desktop build
