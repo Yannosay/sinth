@@ -1,24 +1,24 @@
 <template>
-  <div class="facet">
-    <div class="facet__controls">
+  <div class="looks">
+    <div class="looks__controls">
       <UiSegmented v-model="look" label="Look" :options="LOOKS" />
-      <button type="button" class="facet__mode" :aria-pressed="dark" @click="dark = !dark">Dark</button>
+      <button type="button" class="looks__mode" :aria-pressed="dark" @click="dark = !dark">Dark</button>
     </div>
-    <div class="facet__controls">
-      <div class="facet__colors" role="group" aria-label="Your color">
+    <div class="looks__controls">
+      <div class="looks__colors" role="group" aria-label="Your color">
         <button
-          v-for="color in COLORS" :key="color.name" type="button" class="facet__color" :style="{ '--swatch': color.value || '#1756b8' }"
+          v-for="color in COLORS" :key="color.name" type="button" class="looks__color" :style="{ '--swatch': color.value || '#1756b8' }"
           :aria-label="color.name" :aria-pressed="accent === color.value" @click="accent = color.value"
         />
-        <label class="facet__own" :class="{ 'facet__own--on': !COLORS.some(c => c.value === accent) }">Your color
+        <label class="looks__own" :class="{ 'looks__own--on': !COLORS.some(c => c.value === accent) }">Your color
           <input type="color" :value="accent || '#1756b8'" @input="pick">
         </label>
       </div>
       <UiSegmented v-model="radius" label="Corners" :options="CORNERS" />
     </div>
-    <iframe ref="frame" class="facet__stage" src="/demo/" title="An app made with sinth:ui, to try the looks" loading="lazy" @load="send" />
-    <p class="facet__line"><code>{{ config }}</code></p>
-    <p class="facet__note" aria-live="polite">{{ current }} <NuxtLink to="/docs/components/sinth-ui#your-own-design">Everything you can change</NuxtLink></p>
+    <iframe ref="frame" class="looks__stage" src="/demo/" title="An app made with sinth:ui, to try the looks" loading="lazy" @load="send" />
+    <p class="looks__line"><code>{{ config }}</code></p>
+    <p class="looks__note" aria-live="polite">{{ current }} <NuxtLink to="/docs/components/sinth-ui#your-own-design">Everything you can change</NuxtLink></p>
   </div>
 </template>
 
@@ -27,8 +27,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import UiSegmented from '~/components/ui/Segmented.vue'
 
 const LOOKS = [
+  { id: 'clear', label: 'Clear', text: 'The standard look: thin, bright glass with round corners.' },
   { id: 'facet', label: 'Facet', text: 'Glass only where something floats. Tables, forms and dialogs stay solid.' },
-  { id: 'clear', label: 'Clear', text: 'Thin glass with large round corners, dialogs included.' },
   { id: 'frosted', label: 'Frosted', text: 'Thick, milky glass, dialogs included.' },
   { id: 'plain', label: 'Plain', text: 'Solid surfaces, for tools where nothing should shine through.' }
 ] as const
@@ -42,7 +42,7 @@ const COLORS = [
 ]
 const CORNERS = [{ id: '0', label: 'Square' }, { id: '', label: 'Soft' }, { id: '14px', label: 'Round' }]
 
-const look = ref<string>('facet')
+const look = ref<string>('clear')
 const accent = ref('')
 const radius = ref('')
 const theme = computed(() => ({ ...(accent.value && { accent: accent.value }), ...(radius.value && { radius: radius.value }) }))
@@ -63,7 +63,7 @@ function send(): void {
 }
 
 function onMessage(event: MessageEvent<{ stage?: string }>): void {
-  if (event.source === frame.value?.contentWindow && event.data?.stage === 'ready' && (dark.value || look.value !== 'facet' || accent.value || radius.value)) send()
+  if (event.source === frame.value?.contentWindow && event.data?.stage === 'ready' && (dark.value || look.value !== 'clear' || accent.value || radius.value)) send()
 }
 
 watch([look, dark, theme], send)
@@ -72,9 +72,9 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
 </script>
 
 <style lang="scss" scoped>
-.facet { margin-top: 2.25rem; text-align: center; }
+.looks { margin-top: 2.25rem; text-align: center; }
 
-.facet__controls {
+.looks__controls {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -82,7 +82,7 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   margin-bottom: 1.25rem;
 }
 
-.facet__mode {
+.looks__mode {
   min-height: 2.6rem;
   padding: 0 1rem;
   font-size: 0.97rem;
@@ -99,9 +99,9 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 
-.facet__colors { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35rem; }
+.looks__colors { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35rem; }
 
-.facet__color {
+.looks__color {
   width: 2.6rem;
   height: 2.6rem;
   padding: 0;
@@ -117,7 +117,7 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 }
 
-.facet__own {
+.looks__own {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -136,7 +136,7 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   input { width: 2rem; height: 1.7rem; padding: 0; background: none; border: 0; cursor: pointer; }
 }
 
-.facet__stage {
+.looks__stage {
   display: block;
   width: 100%;
   height: clamp(32rem, 62vh, 40rem);
@@ -146,6 +146,6 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   box-shadow: 0 0 0 1px var(--line-strong), 0 40px 80px -40px #000;
 }
 
-.facet__line { margin-top: 1.5rem; font-family: var(--font-mono); font-size: 1rem; color: var(--accent-bright); overflow-wrap: anywhere; }
-.facet__note { margin-top: 0.5rem; a { color: var(--accent-soft); } }
+.looks__line { margin-top: 1.5rem; font-family: var(--font-mono); font-size: 1rem; color: var(--accent-bright); overflow-wrap: anywhere; }
+.looks__note { margin-top: 0.5rem; a { color: var(--accent-soft); } }
 </style>

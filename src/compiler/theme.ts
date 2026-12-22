@@ -30,7 +30,7 @@ export const UI_TOKENS = [
   ...Object.keys(UI_COLORS.light),
   "--ui-accent", "--ui-accent-hover", "--ui-accent-text", "--ui-accent-strong", "--ui-success", "--ui-warning", "--ui-danger", "--ui-info", "--ui-overlay",
   "--ui-radius", "--ui-radius-lg", "--ui-button-radius", "--ui-field-radius", "--ui-card-radius", "--ui-toggle-radius", "--ui-border-width",
-  "--ui-control", "--ui-space", "--ui-width", "--ui-edge", "--ui-ring", "--ui-shadow", "--ui-shadow-lg", "--ui-card-shadow",
+  "--ui-control", "--ui-space", "--ui-width", "--ui-ring", "--ui-shadow", "--ui-shadow-lg", "--ui-card-shadow",
   "--ui-font", "--ui-heading-font", "--ui-mono", "--ui-text-size", "--ui-weight", "--ui-heading-weight", "--ui-ease",
   "--ui-glass", "--ui-glass-line", "--ui-glass-rim", "--ui-glass-fill", "--ui-glass-opacity", "--ui-glass-blur", "--ui-glass-saturate", "--ui-glass-radius", "--ui-glass-radius-sm",
 ];

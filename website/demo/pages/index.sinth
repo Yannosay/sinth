@@ -24,7 +24,7 @@ function clamp(num value, num limit) -> num {
 }
 
 onMount {
-  return stage({ plain: "", facet: facet + glass + fallback, clear: glass + clear + dialogs + fallback, frosted: frosted + glass + dialogs + fallback }, "facet")
+  return stage({ plain: "", facet: facet + glass + fallback, clear: glass + clear + dialogs + fallback, frosted: frosted + glass + dialogs + fallback }, "clear")
 }
 onMount { return draggable(area, (dx, dy) => { x = clamp(x + dx, 260 * zoom); y = clamp(y + dy, 120 * zoom) }) }
 
@@ -82,8 +82,7 @@ style {
   .tour { position: "absolute"; left: "clamp(1rem, 4vw, 2.5rem)"; top: "6rem"; width: "min(19rem, calc(100% - 2rem))" }
   .tour p { margin: "0 0 0.9rem" }
   .tour__actions { display: "flex"; gap: "0.5rem"; marginTop: "1.1rem" }
-  .zoom { position: "absolute"; right: "clamp(1rem, 4vw, 2.5rem)"; bottom: "1.5rem" }
+  .zoom { position: "absolute"; right: "clamp(1rem, 4vw, 2.5rem)"; bottom: "5.5rem" }
   .zoom .ui-panel { padding: "0"; display: "grid" }
   .zoom button { width: "2.75rem"; height: "2.75rem"; font: "inherit"; fontSize: "1.35rem"; color: "var(--ui-text)"; background: "none"; border: "0"; cursor: "pointer"; &:disabled { opacity: "0.4"; cursor: "default" } }
-  @media (max-width: 600px) { .zoom { bottom: "5.5rem" } }
 }

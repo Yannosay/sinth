@@ -37,7 +37,7 @@ Sinth for larger sites and stricter teams: content from anywhere, functions on m
 - **Your own design for `sinth:ui`**: `"ui": { "theme": { "accent": "#ffd400" } }`. From one brand color the compiler derives readable text, hover and link colors for light and dark mode. Corners, spacing, fonts, tinted grays, a light and dark switch and every single token can be set, too. Guide: https://sinth.yannosay.com/docs/components/sinth-ui#your-own-design
 - **`sinth:ui` has a neutral default design**: plain grays, one blue, the system font and flat buttons, instead of colors and details of its own. Your own tokens keep working. To keep the old colors, set `"accent": { "light": "#0b5a7a", "dark": "#7cc7e2" }` and `"neutral": "#4d8096"`.
 - Tokens set on a part of a page now reach focus rings and hover colors there. For this, `--ui-accent-hover` and `--ui-ring` have no default value any more: if your own CSS reads them, set them or add a fallback.
-- **Glass looks for `sinth:ui`**: `"ui": { "look": "facet" }` makes bars, menus, notifications and panels translucent, with CSS only and readable text over any background. `clear` and `frosted` go further. New projects from the starter template use `facet`; existing sites keep `plain`. Guide: https://sinth.yannosay.com/docs/components/sinth-ui#looks
+- **Glass looks for `sinth:ui`**: `"ui": { "look": "clear" }` gives bars, menus, notifications, panels and dialogs thin glass, with CSS only and readable text over any background. `frosted` is thicker, and `facet` keeps dialogs solid. New projects from the starter template use `clear`; existing sites keep `plain`. Guide: https://sinth.yannosay.com/docs/components/sinth-ui#looks
 - **`Panel`**: a surface for controls that float over a map or a picture.
 - Styles of `sinth:ui` components that a page does not use are left out.
 - Borders of form fields in `sinth:ui` have more contrast, at least 3:1.
@@ -56,6 +56,7 @@ Sinth for larger sites and stricter teams: content from anywhere, functions on m
 
 - The list of components (SBOM) attached to a release named the wrong packages.
 - Dev server: a changed start value, such as `var num count = 5` or an item in a list, shows up after saving instead of being replaced by the kept state.
+- The dark strip at the bottom of `sinth:ui` buttons is gone.
 - Dev server: changed text on pages that need no code of their own shows up after saving.
 
 ## 5.8.0

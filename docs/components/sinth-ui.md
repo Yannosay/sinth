@@ -68,7 +68,7 @@ Use the tokens in your own styles, such as `background: "var(--ui-surface)"`, an
 | Accent and status | `--ui-accent --ui-accent-text --ui-accent-hover --ui-accent-strong` (links, focus, thin lines) `--ui-success --ui-warning --ui-danger --ui-info` |
 | Corners and lines | `--ui-radius --ui-radius-lg --ui-button-radius --ui-field-radius --ui-card-radius --ui-toggle-radius --ui-border-width` |
 | Size | `--ui-control` (control height) `--ui-space` (factor for inner spacing) `--ui-width` (widest content) |
-| Depth | `--ui-shadow --ui-shadow-lg --ui-card-shadow --ui-ring` (focus ring) `--ui-edge` (lower edge of buttons) |
+| Depth | `--ui-shadow --ui-shadow-lg --ui-card-shadow --ui-ring` (focus ring) |
 | Type and motion | `--ui-font --ui-heading-font --ui-mono --ui-text-size --ui-weight --ui-heading-weight --ui-ease` |
 
 Tokens are CSS custom properties, so you can also set them in CSS, for the whole site or for one part of it. Everything inside follows, focus rings and hover colors included:
@@ -102,14 +102,14 @@ style {
 The library has four looks. They share all components, parameters and tokens, so you can change the look at any time without touching a page:
 
 ```json
-{ "ui": { "look": "facet" } }
+{ "ui": { "look": "clear" } }
 ```
 
 | `look` | |
 |---|---|
-| `plain` (default) | Solid surfaces with a border and a shadow |
-| `facet` | Glass for what floats over content: `Navbar`, `Dropdown`, notifications and `Panel`. Tables, forms, cards and dialogs stay solid. New projects from the starter template use it |
-| `clear` | Thin glass with large round corners, a floating bar and glass dialogs |
+| `plain` (without the setting) | Solid surfaces with a border and a shadow |
+| `clear` | The standard look of new projects from the starter template: thin, bright glass with round corners, a floating bar and glass dialogs |
+| `facet` | Glass for what floats over content: `Navbar`, `Dropdown`, notifications and `Panel`. Tables, forms, cards and dialogs stay solid |
 | `frosted` | Thick, milky glass, dialogs included |
 
 Existing sites keep `plain` until you set another look. Glass is made with CSS only and adds no JavaScript. The styles of the look are part of the shared stylesheet.

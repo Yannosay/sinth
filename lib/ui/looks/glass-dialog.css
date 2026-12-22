@@ -8,3 +8,5 @@
   box-shadow: inset 0 1px 0 var(--ui-glass-line), 0 0 0 1px var(--ui-glass-rim), 0 14px 34px -14px rgb(0 0 0 / 0.42);
 }
 .ui-modal__footer { background: none; }
+.ui-modal__dialog .ui-btn--secondary { background: var(--ui-glass-fill); border-color: transparent; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-glass-line) 60%, transparent); }
+.ui-modal__dialog .ui-btn--secondary:hover { background: color-mix(in srgb, var(--ui-text) 14%, transparent); }

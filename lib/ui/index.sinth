@@ -633,7 +633,6 @@ style global {
     --ui-control: "2.375rem"
     --ui-space: "1"
     --ui-width: "72rem"
-    --ui-edge: "transparent"
     --ui-shadow: "0 1px 2px rgb(0 0 0 / 0.08)"
     --ui-shadow-lg: "0 12px 32px -8px rgb(0 0 0 / 0.26)"
     --ui-card-shadow: "none"
@@ -725,7 +724,6 @@ style global {
   .ui-btn--sm { height: "1.875rem"; padding: "0 calc(0.65rem * var(--ui-space))"; fontSize: "0.8125rem" }
   .ui-btn--lg { height: "2.875rem"; padding: "0 calc(1.35rem * var(--ui-space))"; fontSize: "1rem" }
   .ui-btn--block { display: "flex"; width: "100%" }
-  .ui-btn--primary, .ui-btn--danger, .ui-btn--secondary { boxShadow: "inset 0 -2px 0 var(--ui-edge)"; &:active { boxShadow: "inset 0 1px 0 var(--ui-edge)"; paddingTop: "1px" } }
   .ui-btn--primary { background: "var(--ui-accent)"; color: "var(--ui-accent-text)" }
   .ui-btn--primary:hover { background: "var(--ui-accent-hover, color-mix(in srgb, var(--ui-accent) 84%, var(--ui-text)))" }
   .ui-btn--secondary { background: "var(--ui-elevated)"; color: "var(--ui-text)"; borderColor: "var(--ui-border-strong)" }
