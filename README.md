@@ -49,7 +49,7 @@ Requires Node.js 18.17 or newer.
 
 ```sinth
 -- components/TodoList.sinth
-import { Button, Field } from "sinth:ui"
+import { Button, Checkbox, Field } from "sinth:ui"
 
 component TodoList(str title = "Todos") {
   persist var obj[] todos = []
@@ -71,8 +71,7 @@ component TodoList(str title = "Todos") {
     Ul {
       for todo in todos {
         Li(class: { done: todo.done }) {
-          Checkbox(model: todo.done)
-          " " + todo.text
+          Checkbox(label: todo.text, checked: todo.done)
         }
       } else {
         Li { "Nothing to do." }

@@ -53,7 +53,7 @@ Also:
 ## A page
 
 ```sinth
-import { Button, Field, toast } from "sinth:ui"
+import { Button, Checkbox, Field, toast } from "sinth:ui"
 
 title = "Todos"                          -- metadata, evaluated at build time
 
@@ -77,7 +77,7 @@ Main {
   Ul {
     for todo, i in todos {
       Li(class: { done: todo.done }) {
-        Label { Checkbox(model: todo.done) " " + todo.text }
+        Checkbox(label: todo.text, checked: todo.done)
         Button(variant: "ghost", size: "sm", ariaLabel: "Remove", onClick: todos.splice(i, 1)) { "×" }
       }
     } else {
