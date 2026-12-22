@@ -49,7 +49,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  max-width: 90rem;
+  max-width: 84rem;
   margin: 0 auto;
   padding: 0 1.5rem;
   height: 3.75rem;

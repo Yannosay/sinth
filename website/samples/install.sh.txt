@@ -1,0 +1,1 @@
+npx @yannosay/sinth create my-site

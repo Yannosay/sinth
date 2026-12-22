@@ -1,0 +1,1 @@
+npx sinth skill

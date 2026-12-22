@@ -76,10 +76,6 @@ const sections = computed(() => data.value?.sections ?? [])
 </script>
 
 <style lang="scss" scoped>
-.docs-index {
-  max-width: 52rem;
-}
-
 .docs-index__header {
   margin-bottom: 3.5rem;
 }
@@ -128,6 +124,9 @@ const sections = computed(() => data.value?.sections ?? [])
 }
 
 .docs-section__pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  column-gap: 3rem;
   list-style: none;
   padding: 0;
   margin: 0;

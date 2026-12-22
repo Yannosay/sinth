@@ -14,7 +14,7 @@
             <UiButton href="/playground" :external="false" variant="ghost">Open the playground</UiButton>
           </div>
           <button type="button" class="command" :aria-label="`Copy: ${installCommand}`" @click="copyInstall">
-            <code>{{ installCommand }}</code>
+            <code v-html="installHtml" />
             <span class="command__hint">{{ copied ? 'Copied' : 'Copy' }}</span>
           </button>
         </div>
@@ -35,7 +35,7 @@
 
     <section class="band band--raised" aria-labelledby="live-heading">
       <div class="live">
-        <div>
+        <div class="intro">
           <h2 id="live-heading" class="heading">Changes reach every open page</h2>
           <p class="body">
             A server route publishes to a channel, and each visitor sees the update without reloading. It needs no
@@ -54,11 +54,11 @@
         <div class="live__code">
           <figure>
             <figcaption>functions/api/orders.ts</figcaption>
-            <pre tabindex="0"><code>{{ liveServer }}</code></pre>
+            <pre tabindex="0"><code v-html="ordersServer" /></pre>
           </figure>
           <figure>
             <figcaption>pages/orders.sinth</figcaption>
-            <pre tabindex="0"><code>{{ livePage }}</code></pre>
+            <pre tabindex="0"><code v-html="ordersPage" /></pre>
           </figure>
         </div>
       </div>
@@ -66,10 +66,12 @@
 
     <section class="band" aria-labelledby="stack-heading">
       <div class="stack">
-        <h2 id="stack-heading" class="heading">What comes with it</h2>
-        <p class="body">
-          Parts you would otherwise pick, connect and update one by one. Here they share one version and one compiler.
-        </p>
+        <div class="intro">
+          <h2 id="stack-heading" class="heading">What comes with it</h2>
+          <p class="body">
+            Parts you would otherwise pick, connect and update one by one. Here they share one version and one compiler.
+          </p>
+        </div>
         <dl class="stack__list">
           <div v-for="row in stack" :key="row.need" class="stack__row">
             <dt><NuxtLink :to="row.href">{{ row.need }}</NuxtLink></dt>
@@ -80,7 +82,7 @@
     </section>
 
     <section class="band" aria-labelledby="agents-heading">
-      <div class="agents__container">
+      <div class="agents__container intro">
         <h2 id="agents-heading" class="heading">Built for working with AI agents</h2>
         <p class="body">
           A Sinth page is one short file with its markup, state and styles, so an agent reads less and changes less.
@@ -89,7 +91,7 @@
         </p>
         <div class="agents__install">
           <button type="button" class="command" :aria-label="`Copy: ${skillCommand}`" @click="copySkill">
-            <code>{{ skillCommand }}</code>
+            <code v-html="skillHtml" />
             <span class="command__hint">{{ skillCopied ? 'Copied' : 'Copy' }}</span>
           </button>
           <p class="agents__or">in a Sinth project, or paste this into your agent:</p>
@@ -126,12 +128,9 @@
     </section>
 
     <section class="band" aria-labelledby="start-heading">
-      <div class="start__container">
+      <div class="start__container intro">
         <h2 id="start-heading" class="heading">Start in a minute</h2>
-        <pre class="start__commands"><code>npx @yannosay/sinth create my-site
-cd my-site
-npm install
-npm run dev</code></pre>
+        <pre class="start__commands"><code v-html="startHtml" /></pre>
         <p class="body">
           Needs Node.js 18.17 or newer. Works with the <a href="https://github.com/Yannosay/sinth/releases/latest" target="_blank" rel="noopener">VS Code extension</a>
           and <a href="https://github.com/Yannosay/sinth-ide/releases/latest" target="_blank" rel="noopener">Sinth IDE</a>.
@@ -149,6 +148,11 @@ import SinthPlayground from '~/components/playground/SinthPlayground.vue'
 import AgentPrompt from '~/components/AgentPrompt.vue'
 import AgentLogos from '~/components/AgentLogos.vue'
 import IdeShowcase from '~/components/IdeShowcase.vue'
+import ordersServer from '~~/samples/orders.ts.txt?highlight'
+import ordersPage from '~~/samples/orders.sinth.txt?highlight'
+import installHtml from '~~/samples/install.sh.txt?highlight'
+import skillHtml from '~~/samples/skill.sh.txt?highlight'
+import startHtml from '~~/samples/start.sh.txt?highlight'
 
 const installCommand = 'npx @yannosay/sinth create my-site'
 const skillCommand = 'npx sinth skill'
@@ -167,32 +171,6 @@ async function copyText(text: string, flag: typeof copied): Promise<void> {
 
 const copyInstall = (): Promise<void> => copyText(installCommand, copied)
 const copySkill = (): Promise<void> => copyText(skillCommand, skillCopied)
-
-const liveServer = `import { channel } from "@yannosay/sinth/server";
-
-const orders = channel("orders");
-
-export const onRequestGet = ({ request }) =>
-  orders.stream(request);
-
-export const onRequestPost = async ({ request }) => {
-  orders.publish(await request.json());
-  return new Response(null, { status: 204 });
-};`
-
-const livePage = `import { live } from "sinth:data"
-
-var obj[] orders = []
-
-onMount {
-  return live("/api/orders", (order) => {
-    orders.unshift(order)
-  })
-}
-
-Ul {
-  for order in orders { Li { order.title } }
-}`
 
 const stack = [
   { need: 'Reactive components', how: 'Assign to a variable and only the affected parts of the page update.', href: '/docs/language/variables' },
@@ -274,25 +252,21 @@ useHead({
   padding: clamp(2.5rem, 6vw, 5rem) 1.5rem clamp(3.5rem, 7vw, 6rem);
 }
 
-.hero__inner {
-  @include page.container;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 3rem;
-  align-items: center;
+.hero__inner { @include page.container; }
 
-  @media (min-width: 1100px) {
-    grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
-    gap: 4rem;
-  }
+.hero__text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
 
-.hero__logo { width: min(100%, 23rem); }
+.hero__logo { width: min(100%, 25rem); }
 
 .hero__title {
-  margin-top: 2rem;
+  margin-top: 1.75rem;
   font-family: var(--font-display);
-  font-size: clamp(1.6rem, 3vw, 2.15rem);
+  font-size: clamp(1.6rem, 3.4vw, 2.5rem);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -301,20 +275,22 @@ useHead({
 }
 
 .hero__tagline {
-  margin-top: 1.1rem;
-  max-width: 34rem;
+  margin-top: 1rem;
+  max-width: 41rem;
   font-size: 1.125rem;
   line-height: 1.6;
+  text-wrap: balance;
 }
 
 .hero__cta {
   margin-top: 1.75rem;
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.6rem;
 }
 
-.hero__demo { min-width: 0; }
+.hero__demo { margin-top: 3rem; }
 .hero__demo :deep(.playground) { height: 29rem; }
 
 @media (max-width: 899px) {
@@ -336,6 +312,7 @@ useHead({
 .hero__note {
   margin-top: 0.9rem;
   font-size: 0.95rem;
+  text-align: center;
   color: var(--fg-muted);
 
   a { color: var(--accent-soft); }
@@ -364,6 +341,12 @@ useHead({
 .band { padding: clamp(3.5rem, 7vw, 6rem) 1.5rem; }
 .band--raised { background: var(--bg-elevated); }
 
+.intro {
+  text-align: center;
+
+  .body { margin-inline: auto; text-wrap: balance; }
+}
+
 .heading {
   margin-bottom: 1rem;
   font-family: var(--font-display);
@@ -382,38 +365,34 @@ useHead({
 
   & + & { margin-top: 1rem; }
   a { color: var(--accent-soft); }
-  code { font-family: var(--font-mono); font-size: 0.88em; color: var(--accent-bright); }
+  code { font-family: var(--font-mono); font-size: 0.88em; color: var(--accent-bright); white-space: nowrap; }
 }
 
-.live {
-  @include page.container;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2.5rem;
-
-  @media (min-width: 1000px) {
-    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
-    gap: 4rem;
-  }
-}
+.live { @include page.container; }
 
 .live__links {
   margin-top: 1.5rem;
   display: flex;
+  justify-content: center;
   gap: 1.5rem;
 
   a { color: var(--accent-soft); }
 }
 
 .live__code {
-  min-width: 0;
+  margin-top: 2.5rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
+  gap: 1.5rem;
+
+  @media (min-width: 900px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  figure { display: flex; flex-direction: column; min-width: 0; }
 
   figcaption { margin-bottom: 0.4rem; font-size: 0.9rem; color: var(--fg-muted); }
 
   pre {
+    flex: 1;
     padding: 1rem 1.15rem;
     overflow-x: auto;
     background: var(--code-bg);
@@ -430,7 +409,7 @@ useHead({
 .stack { @include page.container; }
 
 .stack__list {
-  margin-top: 2rem;
+  margin-top: 2.5rem;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
   gap: 0 4rem;
@@ -449,11 +428,10 @@ useHead({
 }
 
 .agents__container, .start__container {
-  @include page.container-narrow;
-  max-width: 76rem;
+  @include page.container;
 }
 
-.agents__prompt { max-width: 44rem; margin: 1rem 0 0.25rem; }
+.agents__prompt { max-width: 44rem; margin: 1rem auto 0.25rem; text-align: left; }
 .agents__logos { margin-top: 2.5rem; }
 .agents__install { margin-top: 0.75rem; }
 .agents__or { margin-top: 1rem; }
@@ -462,11 +440,12 @@ useHead({
 .start__commands {
   width: fit-content;
   max-width: 100%;
-  margin: 0.5rem 0 1.5rem;
+  margin: 0.5rem auto 1.5rem;
   padding: 1rem 1.4rem;
   font-family: var(--font-mono);
   font-size: 0.92rem;
   line-height: 1.7;
+  text-align: left;
   color: var(--fg);
   background: var(--code-bg);
   border: 1px solid var(--line);

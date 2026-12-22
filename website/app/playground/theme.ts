@@ -17,8 +17,8 @@ export const editorTheme = [
     '.cm-error-line': { backgroundColor: 'rgba(248, 113, 113, 0.12)' }
   }, { dark: true }),
   syntaxHighlighting(HighlightStyle.define([
-    { tag: t.comment, color: '#6b6b78', fontStyle: 'italic' },
-    { tag: t.keyword, color: '#c084fc' },
+    { tag: t.comment, color: '#9488a6', fontStyle: 'italic' },
+    { tag: t.keyword, color: '#c792ff' },
     { tag: [t.typeName, t.className], color: '#7dd3fc' },
     { tag: t.propertyName, color: '#fbbf24' },
     { tag: [t.string, t.special(t.string)], color: '#86efac' },
@@ -28,6 +28,6 @@ export const editorTheme = [
     { tag: t.variableName, color: '#e4e4ea' },
     { tag: [t.tagName], color: '#7dd3fc' },
     { tag: [t.attributeName], color: '#fbbf24' },
-    { tag: [t.operator, t.punctuation], color: '#a1a1aa' }
+    { tag: [t.operator, t.punctuation], color: '#b0a6bd' }
   ]))
 ]

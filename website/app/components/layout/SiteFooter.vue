@@ -43,7 +43,7 @@ const currentYear = computed(() => new Date().getFullYear())
 }
 
 .site-footer__inner {
-  max-width: 90rem;
+  max-width: 84rem;
   margin: 0 auto;
   padding: 0 1.5rem;
 
@@ -55,7 +55,7 @@ const currentYear = computed(() => new Date().getFullYear())
 .site-footer__top {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1.75rem;
   padding-bottom: 2rem;
@@ -87,6 +87,7 @@ const currentYear = computed(() => new Date().getFullYear())
 .site-footer__nav {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 1.25rem;
   font-size: 0.9rem;
   flex-wrap: wrap;
@@ -105,9 +106,10 @@ const currentYear = computed(() => new Date().getFullYear())
 .site-footer__bottom {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  text-align: center;
   padding-top: 1.75rem;
 
   @media (min-width: 768px) {

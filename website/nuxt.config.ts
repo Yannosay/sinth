@@ -1,6 +1,10 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import hljs from 'highlight.js'
+import { registerSinthLanguage } from './server/utils/sinth-language'
+
+registerSinthLanguage(hljs)
 
 const siteUrl = 'https://sinth.yannosay.com'
 const sinthVersion = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf-8')) as { version: string }).version
@@ -15,6 +19,18 @@ function skillRoutes(dir: string, prefix = '/skills'): string[] {
   })
 }
 const description = 'Sinth is a compiled, type-checked language for websites and web apps: reactive components, file-based routing, prerendered pages, API routes, live updates and one-command deploys or self-hosting.'
+
+
+const highlightedSamples = {
+  name: 'sinth-highlighted-samples',
+  enforce: 'pre' as const,
+  load(id: string) {
+    const [file, query] = id.split('?')
+    if (query !== 'highlight' || !file) return
+    const language = file.split('.').at(-2) ?? 'plaintext'
+    return `export default ${JSON.stringify(hljs.highlight(readFileSync(file, 'utf-8').trimEnd(), { language }).value)}`
+  }
+}
 
 export default defineNuxtConfig({
   css: ['~/assets/css/main.scss'],
@@ -75,6 +91,7 @@ export default defineNuxtConfig({
   },
 
   vite: {
+    plugins: [highlightedSamples],
     worker: { format: 'es' }
   },
 

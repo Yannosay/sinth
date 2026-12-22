@@ -30,11 +30,27 @@ export const sinthLanguage: LanguageFn = (hljs: HLJSApi) => {
       { scope: 'meta', begin: /<[a-z][\w-]*-[\w-]*>/ },
       { scope: 'attr', begin: /\b[a-zA-Z_][\w-]*(?:\.[a-z]+)*(?=\s*:(?!:))/, relevance: 0 },
       { scope: 'title', begin: /\b[A-Z][a-zA-Z0-9]*\b/, relevance: 0 },
+      { scope: 'title.function', begin: new RegExp(`\\b(?!(?:${[...KEYWORDS, ...TYPES].join('|')})\\b)[a-z_]\\w*(?=\\()`), relevance: 0 },
       hljs.C_NUMBER_MODE
     ]
   }
 }
 
+const shellLanguage: LanguageFn = (hljs: HLJSApi) => ({
+  name: 'Shell',
+  aliases: ['sh', 'shell', 'powershell'],
+  contains: [
+    hljs.HASH_COMMENT_MODE,
+    hljs.QUOTE_STRING_MODE,
+    hljs.APOS_STRING_MODE,
+    { scope: 'title', begin: /^\s*[a-z][\w.-]*(?=\s|$)|(?<=(?:&&|\|)\s*)[a-z][\w.-]*/, relevance: 0 },
+    { scope: 'string', begin: /@[\w-]+\/[\w.@-]+/ },
+    { scope: 'attr', begin: /(?<=\s)--?[a-zA-Z][\w-]*/ },
+    { scope: 'variable', begin: /\$\w+/ }
+  ]
+})
+
 export function registerSinthLanguage(hljs: HLJSApi): void {
+  hljs.registerLanguage('bash', shellLanguage)
   if (!hljs.getLanguage('sinth')) hljs.registerLanguage('sinth', sinthLanguage)
 }
