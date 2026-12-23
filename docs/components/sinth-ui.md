@@ -5,7 +5,9 @@ description: The built-in component library.
 
 # The sinth:ui library
 
-`sinth:ui` ships with Sinth: 31 components and a `toast()` function for forms, overlays, data and layout, written in Sinth itself. Import single components, `import { Button, Field, Modal } from "sinth:ui"`, or all of them under one name, `import * as UI from "sinth:ui"`, and write `UI.Button`. The build is the same: only the components you use end up in it. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role, follows the system light or dark mode, and shares one set of sizes, so a page built only from `sinth:ui` looks finished without custom CSS. Out of the box it is deliberately plain, so that it can take on your design.
+`sinth:ui` ships with Sinth: 31 components and a `toast()` function for forms, overlays, data and layout, written in Sinth itself. Import single components, `import { Button, Field, Modal } from "sinth:ui"`, or all of them under one name, `import * as UI from "sinth:ui"`, and write `UI.Button`. The build is the same: only the components you use end up in it. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role and shares one set of sizes, so a page built only from `sinth:ui` looks finished without custom CSS.
+
+The library is dark unless you [choose another mode](#your-own-design), and new projects start with the glass look [Clear](#looks). Colors, corners, spacing and fonts are yours to set.
 
 ## Your own design
 
@@ -15,7 +17,7 @@ Set your design once in `sinth.config.json`. One color is enough:
 { "ui": { "theme": { "accent": "#ffd400" } } }
 ```
 
-Buttons use exactly this color; only a color too dark to see in dark mode is lightened there. The compiler derives the rest for light and dark mode: black or white text on it, the hover color, and a variant for links, focus rings and thin lines that is readable on your background. A yellow brand color therefore gives yellow buttons with black text, and dark yellow links.
+Buttons use exactly this color; only a color too dark to see in dark mode is lightened there. The compiler derives the rest for light and dark mode: black or white text on it, the hover color, and a variant for links, focus rings and thin lines that is readable on your background. A yellow brand color therefore gives yellow buttons with black text; links are yellow on dark pages and dark yellow on light ones.
 
 ```json
 {
@@ -52,11 +54,19 @@ With `"mode": "switch"`, set `data-theme` on the `<html>` element:
 ```sinth
 import { Toggle } from "sinth:ui"
 
-var bool dark = false persist
-watch dark { document.documentElement.dataset.theme = dark ? "dark" : "light" }
+persist var bool dark = true
+
+function applyTheme() {
+  document.documentElement.dataset.theme = dark ? "dark" : "light"
+}
+
+onMount { applyTheme() }
+watch dark { applyTheme() }
 
 Toggle(checked: dark, label: "Dark mode")
 ```
+
+`persist` remembers the choice in the visitor's browser.
 
 Use the tokens in your own styles, such as `background: "var(--ui-surface)"`, and they always match the library. In a project that uses `sinth:ui`, `dark { ... }` and `light { ... }` blocks in your styles follow a fixed `mode` too. With `auto` and `switch` they follow the visitor's system.
 
@@ -154,7 +164,7 @@ Inside a `Form`, every field, select and toggle takes its own row with even spac
 | Component | Parameters |
 |---|---|
 | `Modal` | `bind open`, `title`, `width`, `dismissible` (default true), `placement` (`center`, or `end` for a side panel); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
-| `Tabs` | `tabs` (labels), `bind selected` (index); slot: one element per tab, in order. Arrow keys, Home and End |
+| `Tabs` | `tabs` (labels), `bind selected` (index), `label` (name for screen readers); slot: one element per tab, in order. Arrow keys, Home and End |
 | `Accordion` | `title`, `open`; built on `<details>`, works without JavaScript |
 
 ## Data and navigation
@@ -212,7 +222,7 @@ Content(width: "sm") {
 
 ## Size
 
-Components you do not use are left out, however you import them: their JavaScript is removed from each page, and their styles from the stylesheet of the site. A `Button` adds almost nothing over a plain button; a page that uses all 31 components, markup included, ships about 14 kB of gzipped JavaScript. With all of them the stylesheet is 5.3 kB gzipped, and up to 1 kB more with a look and a theme; a site that only uses `Button` gets 1.5 kB. It is built once as a shared, content-hashed file (`_sinth/lib-<hash>.css`), so a site downloads it once no matter how many pages use the library. Pages that do not import `sinth:ui` do not load it.
+Components you do not use are left out, however you import them: their JavaScript is removed from each page, and their styles from the stylesheet of the site. A `Button` adds almost nothing over a plain button; a page that uses all 31 components, markup included, ships about 18 kB of gzipped JavaScript, Sinth's runtime included. With all of them the stylesheet is 5.5 kB gzipped, and up to 1 kB more with a look and a theme; a site that only uses `Button` gets 1.5 kB. It is built once as a shared, content-hashed file (`_sinth/lib-<hash>.css`), so a site downloads it once no matter how many pages use the library. Pages that do not import `sinth:ui` do not load it.
 
 ## Using a plain element inside a component
 

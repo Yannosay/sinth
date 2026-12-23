@@ -42,7 +42,7 @@ Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated -
 | Component | Parameters |
 |---|---|
 | `Modal` | `bind open`, `title`, `width`, `dismissible` (default true), `placement` (`center`, or `end` for a side panel); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
-| `Tabs` | `tabs` (labels), `bind selected` (index); slot: one element per tab, in order. Arrow keys, Home and End |
+| `Tabs` | `tabs` (labels), `bind selected` (index), `label`; slot: one element per tab, in order. Arrow keys, Home and End |
 | `Accordion` | `title`, `open`; built on `<details>`, works without JavaScript |
 
 ## Data and navigation
