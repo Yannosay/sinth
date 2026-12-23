@@ -22,7 +22,7 @@ export function compileFiles(files, options = {}) {
   const problem = options.theme && themeProblem(options.theme);
   if (problem) throw new TypeError(problem);
   const look = Object.hasOwn(looks, options.look ?? "") ? looks[options.look] : "";
-  return compile(files, { ...options, builtinStyles: { "sinth:ui": options.theme ? [look, themeCss(options.theme)].join("\\n") : look, ...options.builtinStyles }, builtins: { ...${builtins}, ...options.builtins } });
+  return compile(files, { uiMode: options.theme?.mode, ...options, builtinStyles: { "sinth:ui": options.theme ? [look, themeCss(options.theme)].join("\\n") : look, ...options.builtinStyles }, builtins: { ...${builtins}, ...options.builtins } });
 }
 `;
 

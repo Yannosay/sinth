@@ -6,7 +6,7 @@ Import what a file uses, `import { Button, Field, Modal } from "sinth:ui"`, or e
 { "ui": { "theme": { "accent": "#0a7d5a", "radius": "8px", "density": "normal", "font": "Inter, sans-serif" } } }
 ```
 
-Text, hover and link colors for light and dark mode are derived from `accent`. More options: `neutral` (tints the grays), `headingFont`, `monoFont`, `mode` (`auto` `light` `dark` `switch`; `switch` obeys `data-theme` on `<html>`) and `tokens` (`{ "--ui-button-radius": "99px" }`).
+Text, hover and link colors for light and dark mode are derived from `accent`. More options: `neutral` (tints the grays), `headingFont`, `monoFont`, `mode` (`dark` is the default, `light` `auto` `switch`; `dark { }` blocks in styles follow a fixed mode, `auto` follows the visitor's system, `switch` obeys `data-theme` on `<html>`) and `tokens` (`{ "--ui-button-radius": "99px" }`).
 
 Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated --ui-text --ui-muted --ui-border --ui-border-strong --ui-overlay --ui-accent --ui-accent-text --ui-accent-hover --ui-accent-strong --ui-success --ui-warning --ui-danger --ui-info --ui-radius --ui-radius-lg --ui-button-radius --ui-field-radius --ui-card-radius --ui-toggle-radius --ui-border-width --ui-control --ui-space --ui-width --ui-shadow --ui-shadow-lg --ui-card-shadow --ui-ring --ui-font --ui-heading-font --ui-mono --ui-text-size --ui-weight --ui-heading-weight --ui-ease`. Use them in your own styles too. `class` and `style` on a component go to its root element.
 

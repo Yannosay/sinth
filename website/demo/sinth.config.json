@@ -1,5 +1,6 @@
 {
   "platform": "static",
+  "ui": { "theme": { "mode": "auto" } },
   "outDir": "../public/demo",
   "base": "/demo/",
   "router": false,

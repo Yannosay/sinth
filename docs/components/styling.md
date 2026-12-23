@@ -47,6 +47,7 @@ Rules:
 - Pseudo shorthands: `onHover onFocus onActive onVisited onChecked onDisabled onEnabled onRequired onOptional onValid onInvalid onPlaceholderShown onFocusWithin onFocusVisible onFirst onLast onFirstOfType onLastOfType onEmpty onTarget onLink onOpen`.
 - Pseudo-element shorthands: `before after placeholder selection firstLine firstLetter marker backdrop`.
 - Media shorthands: `dark light reducedMotion print mobile tablet desktop`, and `media(minWidth: "800px", orientation: "landscape")`.
+- `dark` and `light` follow the visitor's system. In a project that uses `sinth:ui`, they follow [its `mode`](sinth-ui.md#your-own-design) when that is `dark` (the default) or `light`.
 - All CSS at-rules work: `@keyframes`, `@font-face`, `@supports`, `@container`, `@layer`.
 
 ## Scoping

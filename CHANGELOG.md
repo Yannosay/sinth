@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.10.1
+
+- **`sinth:ui` is dark by default.** Before, it followed the visitor's system. Set `"ui": { "theme": { "mode": "auto" } }` to get that back, or `"light"` for a site that is always light.
+- In projects with `sinth:ui`, `dark { }` and `light { }` in your own styles follow the mode when it is fixed, so your styles and the library always match.
+
 ## 5.10.0
 
 Pages can now be rendered on the server for each visitor.

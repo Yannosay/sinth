@@ -106,7 +106,7 @@
                 "font": { "type": "string" },
                 "headingFont": { "type": "string" },
                 "monoFont": { "type": "string" },
-                "mode": { "enum": ["auto", "light", "dark", "switch"], "default": "auto", "description": "auto: the visitor's system. switch: the system, or data-theme on <html>" },
+                "mode": { "enum": ["auto", "light", "dark", "switch"], "default": "dark", "description": "dark or light: always. auto: the visitor's system. switch: the system, or data-theme on <html>" },
                 "tokens": { "type": "object", "description": "Single --ui-* properties, as a value or { light, dark }", "propertyNames": { "pattern": "^--ui-" }, "additionalProperties": { "oneOf": [{ "type": "string" }, { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "light": { "type": "string" }, "dark": { "type": "string" } } }] } }
               }
             } }

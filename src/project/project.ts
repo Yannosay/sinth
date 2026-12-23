@@ -1,5 +1,5 @@
 import { lookStyles } from "../compiler/looks";
-import { themedCss } from "../compiler/theme";
+import { pageMode, themedCss } from "../compiler/theme";
 import * as fs from "fs";
 import * as path from "path";
 import { createRequire } from "module";
@@ -426,7 +426,7 @@ export class Project {
   /** The styles of a compiled file. For sinth:ui they include the look chosen in the config. */
   css(file: string): string {
     const css = this.compile(file).css;
-    if (path.resolve(file) !== UI_LIBRARY_PATH) return css;
+    if (path.resolve(file) !== UI_LIBRARY_PATH) return this.compiled.has(UI_LIBRARY_PATH) ? pageMode(css, this.config.ui.theme.mode) : css;
     const look = lookStyles(this.config.ui.look).map(name => fs.readFileSync(path.join(LIB_ROOT, "ui", "looks", name + ".css"), "utf-8")).join("\n");
     return themedCss(css, look, this.config.ui.theme);
   }

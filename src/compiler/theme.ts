@@ -13,7 +13,7 @@ export interface UiTheme {
   font?: string;
   headingFont?: string;
   monoFont?: string;
-  /** "auto" follows the visitor's system, "switch" also obeys `data-theme` on `<html>`. */
+  /** "dark" unless set. "auto" follows the visitor's system, "switch" also obeys `data-theme` on `<html>`. */
   mode?: "auto" | "light" | "dark" | "switch";
   /** Single tokens, e.g. { "--ui-button-radius": "99px" }, as one value or per mode. */
   tokens?: Record<string, ByMode<string>>;
@@ -151,7 +151,7 @@ export function themeCss(theme: UiTheme): string {
 const DARK = /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^{}]*)\}\s*\}/g;
 
 /** Rewrites the dark values of the library for a fixed mode, or for a switch on the page. */
-export function applyMode(css: string, mode: UiTheme["mode"] = "auto"): string {
+export function applyMode(css: string, mode: UiTheme["mode"] = "dark"): string {
   switch (mode) {
     case "light": return css.replace(DARK, "") + "\n:root { color-scheme: light; }";
     case "dark": return css.replace(DARK, ":root {$1}") + "\n:root { color-scheme: dark; }";
@@ -159,6 +159,12 @@ export function applyMode(css: string, mode: UiTheme["mode"] = "auto"): string {
       + '\n:root[data-theme="light"] { color-scheme: light; }\n:root[data-theme="dark"] { color-scheme: dark; }';
     default: return css;
   }
+}
+
+/** Makes `dark { }` and `light { }` in the styles of a page follow the fixed mode of sinth:ui. */
+export function pageMode(css: string, mode: UiTheme["mode"] = "dark"): string {
+  if (mode === "auto" || mode === "switch") return css;
+  return css.replace(/\(prefers-color-scheme:\s*(dark|light)\)/g, (_, scheme) => (scheme === mode ? "(min-width: 0px)" : "(max-width: 0px)"));
 }
 
 /** The styles of sinth:ui with a look and a theme. */

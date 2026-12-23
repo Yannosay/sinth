@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.10.1
+
+- The help for `ui.theme.mode` in `sinth.config.json` names the new default, `dark`.
+
 ## 5.10.0
 
 - Completion for `data` in pages that are rendered for each request.

@@ -40,7 +40,7 @@ Buttons use exactly this color; only a color too dark to see in dark mode is lig
 | `radius` | Corners of controls, like `"0"`, `"8px"` or `"0.5rem"`. Cards, dialogs and glass follow |
 | `density` | `compact`, `normal` or `spacious`: control height and inner spacing |
 | `font`, `headingFont`, `monoFont` | Font lists. Load the files with [`import font`](imports.md) or your own `@font-face` |
-| `mode` | `auto` follows the visitor's system. `light` or `dark` is fixed. `switch` follows the system until you set `data-theme` |
+| `mode` | `dark` (without the setting) and `light` are the same for every visitor. `auto` follows the visitor's system. `switch` follows the system until you set `data-theme` |
 | `tokens` | Any single token from the table below, as one value or per mode |
 
 A misspelled option or token stops the build and lists the valid names.
@@ -58,7 +58,7 @@ watch dark { document.documentElement.dataset.theme = dark ? "dark" : "light" }
 Toggle(checked: dark, label: "Dark mode")
 ```
 
-Use the tokens in your own styles, such as `background: "var(--ui-surface)"`, and they follow the switch. `dark { ... }` blocks follow only the system.
+Use the tokens in your own styles, such as `background: "var(--ui-surface)"`, and they always match the library. In a project that uses `sinth:ui`, `dark { ... }` and `light { ... }` blocks in your styles follow a fixed `mode` too. With `auto` and `switch` they follow the visitor's system.
 
 ### Tokens
 

@@ -45,12 +45,12 @@ const CORNERS = [{ id: '0', label: 'Square' }, { id: '', label: 'Soft' }, { id: 
 const look = ref<string>('clear')
 const accent = ref('')
 const radius = ref('')
-const theme = computed(() => ({ ...(accent.value && { accent: accent.value }), ...(radius.value && { radius: radius.value }) }))
+const dark = ref(true)
+const theme = computed(() => ({ ...(accent.value && { accent: accent.value }), ...(radius.value && { radius: radius.value }), ...(!dark.value && { mode: 'light' }) }))
 const config = computed(() => {
   const own = Object.entries(theme.value).map(([key, value]) => `"${key}": "${value}"`).join(', ')
   return `"ui": { "look": "${look.value}"${own && `, "theme": { ${own} }`} }`
 })
-const dark = ref(false)
 const frame = ref<HTMLIFrameElement | null>(null)
 const current = computed(() => LOOKS.find(l => l.id === look.value)?.text)
 
@@ -63,7 +63,7 @@ function send(): void {
 }
 
 function onMessage(event: MessageEvent<{ stage?: string }>): void {
-  if (event.source === frame.value?.contentWindow && event.data?.stage === 'ready' && (dark.value || look.value !== 'clear' || accent.value || radius.value)) send()
+  if (event.source === frame.value?.contentWindow && event.data?.stage === 'ready' && (!dark.value || look.value !== 'clear' || accent.value || radius.value)) send()
 }
 
 watch([look, dark, theme], send)
@@ -142,7 +142,7 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   height: clamp(32rem, 62vh, 40rem);
   border: 0;
   border-radius: 14px;
-  background: #e9ece4;
+  background: #1b2629;
   box-shadow: 0 0 0 1px var(--line-strong), 0 40px 80px -40px #000;
 }
 

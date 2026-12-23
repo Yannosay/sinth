@@ -1,3 +1,4 @@
+import { applyMode, pageMode, UiTheme } from "../compiler/theme";
 import { SinthFile } from "../compiler/ast";
 import { collectExports, compileModule, ModuleOutput, ResolvedImport } from "../compiler/codegen";
 import { Diagnostic, SinthError } from "../compiler/diagnostics";
@@ -18,6 +19,8 @@ export interface CompileFilesOptions {
   builtins?: Record<string, string>;
   /** Extra CSS for built-in libraries, placed after their own styles, e.g. a look of sinth:ui. */
   builtinStyles?: Record<string, string>;
+  /** Color mode of sinth:ui, "dark" unless set. */
+  uiMode?: UiTheme["mode"];
   /** Rewrites bare npm imports, e.g. to a CDN. Default: https://esm.sh/<name>. */
   resolvePackage?: (specifier: string) => string;
   dev?: boolean;
@@ -182,7 +185,13 @@ export function compileFiles(files: Record<string, string>, options: CompileFile
     const deps = resolveImports(getFile(id)).filter(i => i.kind === "sinth").map(i => i.specifier);
     return { id, js: out.js.replace(/^import "sinth-css:[^"]*";\n/gm, ""), deps };
   });
-  const css = [...styles, ...order.flatMap(id => [compiled.get(id)?.css ?? "", options.builtinStyles?.[id] ?? ""]).filter(Boolean)].join("\n\n");
+  const usesLibrary = order.includes("sinth:ui");
+  const stylesOf = (id: string): string => {
+    const text = [compiled.get(id)?.css, options.builtinStyles?.[id]].filter(Boolean).join("\n\n");
+    if (!text || !usesLibrary) return text;
+    return id === "sinth:ui" ? applyMode(text, options.uiMode) : pageMode(text, options.uiMode);
+  };
+  const css = [...styles, ...order.map(stylesOf).filter(Boolean)].join("\n\n");
   const warnings = order.flatMap(id => compiled.get(id)?.diagnostics.warnings ?? []);
   return {
     modules, entry, css, externalScripts, externalStyles, warnings,

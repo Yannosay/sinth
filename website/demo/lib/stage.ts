@@ -37,7 +37,7 @@ export function stage(css: Record<Look, string>, initial: Look): () => void {
     if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(change);
     else change();
   };
-  apply(initial, false, {});
+  apply(initial, true, {});
   addEventListener("message", onMessage);
   if (parent !== window) parent.postMessage({ stage: "ready" }, location.origin);
   return () => removeEventListener("message", onMessage);

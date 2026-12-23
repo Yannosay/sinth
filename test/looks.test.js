@@ -20,7 +20,7 @@ test("plain is the default and contains no glass", async () => {
 
 test("each look makes its surfaces translucent, with solid fallbacks", async () => {
   for (const look of ["facet", "clear", "frosted"]) {
-    const text = await css({ look });
+    const text = await css({ look, theme: { mode: "auto" } });
     assert.match(text, /\.ui-navbar:{1,2}before/, look);
     assert.match(text, /-webkit-backdrop-filter:/, look);
     assert.match(text, /[^-]backdrop-filter:/, look);

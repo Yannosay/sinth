@@ -59,6 +59,8 @@ test("a theme reaches the stylesheet, and no theme adds nothing", async () => {
 
 test("the mode can be fixed or switched on the page", async () => {
   const dark = "#141414";
+  assert.equal(await css({}), await css({ theme: { mode: "dark" } }));
+  assert.match(await css({ theme: { mode: "auto" } }), /prefers-color-scheme/);
   assert.doesNotMatch(await css({ look: "facet", theme: { mode: "light" } }), /prefers-color-scheme/);
   assert.doesNotMatch(await css({ look: "facet", theme: { mode: "light" } }), new RegExp(dark));
   const fixed = await css({ look: "facet", theme: { mode: "dark" } });
@@ -68,6 +70,21 @@ test("the mode can be fixed or switched on the page", async () => {
   assert.match(switched, /:root:not\(\[data-theme="?light"?\]\)/);
   assert.equal(switched.match(/--ui-glass-opacity: ?74%/g).length, 2);
   assert.doesNotMatch(switched, /@media \(prefers-color-scheme: dark\) \{\s*:root \{/);
+});
+
+test("dark and light blocks of a page follow a fixed mode", async () => {
+  const styles = "style { dark { main { color: \"#010203\" } } light { main { color: \"#040506\" } } }";
+  const page = async (ui, source) => {
+    const { out } = await build({ "sinth.config.json": JSON.stringify({ ui }), "pages/index.sinth": `${source}\n${styles}` });
+    return [...out.files].filter(([k]) => k.endsWith(".css") && !k.includes("lib")).map(([, f]) => Buffer.from(f.contents).toString()).join("\n");
+  };
+  const library = 'import { Button } from "sinth:ui"\nMain { Button { "x" } }';
+  const dark = await page({}, library);
+  assert.doesNotMatch(dark, /prefers-color-scheme/);
+  assert.match(dark, /min-width: ?0(px)?\)[^}]*#010203/);
+  assert.match(await page({ theme: { mode: "light" } }, library), /min-width: ?0(px)?\)[^}]*#040506/);
+  for (const mode of ["auto", "switch"]) assert.match(await page({ theme: { mode } }, library), /prefers-color-scheme: ?dark/);
+  assert.match(await page({}, 'Main { "x" }'), /prefers-color-scheme: ?dark/, "projects without sinth:ui");
 });
 
 test("mistakes in a theme are explained", async () => {
