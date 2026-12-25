@@ -9,7 +9,8 @@ import { LOCK_FILE, updateLock } from "../project/remote";
 import { deploy } from "../deploy/cloudflare";
 import { startDevServer } from "../server/dev";
 import { startPreview, startServer } from "../server/preview";
-import { FUNCTIONS_DIR, scanFunctions } from "../server/functions";
+import { FUNCTIONS_DIR, FunctionsHost, scanFunctions } from "../server/functions";
+import { openApi } from "../server/openapi";
 import type { LogFormat } from "../server/site";
 import { FlagSpec, parseArgs, ParsedArgs } from "./args";
 import { componentTemplate, pageTemplate, TemplateName, TEMPLATES, templateFiles } from "./templates";
@@ -308,6 +309,34 @@ const commands: Record<string, Command> = {
         return different ? 1 : 0;
       }
       log.success(different ? `Saved ${LOCK_FILE}. Commit it together with fetched/` : `${LOCK_FILE} was up to date`);
+      return 0;
+    },
+  },
+  openapi: {
+    summary: "Describe the API in functions/ as an OpenAPI document",
+    usage: "sinth openapi [--out openapi.json] [--title name] [--api-version 1.0.0]",
+    flags: {
+      ...ROOT_FLAG,
+      out: { type: "string", alias: "o", description: "File to write (default: print it)" },
+      title: { type: "string", description: "Name of the API (default: the name in package.json)" },
+      "api-version": { type: "string", description: "Version of the API (default: the version in package.json)" },
+    },
+    async run(args) {
+      const root = projectRoot(args);
+      setDisplayRoot(root);
+      const { config } = loadConfig(root, "production");
+      const file = path.join(root, "package.json");
+      const pkg = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf-8")) as { name?: string; version?: string } : {};
+      const routes = await new FunctionsHost(root, "production", config.server.external).load();
+      const { document, undescribed } = openApi(routes, { title: String(args.flags.title ?? pkg.name ?? path.basename(root)), version: String(args.flags["api-version"] ?? pkg.version ?? "1.0.0"), url: config.site || undefined });
+      const text = JSON.stringify(document, null, 2) + "\n";
+      if (typeof args.flags.out === "string") {
+        const out = path.resolve(args.flags.out);
+        fs.mkdirSync(path.dirname(out), { recursive: true });
+        fs.writeFileSync(out, text);
+        log.success(`Wrote ${c.cyan(path.relative(process.cwd(), out))}`);
+      } else process.stdout.write(text);
+      for (const name of undescribed) console.error(`${c.yellow("!")} ${name} is not described. Wrap its handler in route(...)`);
       return 0;
     },
   },
