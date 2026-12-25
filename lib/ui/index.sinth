@@ -1092,7 +1092,7 @@ component CommandMenu(bind open, obj[] items, str placeholder = "Search", str sh
     if not item { return }
     open = false
     if item.action { item.action(item) }
-    if item.href { location.href = item.href }
+    if item.href { sinth.navigate(item.href) }
   }
 
   function move(obj e, num to) {

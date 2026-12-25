@@ -233,6 +233,16 @@ test("the removed 'page' keyword is a compile error with a fix", async () => {
   assert.match(text("index.html"), /p2/);
 });
 
+test("preload metadata tells the browser what to load early", async () => {
+  const files = { "public/fonts/A.woff2": "x" };
+  const { text } = await build({ ...files, "pages/index.sinth": 'preload = ["/fonts/A.woff2", "../public/fonts/A.woff2", "/hero.avif?v=2"]\nMain { "x" }' });
+  const html = text("index.html");
+  assert.equal(html.split('<link rel="preload" href="/fonts/A.woff2" as="font" type="font/woff2" crossorigin>').length, 3);
+  assert.match(html, /<link rel="preload" href="\/hero\.avif\?v=2" as="image">/);
+  await assert.rejects(build({ "pages/index.sinth": 'preload = "/video.mp4"\nMain { "x" }' }), err => err.diagnostic.code === "E0701");
+  await assert.rejects(build({ "pages/index.sinth": 'preload = [1]\nMain { "x" }' }), err => err.diagnostic.code === "E0701");
+});
+
 test("jsonLd metadata emits escaped structured data", async () => {
   const { text } = await build({ "pages/index.sinth": 'title = "Acme"\njsonLd = { "@context": "https://schema.org", "@type": "Organization", name: "Acme </script>" }\nMain { "x" }\n' });
   const html = text("index.html");

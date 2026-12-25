@@ -232,6 +232,7 @@
       "ogImage",
       "ogUrl",
       "paths",
+      "preload",
       "robots",
       "themeColor",
       "title",

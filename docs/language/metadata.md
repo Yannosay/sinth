@@ -34,6 +34,9 @@ Values that only exist in the browser (`fetch`, `localStorage`, user input) cann
 | `bodyClass`, `htmlClass` | class on `<body>` / `<html>` |
 | `ogImage`, `ogUrl`, `ogType`, `ogSiteName`, ... | `<meta property="og:...">` |
 | `twitterCard`, `twitterSite`, `twitterImage`, ... | `<meta name="twitter:...">` |
+| `preload` | `<link rel="preload">` with the right `as` and `type` |
 | `jsonLd` | `<script type="application/ld+json">` structured data (an object or array, see [SEO](../production/seo.md)) |
 
-Asset paths (`fav`, `ogImage`, `manifest`, `appleTouchIcon`) are resolved for you: `fav = "assets/logo.png"` or `fav = "./favicon.svg"` become correct root-relative URLs if the file exists in `public/` or a static folder. `twitter:card` defaults to `summary_large_image` when an `ogImage` is present.
+`preload` names files that the first screen needs, such as the font of the headline, so the browser loads them before it has read the styles: `preload = "/fonts/Inter.woff2"`, or a list. Fonts, images, styles and scripts work.
+
+Asset paths (`fav`, `ogImage`, `manifest`, `appleTouchIcon`, `preload`) are resolved for you: `fav = "assets/logo.png"` or `fav = "./favicon.svg"` become correct root-relative URLs if the file exists in `public/` or a static folder. `twitter:card` defaults to `summary_large_image` when an `ogImage` is present.

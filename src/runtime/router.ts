@@ -192,7 +192,7 @@ function saveScroll(): void {
   history.replaceState({ ...(history.state as object | null), sinth: true, scroll: window.scrollY }, "");
 }
 
-async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promise<void> {
+async function navigate(url: URL, mode: "push" | "replace" | "pop", restore?: number): Promise<void> {
   const id = ++token;
   const res = await load(url);
   if (res && isPrivate(res)) cache.delete(pageKey(url));
@@ -220,6 +220,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
     saveScroll();
     history.pushState({ sinth: true, scroll: 0 } satisfies HistoryState, "", url.href);
   }
+  else if (mode === "replace") history.replaceState({ sinth: true, scroll: 0 } satisfies HistoryState, "", url.href);
   else if (res.redirected) history.replaceState(history.state, "", url.href);
   await Promise.all([syncHead(doc), motion?.leave()]);
   if (id !== token) return;
@@ -262,7 +263,7 @@ function start(): void {
     const url = eligible(a, e);
     if (!url) return;
     e.preventDefault();
-    void navigate(url, "push");
+    void navigate(url, a.hasAttribute("data-replace") ? "replace" : "push");
   });
 
   let timer: ReturnType<typeof setTimeout> | undefined;

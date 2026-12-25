@@ -66,7 +66,7 @@ export async function pageRouteFiles(project: Project, pages: PageRouteInput[], 
       };
     }
     const metaAssets: Record<string, string> = {};
-    for (const m of compiled.instances[0].meta) if (m.known && typeof m.value === "string") metaAssets[m.value] = project.resolveAsset(m.value, compiled.page.file);
+    for (const m of compiled.instances[0].meta) for (const value of m.known ? [m.value].flat() : []) if (typeof value === "string") metaAssets[value] = project.resolveAsset(value, compiled.page.file);
     const bundle: PageBundle = {
       name: rel(compiled.page.file), file: id(compiled.page.file), params: project.getFile(compiled.page.file).params ?? [], sources, assets,
       interactive: compiled.interactive, headers, base: project.config.base, metaAssets,

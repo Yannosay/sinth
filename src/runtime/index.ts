@@ -1615,7 +1615,16 @@ interface HotGlobal {
   __sinth_app__?: { dispose(keepState?: boolean): void };
   __sinth_hmr_state__?: Record<string, unknown>;
   sinthRender?: () => void;
-  sinth?: { update(): void; schedule(): void };
+  sinth?: { update(): void; schedule(): void; navigate(to: string, options?: { replace?: boolean }): void };
+}
+
+function navigate(to: string, options?: { replace?: boolean }): void {
+  const link = document.createElement("a");
+  link.href = sanitizeUrl(to);
+  if (options?.replace) link.dataset.replace = "";
+  document.body.append(link);
+  link.click();
+  link.remove();
 }
 
 export function boot(page: PageModule): void {
@@ -1627,7 +1636,7 @@ export function boot(page: PageModule): void {
     g.__sinth_hmr_state__ = undefined;
   }
   g.sinthRender = update;
-  g.sinth = { update, schedule };
+  g.sinth = { update, schedule, navigate };
   const start = (): void => {
     let left = false;
     let app: Owner | undefined;

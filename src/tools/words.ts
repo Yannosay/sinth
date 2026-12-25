@@ -55,6 +55,7 @@ export const METADATA: Readonly<Record<string, string>> = {
   canonical: "Main address of the page", manifest: "Web app manifest", appleTouchIcon: "Icon for the home screen of Apple devices", ogImage: "Preview image for chats and social networks",
   ogUrl: "Address for previews", twitterSite: "X account of the site", bodyClass: "Class of <body>", htmlClass: "Class of <html>", viewport: "Viewport (has a good default)", base: "Base address for relative links",
   paths: "Values for the [name] in the path of the page: `paths = posts.map((p) => p.slug)`", jsonLd: "Structured data for search engines (schema.org)",
+  preload: "Files the first screen needs, such as a font: `preload = \"/fonts/Inter.woff2\"`",
 };
 
 export const ATTRIBUTES: Readonly<Record<string, string>> = {

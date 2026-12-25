@@ -122,6 +122,21 @@ Links between pages of your site load without a full page reload. When a visitor
 - Each page starts with fresh state. State in shared modules ([stores](../components/stores.md)) is kept across pages.
 - Links to other origins, links with `target`, `download` or `rel="external"`, and file downloads are left to the browser.
 
+Go to another page from code with `sinth.navigate()`, for example after a form was saved:
+
+```sinth
+async function save() {
+  const res = await fetch("/api/orders", { method: "POST" })
+  if res.ok { sinth.navigate("/orders") }
+}
+
+Main {
+  Button(onClick: save()) { "Save" }
+}
+```
+
+It behaves like a click on a link. `sinth.navigate("/orders", { replace: true })` replaces the current entry in the browser's history, so the back button skips it. `Link(href: "/orders", dataReplace: true)` does the same for a link.
+
 Opt out for one link with `data-reload`, or for the whole site in `sinth.config.json`:
 
 ```sinth
