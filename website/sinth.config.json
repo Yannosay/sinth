@@ -12,7 +12,6 @@
     "look": "clear",
     "theme": {
       "accent": "#c58bff",
-      "radius": "9px",
       "headingFont": "Unbounded, system-ui, sans-serif",
       "monoFont": "'JetBrains Mono', ui-monospace, monospace",
       "tokens": {

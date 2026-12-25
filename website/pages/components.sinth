@@ -2,7 +2,7 @@ import { CodeBlock } from "../components/Code.sinth"
 import { GalleryExample } from "../components/GalleryExample.sinth"
 import { Layout } from "../components/Layout.sinth"
 import { PageIntro } from "../components/PageIntro.sinth"
-import { Dialogs, Toaster } from "sinth:ui"
+import { Dialogs, Panel, Toaster } from "sinth:ui"
 import groups from "../content/gallery.ts?build"
 
 title = "Components of sinth:ui | Sinth"
@@ -17,7 +17,7 @@ Layout(current: "components") {
       PageIntro(title: "Components") {
         "All 45 parts of "
         Code { "sinth:ui" }
-        " in the Clear look, which new projects start with. Each example below is its own code. The colors and corners are the ones of this website; "
+        " in the Clear look, which new projects start with. Each example below is its own code, shown on a Panel over a colored background. The colors are the ones of this website; "
         Link(href: "/docs/components/sinth-ui") { "give it yours" }
         "."
       }
@@ -37,7 +37,9 @@ Layout(current: "components") {
               Heading(level: 3) { item.name }
               Paragraph { item.text }
             }
-            Div(class: "stage") { GalleryExample(name: item.name) }
+            Div(class: "stage") {
+              if item.name == "Panel" or item.name == "Navbar" { GalleryExample(name: item.name) } else { Panel { GalleryExample(name: item.name) } }
+            }
             Details(class: "part__code") {
               Summary { "Code" }
               CodeBlock(html: item.html, label: "Code of " + item.name)
@@ -58,7 +60,10 @@ style {
   .gallery__list { minWidth: "0"; & > h2 { padding: "3rem 0 0.5rem"; fontFamily: "var(--font-display)"; fontSize: "1.45rem"; fontWeight: "600"; letterSpacing: "-0.02em"; color: "var(--fg)" } & > h2:first-child { paddingTop: "1.25rem" } }
   .part { display: "grid"; gridTemplateColumns: "15rem minmax(0, 1fr)"; gap: "0.9rem 2.5rem"; padding: "1.75rem 0"; borderTop: "1px solid var(--line-soft)"; scrollMarginTop: "4rem" }
   .part__intro { & h3 { fontSize: "1.12rem"; fontWeight: "650"; color: "var(--fg)" } & p { marginTop: "0.2rem"; color: "var(--fg-muted)" } }
-  .stage { minWidth: "0" }
+  .stage { position: "relative"; isolation: "isolate"; minWidth: "0"; padding: "1.5rem"; borderRadius: "var(--ui-glass-radius)"; background: "radial-gradient(circle at 12% 15%, #8c66ff 0 5rem, transparent 5.1rem), radial-gradient(circle at 88% 95%, #0a7d5a 0 7rem, transparent 7.1rem), linear-gradient(115deg, #2b1c4d 0 42%, #1b3f7d 42.2% 70%, #17345f 70.2%)" }
+  .stage .ui-navbar { position: "relative"; top: "0"; margin: "0" }
+  .stage:focus-within, .stage:has([open], [aria-expanded="true"]) { zIndex: "1" }
+  .stage:has([aria-modal="true"], dialog[open]) { zIndex: "1000" }
   .part__code { gridColumn: "2"; minWidth: "0"; & pre { marginTop: "0.6rem"; border: "1px solid var(--line)"; borderRadius: "10px" } }
   .part__code > summary { width: "max-content"; color: "var(--fg-muted)"; cursor: "pointer"; borderRadius: "4px"; &:hover { color: "var(--fg)" } &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "3px" } }
   @media (max-width: 899px) {
@@ -66,5 +71,6 @@ style {
     .gallery__nav { display: "none" }
     .part { gridTemplateColumns: "minmax(0, 1fr)" }
     .part__code { gridColumn: "1" }
+    .stage { padding: "1rem" }
   }
 }

@@ -30,9 +30,7 @@ component BreadcrumbsExample() {
 }
 
 component PanelExample() {
-  Div(style: { padding: "1.5rem"; borderRadius: "10px"; background: "linear-gradient(120deg, #0a7d5a, #1756b8 55%, #8c66ff)" }) {
-    Panel(title: "Stop 3 of 8") { "Goes over a map or a picture." }
-  }
+  Panel(title: "Stop 3 of 8") { "Goes over a map or a picture." }
 }
 
 component DividerExample() {
@@ -53,8 +51,8 @@ component InlineExample() {
 component VStackExample() {
   VStack(gap: "0.4rem") {
     Strong { "Ada Lovelace" }
-    "12 St James's Square"
-    "London"
+    Span { "12 St James's Square" }
+    Span { "London" }
   }
 }
 
