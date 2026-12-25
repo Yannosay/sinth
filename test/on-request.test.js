@@ -164,3 +164,22 @@ test("values that the server cannot compute are reported once", async () => {
   assert.equal(messages.length, 1);
   assert.match(messages[0], /pages\/index\.sinth: some values/);
 });
+
+test("styles of a page rendered on request match its stylesheet, and no path of the computer that built it is sent", async () => {
+  const { root } = await make("node", {
+    "pages/index.sinth": 'import { Badge } from "../components/Badge.sinth"\nMain { Badge { data.name } }\nstyle { main { padding: data.name.length + "px" } }',
+    "pages/index.server.js": 'export const load = () => ({ name: "Ada" });',
+    "components/Badge.sinth": 'component Badge(num wide = 9) { Span { $slot } style { span { color: "red"; width: wide + "px" } } }',
+  });
+  const host = new FunctionsHost(root, "production");
+  const page = await host.handle(new Request("https://example.com/"), asset(root));
+  const html = await page.text();
+  const css = [...html.matchAll(/href="\/(_sinth\/[^"]+\.css)"/g)].map(m => fs.readFileSync(path.join(root, "dist", m[1]), "utf-8")).join("\n");
+  const scope = /<span class="(s-\w+)"/.exec(html)[1];
+  assert.ok(css.includes(`.${scope}`), `${scope} is missing in ${css}`);
+  const used = [...css.matchAll(/var\((--sv-[\w-]+)/g)].map(m => m[1]);
+  assert.equal(used.length, 2);
+  for (const name of used) assert.ok(html.includes(`${name}:`), name);
+  const server = fs.readFileSync(path.join(root, ".sinth/deploy/server.mjs"), "utf-8");
+  assert.ok(!server.includes(JSON.stringify(root).slice(1, -1)) && !server.includes(root.replace(/\\/g, "/")));
+});

@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { project } = require("./helpers");
+const { buildProject, checkProject } = require("../dist/project/build");
 
 const BIN = path.join(__dirname, "..", "bin", "sinth.js");
 
@@ -139,4 +140,19 @@ test("source maps lead from the bundle to the Sinth line", () => {
   const { js, map } = extractMap(`${mark({ file: "a", line: 3, col: 2 })}a();\nx${mark({ file: "a", line: 1, col: 1 })}b();`, "a.sinth", "src");
   assert.equal(js, "a();\nxb();");
   assert.equal(map.mappings, "AAEC;CAFD");
+});
+
+test("programs in a folder without pages are checked as programs and never built as pages", async () => {
+  const root = project({
+    "index.sinth": 'Main { for n in [1, 2] { n } }',
+    "hello.sinth": 'const str name = args[0] ?? "world"\nprint("hi " + name)\n',
+    "loop.sinth": "for i in [1, 2] { if i > 1 { print(i) } }\n",
+    "sizes.sinth": 'import { list } from "sinth:system"\ntype File { str name }\nconst File[] files = list(".").map((name) => ({ name }))\nfor file in files { print(file.name) }\n',
+    "own.sinth": 'function print(num n) { return n }\nMain { "x" }\nprint(1)\n',
+  });
+  const found = checkProject(root);
+  assert.deepEqual(found.errors.map(e => e.message), []);
+  assert.deepEqual(found.pages.map(p => p.route), ["/", "/own"]);
+  const out = await buildProject(root, { write: false });
+  assert.deepEqual([...out.files.keys()].filter(f => f.endsWith(".html")).sort(), ["index.html", "own.html"]);
 });

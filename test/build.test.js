@@ -241,7 +241,7 @@ test("jsonLd metadata emits escaped structured data", async () => {
 
 test("prerendered pages carry the initial values of reactive page styles", async () => {
   const { text } = await build({ "pages/index.sinth": 'var num hue = 120\nMain { Div(class: "box") { "b" } }\nstyle { .box { background: "hsl(" + hue + ", 50%, 50%)" } }' });
-  assert.match(text("index.html"), /<style>:root\{--sv-[\w]+-0: hsl\(120, 50%, 50%\)\}<\/style>/);
+  assert.match(text("index.html"), /<style>:root\{--sv-[\w-]+: hsl\(120, 50%, 50%\)\}<\/style>/);
 });
 
 test("an app/ folder holds pages, components and assets (like Nuxt)", async () => {
@@ -325,4 +325,36 @@ test("sinth:ui styles ship once as a shared stylesheet, only to pages that use i
   assert.equal(links(text("index.html")).length, 2);
   assert.deepEqual(links(text("about.html")), ["/" + lib[0]]);
   assert.deepEqual(links(text("plain.html")), []);
+});
+
+test("the same project gives the same files, whatever the folder is called and whatever the platform", async () => {
+  const files = platform => ({
+    "sinth.config.json": JSON.stringify({ platform, site: "https://example.com", edition: 6 }),
+    "package.json": '{ "name": "shop", "private": true }',
+    "pages/index.sinth": 'import { Card } from "../components/Card.sinth"\nimport { count } from "../stores/cart.sinth"\nimport { Button } from "sinth:ui"\npersist var num n = 0\nMain { Card { count } Button(onClick: n += 1) { n } }\nstyle { main { padding: n + "px" } }',
+    "pages/me.sinth": "Main { data.name }",
+    "pages/me.server.ts": 'export const load = () => ({ name: "Ada" });',
+    "components/Card.sinth": 'component Card(num wide = 1) { Section { $slot } style { section { width: wide + "px"; color: "red" } } }',
+    "stores/cart.sinth": "persist var num count = 0",
+    "functions/api/hello.ts": 'export const onRequestGet = () => Response.json({ ok: true });',
+  });
+  const written = async platform => {
+    const p = project(files(platform));
+    await buildProject(p, { write: true });
+    const out = {};
+    const walk = dir => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else out[path.relative(p.root, full).replace(/\\/g, "/")] = fs.readFileSync(full, "utf-8");
+      }
+    };
+    for (const dir of ["dist", ".vercel", ".netlify", ".sinth/deploy"]) if (fs.existsSync(path.join(p.root, dir))) walk(path.join(p.root, dir));
+    return out;
+  };
+  for (const platform of ["node", "cloudflare-workers", "vercel", "netlify"]) {
+    const [first, second] = [await written(platform), await written(platform)];
+    assert.ok(Object.keys(first).length > 6, platform);
+    assert.deepEqual(second, first, platform);
+  }
 });

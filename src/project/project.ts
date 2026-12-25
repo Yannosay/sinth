@@ -3,7 +3,7 @@ import { pageMode, themedCss } from "../compiler/theme";
 import * as fs from "fs";
 import * as path from "path";
 import { createRequire } from "module";
-import { ImportDecl, SinthFile } from "../compiler/ast";
+import { ImportDecl, Node, SinthFile } from "../compiler/ast";
 import { CodegenOptions, compileModule, collectExports, ModuleExports, ModuleOutput, ResolvedImport } from "../compiler/codegen";
 import { Diagnostic, Loc, SinthError, suggest } from "../compiler/diagnostics";
 import { dataConstants, isPlainData, sharesObjects, usesBrowser } from "../compiler/page-data";
@@ -30,6 +30,23 @@ export const UI_LIBRARY_PATH = path.join(LIB_ROOT, "ui", "index.sinth");
 const LEGACY_LIBRARIES: Record<string, string> = { SinthUI: "sinth:ui" };
 const IGNORED_DIRS = new Set(["node_modules", ".git", ".sinth", ".wrangler", ".vscode", ".idea"]);
 const ROOT_MODULE_DIRS = new Set(["components", "libraries", "lib", "styles", "assets", "public"]);
+
+function printsLines(nodes: readonly Node[]): boolean {
+  return nodes.some(node => {
+    if (node.k === "text") return node.expr.k === "call" && node.expr.callee.k === "id" && node.expr.callee.name === "print";
+    if (node.k === "if") return node.branches.some(b => printsLines(b.body));
+    if (node.k === "for") return printsLines(node.body) || printsLines(node.empty ?? []);
+    if (node.k === "try") return printsLines(node.body) || printsLines(node.handler.body);
+    return false;
+  });
+}
+
+function standsAlone(parsed: SinthFile): boolean {
+  if (parsed.meta.length || parsed.styles.length) return false;
+  if (parsed.imports.some(i => i.source.startsWith("sinth:") && PROGRAM_LIBRARIES.has(i.source.slice(6)))) return true;
+  const own = [...parsed.functions, ...parsed.vars].some(d => d.name === "print") || parsed.imports.some(i => i.named.some(s => s.alias === "print"));
+  return !own && printsLines(parsed.body);
+}
 
 export interface PageInfo {
   file: string;
@@ -195,6 +212,7 @@ export class Project {
       return cached.file;
     }
     const parsed = parseSinth(unsaved?.text ?? fs.readFileSync(abs, "utf-8"), abs);
+    parsed.id = this.stableId(abs);
     parsed.isPage = this.isPageFile(abs, parsed);
     if (parsed.isPage) {
       const rel = relativeInside(this.pagesBase(), abs);
@@ -204,6 +222,11 @@ export class Project {
     }
     this.parsed.set(abs, { mtime: stamp, file: parsed });
     return parsed;
+  }
+
+  stableId(abs: string): string {
+    const shipped = relativeInside(LIB_ROOT, abs);
+    return shipped ? `sinth:${shipped.replace(/\\/g, "/")}` : path.relative(this.root, abs).replace(/\\/g, "/");
   }
 
   /** The file with `load` next to a page, which makes it a page that is rendered for each request. */
@@ -249,6 +272,7 @@ export class Project {
     if (parts.some(p => p.startsWith("_") || p.startsWith(".") || IGNORED_DIRS.has(p))) return false;
     if (relativeInside(this.config.outDir, abs)) return false;
     if (!hasPagesDir && parts.length > 1 && ROOT_MODULE_DIRS.has(parts[0])) return false;
+    if (!hasPagesDir && standsAlone(parsed)) return false;
     const hasPageContent = parsed.body.length > 0 || parsed.meta.length > 0;
     if (hasPageContent) return true;
     const isModule = parsed.components.length > 0 || parsed.functions.length > 0;

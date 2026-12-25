@@ -1437,6 +1437,10 @@ export function persist(key: string, get: Getter, set: (value: unknown) => void,
   current.cleanups.push(() => window.removeEventListener("storage", sync));
 }
 
+export function moduleVars(vars: Record<string, Getter>, deps?: Deps): void {
+  if (typeof document !== "undefined") withOwner(moduleOwner, () => cssVars([document.documentElement], vars, deps));
+}
+
 /** Like persist(), for variables of a store module, which outlive the page that imported them. */
 export function persistModule(key: string, get: Getter, set: (value: unknown) => void, deps?: Deps): void {
   const { save, sync } = persister(key, get, set);

@@ -137,7 +137,7 @@ export class Parser {
 
   private emptyFile(): SinthFile {
     return {
-      path: this.file, source: this.source, isPage: false, imports: [], meta: [], externs: [], types: [], typeRefs: this.typeRefs, vars: [], functions: [],
+      path: this.file, id: this.file.replace(/\\/g, "/"), source: this.source, isPage: false, imports: [], meta: [], externs: [], types: [], typeRefs: this.typeRefs, vars: [], functions: [],
       components: [], styles: [], scripts: [], lifecycle: [], watchers: [], provides: [], injects: [], body: [],
     };
   }

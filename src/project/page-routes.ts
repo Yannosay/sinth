@@ -48,6 +48,7 @@ export async function pageRouteFiles(project: Project, pages: PageRouteInput[], 
   const routes: PageRoute[] = [];
   const dir = pageRoutesDir(project.root, project.dev);
   const rel = (file: string): string => path.relative(project.root, file).split(path.sep).join("/");
+  const id = (file: string): string => (path.isAbsolute(file) ? project.stableId(file) : file);
   for (const [i, { compiled, assets }] of pages.entries()) {
     const server = compiled.server as string;
     if (!(await exportsLoad(server, project))) {
@@ -56,10 +57,10 @@ export async function pageRouteFiles(project: Project, pages: PageRouteInput[], 
     const route = routeDef(compiled.page.route.slice(1));
     const sources: PageBundle["sources"] = {};
     for (const file of compiled.graph) {
-      sources[file] = {
+      sources[id(file)] = {
         source: fs.readFileSync(file, "utf-8"),
         imports: project.resolveImports(project.getFile(file)).map(imp => ({
-          decl: imp.decl, kind: imp.kind, specifier: imp.specifier, json: imp.json,
+          defaultName: imp.decl.defaultName, namespace: imp.decl.namespace, named: imp.decl.named.map(({ name, alias }) => ({ name, alias })), kind: imp.kind, specifier: id(imp.specifier), json: imp.json,
           functions: imp.exports && [...imp.exports.functions.keys()], vars: imp.exports && [...imp.exports.vars.keys()],
         })),
       };
@@ -67,7 +68,7 @@ export async function pageRouteFiles(project: Project, pages: PageRouteInput[], 
     const metaAssets: Record<string, string> = {};
     for (const m of compiled.instances[0].meta) if (m.known && typeof m.value === "string") metaAssets[m.value] = project.resolveAsset(m.value, compiled.page.file);
     const bundle: PageBundle = {
-      name: rel(compiled.page.file), file: path.resolve(compiled.page.file), params: project.getFile(compiled.page.file).params ?? [], sources, assets,
+      name: rel(compiled.page.file), file: id(compiled.page.file), params: project.getFile(compiled.page.file).params ?? [], sources, assets,
       interactive: compiled.interactive, headers, base: project.config.base, metaAssets,
       prerendered: prerendered.filter(p => matchRoute(route, p.split("/").filter(Boolean), false)),
     };

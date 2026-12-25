@@ -304,6 +304,7 @@ export interface MetaEntry {
 
 export interface SinthFile {
   path: string;
+  id: string;
   source: string;
   isPage: boolean;
   /** Route parameters from `[name]` segments in the page's path, e.g. `pages/blog/[slug].sinth`. */

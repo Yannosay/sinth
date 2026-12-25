@@ -380,7 +380,7 @@ class ModuleCompiler {
     const sources = imports.flatMap(({ decl: d, exports: ex }) => (ex ? [{ named: d.named, namespace: d.namespace, all: d.sideEffect || (!d.named.length && !d.defaultName && !d.namespace), types: ex.types }] : []));
     linkTypes(file, sources);
     this.typed = file.types.length > 0 || file.typeRefs.length > 0 || imports.some(i => i.exports && usesTypes(i.exports));
-    this.fileHash = hashString(file.path.replace(/\\/g, "/")).slice(0, 6);
+    this.fileHash = hashString(file.id).slice(0, 6);
   }
 
   private id(prefix: string): string {
@@ -425,7 +425,11 @@ class ModuleCompiler {
 
   private cssVars(nodes: string, vars: [string, Expr][], scope: Scope): string {
     const { js, deps } = this.track(() => vars.map(([k, e]) => `${JSON.stringify(k)}: () => ${this.expr(e, scope)}`).join(", "));
-    return `$$.cssVars([${nodes}], { ${js} }${trailing(deps)});`;
+    return nodes ? `$$.cssVars([${nodes}], { ${js} }${trailing(deps)});` : `$$.moduleVars({ ${js} }${trailing(deps)});`;
+  }
+
+  private varies(vars: [string, Expr][], scope: Scope): boolean {
+    return vars.length > 0 && this.track(() => vars.map(([, e]) => this.expr(e, scope)).join()).deps !== "1";
   }
 
   compile(): ModuleOutput {
@@ -472,10 +476,12 @@ class ModuleCompiler {
     let moduleBase = base;
     for (const s of file.styles) {
       this.interactive = false;
-      this.addStyle(s, undefined, this.moduleScope, file.isPage ? "page" : "module");
+      this.pageCssVars.push(...Object.entries(this.addStyle(s, undefined, this.moduleScope, file.isPage ? "page" : "module")));
       if (this.interactive) moduleBase = true;
     }
-    this.interactive = this.pageCssVars.length > 0 && file.isPage;
+    const changingStyles = this.varies(this.pageCssVars, this.moduleScope);
+    if (changingStyles) moduleBase = true;
+    this.interactive = changingStyles && file.isPage;
     this.uses = new Set();
 
     const stateVars = file.vars.filter(v => v.kind === "var");
@@ -488,6 +494,7 @@ class ModuleCompiler {
       body.push(`export const $$vars = { ${accessors.join(", ")} };`);
     }
 
+    if (!file.isPage && this.pageCssVars.length) body.push(this.cssVars("", this.pageCssVars, this.moduleScope));
     if (!file.isPage) for (const v of stateVars) if (v.persist) body.push(this.genPersist("persistModule", this.persistKey(v.name), v.name));
     if (file.isPage) {
       const ctx: RenderCtx = { scope: new Scope(this.moduleScope, "function"), svg: false };
@@ -854,7 +861,7 @@ class ModuleCompiler {
 
   private genComponent(c: ComponentDecl): string {
     const scope = new Scope(this.moduleScope, "component");
-    const scopeClass = `s-${hashString(this.file.path.replace(/\\/g, "/") + "#" + c.name).slice(0, 7)}`;
+    const scopeClass = `s-${hashString(`${this.file.id}#${c.name}`).slice(0, 7)}`;
     for (const p of c.params) {
       this.checkDuplicate(scope, p.name, p.loc);
       scope.define(p.name, { kind: "param", js: `$$p.${p.name}`, type: p.type, defaultValue: p.defaultValue, bindable: p.bindable, prop: p.name });
@@ -883,8 +890,12 @@ class ModuleCompiler {
     lines.push(...this.genLifecycle(c.lifecycle, c.watchers, scope));
 
     const styleVars: Record<string, Expr> = {};
-    for (const s of c.styles) Object.assign(styleVars, this.addStyle(s, s.global ? undefined : scopeClass, scope, c.name));
+    const rootVars: Record<string, Expr> = {};
+    for (const s of c.styles) Object.assign(s.global ? rootVars : styleVars, this.addStyle(s, s.global ? undefined : scopeClass, scope, c.name));
 
+    const rootEntries = Object.entries(rootVars);
+    if (rootEntries.length) lines.push(this.cssVars("document.documentElement", rootEntries, scope));
+    if (this.varies(rootEntries, scope)) this.interactive = true;
     const varEntries = Object.entries(styleVars);
     const rootHook = (roots: string[]): string => {
       const out: string[] = [];
@@ -970,7 +981,7 @@ class ModuleCompiler {
       const b = scope.lookup(n);
       return b && (b.kind === "param" || b.kind === "state" || b.kind === "computed" || b.kind === "local" || b.kind === "const");
     }));
-    const varPrefix = `--sv-${hashString(this.file.path + label).slice(0, 5)}-`;
+    const varPrefix = `--sv-${hashString(this.file.id + label).slice(0, 5)}-`;
     const result = compileStyle(s.raw, s.lang, { scope: scopeClass, reactiveNames, varPrefix, loc: s.loc, sinthSyntax: s.lang === "sinth" }, this.opts.scss);
     if (result.css.trim()) this.css.push(`/* ${label} */\n${result.css}`);
     const vars: Record<string, Expr> = {};
@@ -978,10 +989,6 @@ class ModuleCompiler {
       const sub = parseInlineExpr(e.source, { file: s.loc.file, line: e.line, col: 1 });
       this.expr(sub, scope);
       vars[e.cssVar] = sub;
-    }
-    if (result.expressions.length && !scopeClass) {
-      this.interactive = true;
-      if (scope === this.moduleScope) this.pageCssVars.push(...Object.entries(vars));
     }
     return vars;
   }

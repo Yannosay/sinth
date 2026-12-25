@@ -70,6 +70,7 @@ export class Prerenderer {
   private depth = 0;
   private readonly locations: { loc: Loc; library: boolean }[] = [];
   private readonly usedAt: Loc[] = [];
+  private readonly rootVars = new Map<string, string>();
   private readonly provided: Map<string, Value>[] = [];
 
   constructor(private readonly host: PrerenderHost) {}
@@ -80,9 +81,16 @@ export class Prerenderer {
     const body = this.renderNodes(file.body, { env: new Env(env), file });
     this.provided.pop();
     // Initial values of reactive page styles, so the page looks right before the script takes over.
-    const names = new Set(file.vars.map(v => v.name));
-    const vars = this.evalStyleVars(file.styles, names, `--sv-${hashString(file.path + "page").slice(0, 5)}-`, file, env);
+    for (const [path, own] of this.moduleEnvs) {
+      const from = this.host.getFile(path);
+      this.keepRootVars(this.evalStyleVars(from.styles, from.isPage ? "page" : "module", from, own));
+    }
+    const vars = [...this.rootVars].map(([name, value]) => `${name}: ${value}`).join("; ");
     return vars ? `<style>:root{${escapeStyleText(vars)}}</style>${body}` : body;
+  }
+
+  private keepRootVars(vars: [string, string][]): void {
+    for (const [name, value] of vars) this.rootVars.set(name, value);
   }
 
   private evalProvides(provides: Provide[], env: Env, file: SinthFile): Map<string, Value> {
@@ -712,7 +720,7 @@ export class Prerenderer {
       if (node.children.length) slots.default = fill(node.children, node.takes);
       for (const sf of node.slots) slots[sf.name] = fill(sf.children, sf.takes);
       env.define("$slot", slots);
-      const scopeClass = `s-${hashString(ref.file.path.replace(/\\/g, "/") + "#" + decl.name).slice(0, 7)}`;
+      const scopeClass = `s-${hashString(`${ref.file.id}#${decl.name}`).slice(0, 7)}`;
       const inner: RenderScope = { env, file: ref.file, scopeClass, slots, compName: decl.name };
       this.provided.push(this.evalProvides(decl.provides, env, ref.file));
       let html: string;
@@ -748,25 +756,29 @@ export class Prerenderer {
   }
 
   private styleVars(decl: ComponentDecl, file: SinthFile, env: Env): string {
-    const names = new Set([...decl.params.map(p => p.name), ...decl.vars.map(v => v.name)]);
-    return this.evalStyleVars(decl.styles.filter(st => !st.global), names, `--sv-${hashString(file.path + decl.name).slice(0, 5)}-`, file, env);
+    this.keepRootVars(this.evalStyleVars(decl.styles.filter(s => s.global), decl.name, file, env));
+    return this.evalStyleVars(decl.styles.filter(s => !s.global), decl.name, file, env).map(([name, value]) => `${name}: ${value}`).join("; ");
   }
 
-  private evalStyleVars(styles: SinthFile["styles"], names: Set<string>, varPrefix: string, file: SinthFile, env: Env): string {
-    const parts: string[] = [];
+  private evalStyleVars(styles: SinthFile["styles"], label: string, file: SinthFile, env: Env): [string, string][] {
+    const out: [string, string][] = [];
+    if (!styles.length) return out;
+    const fixed = new Set([...file.functions.map(f => f.name), ...file.externs.map(e => e.name)]);
+    const reactiveNames = { has: (name: string): boolean => !fixed.has(name) && env.find(name) !== undefined };
+    const varPrefix = `--sv-${hashString(file.id + label).slice(0, 5)}-`;
     for (const s of styles) {
-      try {
-        const res = compileStyle(s.raw, s.lang === "scss" ? "css" : s.lang, { reactiveNames: names, varPrefix, loc: s.loc, sinthSyntax: s.lang === "sinth" });
-        for (const e of res.expressions) {
-          const expr = Parser.fromTokens(tokenize(e.source, file.path, s.loc), file.path).parseExpr();
-          const v = this.eval(expr, env, file);
-          if (v !== UNKNOWN && v !== null && v !== undefined) parts.push(`${e.cssVar}: ${toText(v)}`);
+      for (const e of compileStyle(s.raw, s.lang === "scss" ? "css" : s.lang, { reactiveNames, varPrefix, loc: s.loc, sinthSyntax: s.lang === "sinth" }).expressions) {
+        let value: Value;
+        try {
+          value = this.eval(Parser.fromTokens(tokenize(e.source, file.path, s.loc), file.path).parseExpr(), env, file);
+        } catch {
+          value = UNKNOWN;
         }
-      } catch {
-        continue;
+        if (value === UNKNOWN) this.complete = false;
+        else if (value !== null && value !== undefined) out.push([e.cssVar, toText(value)]);
       }
     }
-    return parts.join("; ");
+    return out;
   }
 }
 

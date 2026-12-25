@@ -16,7 +16,7 @@ const STEPS = {
   ],
 };
 
-const tidy = text => text.replace(/<!--[\s\S]*?-->/g, "").replace(/-[A-Z0-9]{8}(?=\.(?:js|css))/g, "-HASH").replace(/\bs[0-9a-f]{6,8}\b/g, "SCOPE").replace(/data-s-[\w-]+/g, "data-s-SCOPE");
+const tidy = text => text.replace(/<!--[\s\S]*?-->/g, "").replace(/-[A-Z0-9]{8}(?=\.(?:js|css))/g, "-HASH").replace(/\bs[0-9a-f]{6,8}\b/g, "SCOPE").replace(/data-s-[\w-]+/g, "data-s-SCOPE").replace(/\bs-[a-z0-9]{7}\b/g, "s-SCOPE").replace(/--sv-[a-z0-9]{5}-/g, "--sv-SCOPE-");
 
 function act(window, [kind, selector, value]) {
   const node = window.document.querySelector(selector);
