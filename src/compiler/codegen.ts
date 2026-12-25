@@ -168,7 +168,7 @@ function pruneUnused(code: string): string {
   let out = code;
   for (;;) {
     const unused = [...out.matchAll(declaration)].filter(m => {
-      const name = m[1].replace(/\$/g, "\\$&");
+      const name = m[1].replace(/[\\$]/g, "\\$&");
       return (out.match(new RegExp(`${name}(?![\\w$])`, "g")) ?? []).length === 1;
     });
     if (!unused.length) return out;

@@ -80,7 +80,7 @@ function signature(source: string, starts: number[], decl: FunctionDecl | Compon
 function nameAfter(lines: string[], loc: Loc, name: string): Loc {
   for (let line = loc.line; line <= Math.min(loc.line + 1, lines.length); line++) {
     const from = line === loc.line ? loc.col - 1 : 0;
-    const at = lines[line - 1].slice(from).search(new RegExp(`(?<![\\w$-])${name.replace(/\$/g, "\\$")}(?![\\w$])`));
+    const at = lines[line - 1].slice(from).search(new RegExp(`(?<![\\w$-])${name.replace(/[\\$]/g, "\\$&")}(?![\\w$])`));
     if (at !== -1) return { file: loc.file, line, col: from + at + 1 };
   }
   return loc;

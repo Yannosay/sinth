@@ -1,4 +1,3 @@
-import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import * as readline from "readline";
@@ -10,7 +9,7 @@ import { SinthError } from "../compiler/diagnostics";
 import { JS_GLOBALS } from "../compiler/globals";
 import { parseProgram } from "../compiler/parser";
 import { nativeImport } from "../project/native-import";
-import { bundleProgram, programProject, scratchDir } from "../project/program";
+import { bundleProgram, programProject, writeScratch } from "../project/program";
 import { Project, PROGRAM_OPTIONS } from "../project/project";
 import { c, printDiagnostic } from "./ui";
 
@@ -42,10 +41,7 @@ export class Session {
 
   private async module(source: string): Promise<Record<string, unknown>> {
     const { code } = await bundleProgram(this.project, source, path.dirname(this.file), false);
-    const dir = scratchDir(this.project.root);
-    fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `${crypto.randomUUID()}.mjs`);
-    fs.writeFileSync(file, code);
+    const file = writeScratch(this.project.root, code);
     try {
       return await nativeImport(pathToFileURL(file).href);
     } finally {

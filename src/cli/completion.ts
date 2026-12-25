@@ -26,7 +26,7 @@ complete -o default -F _sinth sinth
 }
 
 function zsh(commands: Commands, words: Words): string {
-  const quote = (text: string): string => text.replace(/'/g, "'\\''").replace(/:/g, "\\:");
+  const quote = (text: string): string => text.replace(/[\\:]/g, "\\$&").replace(/'/g, "'\\''");
   return `#compdef sinth
 _sinth() {
   if (( CURRENT == 2 )); then

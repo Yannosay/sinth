@@ -6,8 +6,20 @@ const { loadConfig } = require("../dist/project/config");
 const { Project } = require("../dist/project/project");
 const { buildProject } = require("../dist/project/build");
 
+const created = [];
+process.on("exit", () => {
+  for (const dir of created) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      continue;
+    }
+  }
+});
+
 function makeProject(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "sinth-test-"));
+  created.push(root);
   for (const [rel, contents] of Object.entries(files)) {
     const full = path.join(root, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });

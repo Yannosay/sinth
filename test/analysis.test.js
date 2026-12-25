@@ -8,6 +8,7 @@ export let count = 0;
 export function bump() { count++; store.n++; store.list.push(count); return count; }
 export class Box { constructor() { this.v = 1; } up() { this.v++; } }
 export const box = new Box();
+export class Counted { constructor() { box.up(); } }
 export function each(list, f) { return list.map(f); }
 export function push(l) { l.push(9); }
 export async function later(o) { await 0; o.name += "!"; }
@@ -138,7 +139,10 @@ Main { P { shared.n } P { counter } Button(onClick: setTimeout(() => { shared = 
     "foreign call": `import { bump, count, push } from "./lib.js"
 Main { P { count } P { list.length } Button(onClick: setTimeout(() => { bump() }, 0)) { "x" } Button(onClick: setTimeout(() => { push(list) }, 0)) { "y" } }`,
     "foreign class": `import * as lib from "./lib.js"
-Main { P { lib.box.v } Button(onClick: setTimeout(() => { lib.box.up() }, 0)) { "x" } }`,
+Main { P { lib.box.v } P { lib.count } Button(onClick: setTimeout(() => { lib.box.up() }, 0)) { "x" } Button(onClick: setTimeout(() => { lib.bump() }, 0)) { "y" } Button(onClick: setTimeout(() => { new lib.Counted() }, 0)) { "z" } }`,
+    "foreign function of a Sinth module": `import * as shared from "../components/shared.sinth"
+import { count } from "./lib.js"
+Main { P { count } Button(onClick: setTimeout(() => { shared.act() }, 0)) { "x" } }`,
     "after an await": `import { later } from "./lib.js"
 async function go() {
   const work = later(user)
@@ -222,15 +226,18 @@ Main { P { user.name } Edit(o: user) }`,
   },
 };
 
+const shared = `import { bump } from "../pages/lib.js"
+const act = bump`;
+
 const page = body => {
-  const imports = body.match(/^import .*\n/)?.[0] ?? "";
+  const imports = body.match(/^(import .*\n)+/)?.[0] ?? "";
   return `${imports}title = "a"\nvar num n = 1\nvar any[] list = [1]\nvar obj user = { name: "a", tags: ["x"] }\n${body.slice(imports.length)}`;
 };
 
 for (const [group, programs] of Object.entries(groups)) {
   test(`${group} is never shown stale`, async () => {
     for (const [name, body] of Object.entries(programs)) {
-      const { trace, stale, problems } = await play({ "pages/index.sinth": page(body), "pages/lib.js": lib }, 7, { steps: 10 });
+      const { trace, stale, problems } = await play({ "pages/index.sinth": page(body), "pages/lib.js": lib, "components/shared.sinth": shared }, 7, { steps: 10 });
       assert.deepEqual(problems, [], name);
       assert.deepEqual(stale, [], name);
       assert.ok(new Set(trace).size > 1, `${name}: nothing changed on the page`);
@@ -239,7 +246,7 @@ for (const [group, programs] of Object.entries(groups)) {
 }
 
 test("a function that changes its argument never changes a computed value", async () => {
-  const { trace } = await play({ "pages/index.sinth": `title = "a"
+  const { trace, stale } = await play({ "pages/index.sinth": `title = "a"
 var num[] a = [1, 2]
 var obj o = { v: 1, w: 2 }
 computed num[] list = a.map(x => x)
@@ -273,6 +280,7 @@ Main {
   P { Object.keys(copy).join() } P { cut(copy) } P { Object.keys(copy).join() } P { set(copy) } P { copy.w }
   P { items[0].n } P { apply(items, (x) => { x.n += 1 }) } P { items[0].n } P { build(items, (x) => { x.n += 1 }) } P { items[0].n }
 }` }, 1);
+  assert.deepEqual(stale, []);
   const shown = trace[0].match(/(?<=<p>)[^<]*/g);
   assert.deepEqual(shown, ["1,2", "3", "1,2", "3", "1,2", "3", "1,2", "v,w", "1", "v,w", "9", "2", "1", "1", "1", "1", "1"]);
 });

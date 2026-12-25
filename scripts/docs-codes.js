@@ -9,7 +9,7 @@ const GROUPS = [
   ["Configuration", /^E09/], ["Publishing", /^E1[01]/], ["Command line", /^E1[23]/], ["Desktop", /^E14/], ["Warnings", /^W0/],
 ];
 
-const cell = text => text.replace(/\|/g, "\\|");
+const cell = text => text.replace(/[\\|]/g, "\\$&");
 const row = (code, info) => {
   const guide = guideOf(code);
   const more = guide === "reference/errors" ? "" : ` [More](../${guide}.md)`;

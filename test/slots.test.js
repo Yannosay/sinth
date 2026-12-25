@@ -50,7 +50,7 @@ Main {
 
 test("slot values are prerendered, and an empty slot shows its fallback", async () => {
   const { text } = await build({ "pages/index.sinth": `${LIST}\nMain { List(items: [{ name: "Ada" }]) { slot(name: "row") with item { Em { item.name } } } List(items: [{ name: "Bo" }]) }` });
-  const html = text("index.html").replace(/<!--.*?-->/g, "");
+  const html = text("index.html").replaceAll("<!---->", "");
   assert.match(html, /<li[^>]*><em>Ada<\/em><\/li>/);
   assert.match(html, /<li[^>]*>Bo<\/li>/);
 });

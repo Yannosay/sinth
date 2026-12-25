@@ -4,11 +4,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { run } = require("./dom");
-const { build } = require("./helpers");
+const { build, makeProject } = require("./helpers");
 
 const CLI = path.join(__dirname, "..", "bin", "sinth.js");
 
@@ -45,7 +44,7 @@ Main {
 });
 
 test("sinth create . scaffolds into an existing folder without touching what is there", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sinth-create-"));
+  const dir = makeProject({});
   fs.mkdirSync(path.join(dir, ".claude"));
   fs.writeFileSync(path.join(dir, "README.md"), "# mine\n");
   fs.writeFileSync(path.join(dir, ".gitignore"), "node_modules/\n");

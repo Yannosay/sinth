@@ -14,9 +14,13 @@ function titleCase(s: string): string {
 }
 
 function writeNew(file: string, contents: string): void {
-  if (fs.existsSync(file)) throw new SinthError("E1303", `${path.relative(process.cwd(), file)} already exists`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, contents);
+  try {
+    fs.writeFileSync(file, contents, { flag: "wx" });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    throw new SinthError("E1303", `${path.relative(process.cwd(), file)} already exists`);
+  }
   log.success(`Created ${c.cyan(path.relative(process.cwd(), file))}`);
 }
 

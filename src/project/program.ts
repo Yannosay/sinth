@@ -72,10 +72,25 @@ export async function bundleProgram(project: Project, source: string, dir: strin
   return { code, files };
 }
 
-export function scratchDir(root: string): string {
+let privateDir: string | undefined;
+
+function temporaryDir(): string {
+  if (privateDir && fs.existsSync(privateDir)) return privateDir;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sinth-"));
+  process.once("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
+  return (privateDir = dir);
+}
+
+export function writeScratch(root: string, code: string): string {
+  const name = `${crypto.randomUUID()}.mjs`;
   for (let dir = root; ; dir = path.dirname(dir)) {
-    if (fs.existsSync(path.join(dir, "node_modules"))) return path.join(dir, "node_modules", ".sinth");
-    if (path.dirname(dir) === dir) return path.join(os.tmpdir(), "sinth-programs");
+    const modules = path.join(dir, "node_modules");
+    const outside = path.dirname(dir) === dir;
+    if (!outside && !fs.existsSync(modules)) continue;
+    const target = path.join(outside ? temporaryDir() : path.join(modules, ".sinth"), name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, code, { flag: "wx", mode: 0o600 });
+    return target;
   }
 }
 
@@ -87,10 +102,7 @@ export interface RunOptions {
 }
 
 export async function runProgram(project: Project, program: Program, options: RunOptions = {}): Promise<{ code: number; output: string }> {
-  const dir = scratchDir(project.root);
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${crypto.randomUUID()}.mjs`);
-  fs.writeFileSync(file, program.code);
+  const file = writeScratch(project.root, program.code);
   try {
     return await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ["--enable-source-maps", ...(options.runner ? [options.runner] : []), file, ...(options.args ?? [])], {

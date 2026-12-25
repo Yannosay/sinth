@@ -194,7 +194,7 @@ export function compileFiles(files: Record<string, string>, options: CompileFile
   const modules = order.map(id => {
     const out = compiled.get(id) as ModuleOutput;
     const deps = resolveImports(getFile(id)).filter(i => i.kind === "sinth").map(i => i.specifier);
-    return { id, js: out.js.replace(/^import "sinth-css:[^"]*";\n/gm, ""), deps };
+    return { id, js: out.js.replace(/^import "sinth-css:[^"]*";\n/gm, "").replace(/<\/(?=script)/gi, "<\\/"), deps };
   });
   const usesLibrary = order.includes("sinth:ui");
   const stylesOf = (id: string): string => {
