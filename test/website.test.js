@@ -96,3 +96,12 @@ test("the playground lets every loop report its rounds without changing what the
   assert.equal(new Function("__sinth_loop__", wrapped)(() => { rounds++; }), new Function(code)());
   assert.equal(rounds, 2 + 4 + 3 + 1 + 1 + 3);
 });
+
+test("the preview allows exactly the script it consists of", async () => {
+  const { outputFiles } = await esbuild.build({ entryPoints: [path.join(__dirname, "..", "website", "lib", "preview.ts")], bundle: true, write: false, format: "cjs", platform: "node" });
+  const mod = { exports: {} };
+  new Function("module", "exports", outputFiles[0].text)(mod, mod.exports);
+  const [, script] = /<script[^>]*>([\s\S]*?)<\/script>/.exec(mod.exports.previewDocument());
+  const policy = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "website", "sinth.config.json"), "utf-8")).headers["/preview"]["Content-Security-Policy"];
+  assert.ok(policy.includes(`script-src 'sha256-${require("node:crypto").createHash("sha256").update(script).digest("base64")}' `));
+});

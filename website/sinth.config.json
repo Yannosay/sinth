@@ -62,7 +62,7 @@
       "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; frame-ancestors *"
     },
     "/preview": {
-      "Content-Security-Policy": "sandbox allow-scripts allow-modals allow-forms; default-src 'none'; script-src 'unsafe-inline' blob: https://esm.sh; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src https:; frame-ancestors *",
+      "Content-Security-Policy": "sandbox allow-scripts allow-modals allow-forms; default-src 'none'; script-src 'sha256-/3anIqLvdBM7eyFBcSKDF28io05y3q5UMTLWK4bZwr8=' blob: https://esm.sh; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src https:; frame-ancestors *",
       "Cache-Control": "public, max-age=3600"
     },
     "/demo/*": {
