@@ -53,7 +53,7 @@ function stubModule(sources, target) {
 }
 
 function check(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "sinth-docs-"));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sinth-docs-")));
   try {
     for (const [name, text] of files) {
       const file = path.join(root, name);
@@ -197,7 +197,7 @@ function configs(file, text) {
     const keys = Object.keys(value);
     if (!keys.length || !keys.every(k => CONFIG.includes(k)) || /^\{ "version"|"name"/.test(m[1])) continue;
     counts.configs++;
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "sinth-docs-"));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sinth-docs-")));
     try {
       if (value.srcDir) fs.mkdirSync(path.join(root, value.srcDir));
       fs.writeFileSync(path.join(root, "sinth.config.json"), m[1].replace('"…"', `"${"a".repeat(32)}"`));
