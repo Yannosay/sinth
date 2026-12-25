@@ -5,7 +5,7 @@ description: Install Sinth, create a project and run the dev server.
 
 # Installation
 
-Sinth needs [Node.js](https://nodejs.org) 18.17 or newer.
+Sinth needs [Node.js](https://nodejs.org) 20.19 or newer.
 
 ## Create a project
 

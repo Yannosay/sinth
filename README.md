@@ -28,7 +28,7 @@ npm install
 npm run dev
 ```
 
-Requires Node.js 18.17 or newer.
+Requires Node.js 20.19 or newer.
 
 ## Features
 

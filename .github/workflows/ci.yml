@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node: [18, 20, 22]
+        node: [20, 22, 24, 26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,15 +28,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm run lint
-        if: matrix.node == 22
+      - run: npm run lint && npm run typecheck
+        if: matrix.node == 24
       - run: node scripts/test.js
       - run: node scripts/check-docs.js
       - name: Smoke test the CLI
         shell: bash
         run: |
           node bin/sinth.js create smoke --template starter --yes
-          node bin/sinth.js check --root smoke
+          node bin/sinth.js check --root smoke --max-warnings 0
+          node bin/sinth.js fmt --check smoke
+          node bin/sinth.js test --root smoke
           node bin/sinth.js build --root smoke
           test -f smoke/dist/index.html
           node bin/sinth.js build --root smoke

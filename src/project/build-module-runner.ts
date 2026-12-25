@@ -23,7 +23,7 @@ const sourceLocation: esbuild.Plugin = {
       const source = await fs.promises.readFile(a.path, "utf-8");
       if (!loader || !source.includes("import.meta")) return undefined;
       const { code } = await esbuild.transform(source, {
-        loader, format: "esm", target: "node18", sourcefile: a.path, sourcemap: "inline",
+        loader, format: "esm", target: "node20", sourcefile: a.path, sourcemap: "inline",
         define: {
           "import.meta.url": JSON.stringify(pathToFileURL(a.path).href),
           "import.meta.dirname": JSON.stringify(path.dirname(a.path)),
@@ -54,7 +54,7 @@ function unsupported(value: unknown, at = "", seen = new Set<unknown>()): string
 
 async function run(file: string, bundle: string): Promise<BuildModuleResult> {
   await esbuild.build({
-    entryPoints: [file], outfile: bundle, bundle: true, platform: "node", format: "esm", target: "node18", packages: "external",
+    entryPoints: [file], outfile: bundle, bundle: true, platform: "node", format: "esm", target: "node20", packages: "external",
     sourcemap: "inline", logLevel: "silent", plugins: [sourceLocation], loader: { ".md": "text", ".txt": "text" },
   });
   const loaded = await nativeImport(pathToFileURL(bundle).href);

@@ -5,7 +5,7 @@ description: Run a Sinth site with its server functions on your own server or in
 
 # Self-hosting
 
-Sinth includes a production web server. It serves the build, runs [`functions/`](../full-stack/functions.md), and needs nothing but Node.js 18 or newer.
+Sinth includes a production web server. It serves the build, runs [`functions/`](../full-stack/functions.md), and needs nothing but Node.js 20 or newer.
 
 ## A self-contained build
 

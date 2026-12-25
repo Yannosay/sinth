@@ -110,7 +110,7 @@ export class FunctionsHost {
     let result: esbuild.BuildResult;
     try {
       result = await esbuild.build({
-        entryPoints, bundle: true, platform: "node", format: "cjs", target: "node18", outdir: this.cacheDir,
+        entryPoints, bundle: true, platform: "node", format: "cjs", target: "node20", outdir: this.cacheDir,
         write: true, logLevel: "silent", external: this.external, alias: SERVER_ALIAS, sourcemap: "inline", absWorkingDir: this.root, outExtension: { ".js": ".cjs" },
         entryNames: "[name]-" + Date.now().toString(36),
       });

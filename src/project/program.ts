@@ -55,7 +55,7 @@ export async function bundleProgram(project: Project, source: string, dir: strin
   let result: esbuild.BuildResult<{ write: false; metafile: true }>;
   try {
     result = await esbuild.build({
-      entryPoints: { program: "sinth-entry:program" }, bundle: true, write: false, metafile: true, platform: "node", format: "esm", target: "node18", packages: "external", outdir: "out",
+      entryPoints: { program: "sinth-entry:program" }, bundle: true, write: false, metafile: true, platform: "node", format: "esm", target: "node20", packages: "external", outdir: "out",
       sourcemap: sourcemap && "inline", logLevel: "silent", charset: "utf8", absWorkingDir: project.root, plugins: [sinthPlugin(project, entries, false, undefined, dir)],
       banner: { js: 'import { createRequire as $$createRequire } from "node:module";\nconst require = $$createRequire(import.meta.url);' },
       loader: { ".md": "text", ".txt": "text", ".svg": "text" }, define: { "process.env.NODE_ENV": '"development"' },

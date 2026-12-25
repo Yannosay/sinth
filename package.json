@@ -57,7 +57,7 @@
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.runtime.json && node scripts/build-browser.js",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "lint": "eslint src",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.runtime.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.runtime.json --noEmit && tsc -p test/types",
     "test": "npm run build && node scripts/test.js && node scripts/check-docs.js",
     "prepublishOnly": "npm run clean && npm run build && npm run lint && node scripts/test.js && node scripts/check-docs.js",
     "check:docs": "node scripts/check-docs.js"
@@ -69,16 +69,16 @@
     "@typescript-eslint/parser": "^8.61.0",
     "eslint": "^10.5.0",
     "jsdom": "^25.0.1",
-    "sass": "^1.108.1",
+    "sass": "^2.3.0",
     "typescript": "^5.3.0",
     "typescript-eslint": "^8.61.0"
   },
   "engines": {
-    "node": ">=18.17"
+    "node": ">=20.19"
   },
   "dependencies": {
-    "acorn": "^8.19.0",
-    "esbuild": "^0.25.12"
+    "acorn": "^8.19.2",
+    "esbuild": "^0.28.2"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
