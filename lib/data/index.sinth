@@ -47,17 +47,17 @@ async function request(str url, obj options = {}) -> any {
   }
 }
 
-function pause(num ms) {
+private function pause(num ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-function isPlain(any value) -> bool {
+private function isPlain(any value) -> bool {
   if value == null or value == undefined or typeof value != "object" { return false }
   const proto = Object.getPrototypeOf(value)
   return Array.isArray(value) or proto == null or proto == Object.prototype
 }
 
-async function parse(any res) -> any {
+private async function parse(any res) -> any {
   if res.status == 204 or res.status == 205 { return null }
   const text = await res.text()
   const type = res.headers.get("content-type") ?? ""
@@ -71,12 +71,12 @@ async function parse(any res) -> any {
   }
 }
 
-function errorMessage(any data) -> any {
+private function errorMessage(any data) -> any {
   const found = data?.message ?? data?.error?.message ?? data?.error
   return typeof found == "string" and found != "" ? found : null
 }
 
-function requestError(str message, num status, any data) -> any {
+private function requestError(str message, num status, any data) -> any {
   const any error = new Error(message)
   error.name = "RequestError"
   error.status = status

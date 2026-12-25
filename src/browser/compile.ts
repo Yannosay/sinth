@@ -6,6 +6,11 @@ import { buildHead, renderDocument } from "../compiler/html";
 import { parseSinth } from "../compiler/parser";
 import { prerenderPage, PrerenderHost } from "../compiler/prerender";
 
+export { format } from "../tools/format";
+export type { FormatOptions } from "../tools/format";
+export { explain } from "../tools/codes";
+export type { CodeInfo } from "../tools/codes";
+
 /**
  * Compiles a set of in-memory files without touching the file system or a bundler, for the
  * playground, editor previews and other hosts that run the compiler outside Node.js.

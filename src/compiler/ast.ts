@@ -240,6 +240,7 @@ export interface FunctionDecl {
   view?: Node[];
   async: boolean;
   loc: Loc;
+  end?: Loc;
 }
 
 export interface Lifecycle {
@@ -270,6 +271,7 @@ export interface ComponentDecl {
   exported: boolean;
   file: string;
   loc: Loc;
+  end?: Loc;
 }
 
 export type ImportKind = "sinth" | "style" | "module" | "script" | "font" | "json" | "library";
@@ -309,6 +311,8 @@ export interface SinthFile {
   /** The page has a `.server.ts` file next to it and is rendered for each request with its `data`. */
   server?: boolean;
   imports: ImportDecl[];
+  /** Names declared with 'private', which other files cannot import. */
+  hidden?: string[];
   meta: MetaEntry[];
   externs: { name: string; loc: Loc }[];
   types: TypeDecl[];

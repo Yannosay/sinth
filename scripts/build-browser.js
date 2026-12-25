@@ -15,6 +15,8 @@ const contents = `
 import { compileFiles as compile } from "./src/browser/compile";
 import { themeCss, themeProblem } from "./src/compiler/theme";
 export { SinthError, formatDiagnostic } from "./src/compiler/diagnostics";
+export { format } from "./src/tools/format";
+export { explain } from "./src/tools/codes";
 export const version = ${JSON.stringify(version)};
 export const runtimeSource = ${JSON.stringify(runtime)};
 const looks = ${looks};

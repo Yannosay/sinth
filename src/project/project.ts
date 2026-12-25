@@ -68,7 +68,9 @@ export class Project {
   private readonly resolved = new Map<string, ResolvedImport[]>();
   private readonly buildModules = new Map<string, BuildModuleResult>();
   private readonly pageResults = new Map<string, CompiledPage>();
+  private readonly unsaved = new Map<string, { text: string; version: number }>();
   private edited: string[] | undefined;
+  private edits = 0;
   private scssCompiler: ScssCompiler | undefined | null = null;
 
   readonly root: string;
@@ -95,6 +97,16 @@ export class Project {
 
   onlyEdited(files: string[]): void {
     if (this.dev && files.every(f => f.endsWith(".sinth"))) this.edited = files.map(f => path.resolve(f));
+  }
+
+  setUnsaved(file: string, text: string | undefined): void {
+    const abs = path.resolve(file);
+    if (text === undefined) this.unsaved.delete(abs);
+    else this.unsaved.set(abs, { text, version: ++this.edits });
+  }
+
+  sourceOf(file: string): string {
+    return this.unsaved.get(path.resolve(file))?.text ?? fs.readFileSync(file, "utf-8");
   }
 
   private forget(files: string[]): void {
@@ -149,13 +161,14 @@ export class Project {
     } catch {
       throw new SinthError("E0600", `File not found: ${path.relative(this.root, abs) || abs}`);
     }
+    const unsaved = this.unsaved.get(abs);
+    const stamp = unsaved ? -unsaved.version : stat.mtimeMs;
     const cached = this.parsed.get(abs);
-    if (cached && cached.mtime === stat.mtimeMs) {
+    if (cached && cached.mtime === stamp) {
       cached.file.server = cached.file.isPage && !!this.serverFile(abs);
       return cached.file;
     }
-    const source = fs.readFileSync(abs, "utf-8");
-    const parsed = parseSinth(source, abs);
+    const parsed = parseSinth(unsaved?.text ?? fs.readFileSync(abs, "utf-8"), abs);
     parsed.isPage = this.isPageFile(abs, parsed);
     if (parsed.isPage) {
       const rel = relativeInside(this.pagesBase(), abs);
@@ -163,7 +176,7 @@ export class Project {
       if (params.length) parsed.params = params;
       parsed.server = !!this.serverFile(abs);
     }
-    this.parsed.set(abs, { mtime: stat.mtimeMs, file: parsed });
+    this.parsed.set(abs, { mtime: stamp, file: parsed });
     return parsed;
   }
 
@@ -223,7 +236,7 @@ export class Project {
     return undefined;
   }
 
-  findPages(): PageInfo[] {
+  findPages(skipBroken = false): PageInfo[] {
     const pagesDir = this.config.pagesDir;
     const base = fs.existsSync(pagesDir) ? pagesDir : this.config.srcDir;
     const out: PageInfo[] = [];
@@ -235,8 +248,11 @@ export class Project {
           if (base === this.config.srcDir && ROOT_MODULE_DIRS.has(entry.name)) continue;
           walk(full);
         } else if (entry.name.endsWith(".sinth") && !entry.name.startsWith("_") && !TEST_FILE.test(entry.name)) {
-          if (!this.getFile(full).isPage) continue;
-          out.push(this.pageInfo(full, base));
+          try {
+            if (this.getFile(full).isPage) out.push(this.pageInfo(full, base));
+          } catch (err) {
+            if (!skipBroken || !(err instanceof SinthError)) throw err;
+          }
         }
       }
     };
@@ -311,7 +327,7 @@ export class Project {
     throw new SinthError("E0601", `Cannot find '${decl.source}'`, decl.loc, tried ? `Looked for ${path.relative(this.root, tried) || tried}` : undefined);
   }
 
-  private resolveImport(decl: ImportDecl, file: SinthFile): ResolvedImport {
+  resolveImport(decl: ImportDecl, file: SinthFile): ResolvedImport {
     const resolved = this.resolveSource(decl, file);
     const reason = resolved.kind === "module" ? this.serverOnly(resolved.specifier) : undefined;
     if (reason) throw new SinthError("E0718", reason, decl.loc, "Return the values from 'load' and read them as 'data', or move shared code to a file of its own");

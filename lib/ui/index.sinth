@@ -4,11 +4,11 @@
 -- accessible and follows the WAI-ARIA patterns for its role.
 
 -- Shared state: toasts are shown by the Toaster component, from anywhere that calls toast().
-var obj[] toasts = []
-var num toastSeq = 0
+private var obj[] toasts = []
+private var num toastSeq = 0
 
 -- Number of open modals, so page scrolling stays locked until the last one closes.
-var num openModals = 0
+private var num openModals = 0
 
 -- Shows a notification. tone: info, success, warning or danger. duration in ms (0 keeps it open).
 function toast(str message, str tone = "info", num duration = 4000) {
@@ -27,24 +27,24 @@ function dismissToast(num id) {
   }
 }
 
-function uiId(str prefix) -> str {
+private function uiId(str prefix) -> str {
   return "ui-" + prefix + "-" + Math.random().toString(36).slice(2, 8)
 }
 
-const obj toneIcons = {
+private const obj toneIcons = {
   info: "M8 7.2v4M8 4.6v.2M14.2 8A6.2 6.2 0 1 1 1.8 8a6.2 6.2 0 0 1 12.4 0z",
   success: "M5 8.3l2.1 2.1L11 6.2M14.2 8A6.2 6.2 0 1 1 1.8 8a6.2 6.2 0 0 1 12.4 0z",
   warning: "M8 6.2v3.2M8 11.6v.2M8 1.9l6.6 11.7H1.4z",
   danger: "M8 4.6v4M8 11.2v.2M5.2 1.8h5.6l3.4 3.4v5.6l-3.4 3.4H5.2l-3.4-3.4V5.2z"
 }
 
-component ToneIcon(str tone) {
+private component ToneIcon(str tone) {
   Svg(class: "ui-icon ui-icon--tone", viewBox: "0 0 16 16", width: "16", height: "16", ariaHidden: "true") {
     Path(d: toneIcons[tone] ?? toneIcons.info)
   }
 }
 
-component CloseButton(str label = "Close") {
+private component CloseButton(str label = "Close") {
   Html.Button(class: "ui-close", type: "button", ariaLabel: label) {
     Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "16", height: "16", ariaHidden: "true") { Path(d: "M4 4l8 8M12 4l-8 8") }
   }
@@ -358,7 +358,7 @@ component Tooltip(str text, str placement = "top") {
 }
 
 -- Empty values stay at the end in both directions; text is compared the way people sort it.
-function compareCells(any a, any b, num dir) -> num {
+private function compareCells(any a, any b, num dir) -> num {
   const noA = a == null or a == undefined or a == ""
   const noB = b == null or b == undefined or b == ""
   if noA or noB { return noA and noB ? 0 : noA ? 1 : -1 }
@@ -609,7 +609,7 @@ component Divider(str? label) {
   }
 }
 
-component FieldNote(str id, str? hint, str? error) {
+private component FieldNote(str id, str? hint, str? error) {
   Span(class: error ? "ui-field__error" : "ui-field__hint", id: id) { error ?? hint }
 }
 
@@ -667,9 +667,9 @@ component Segmented(str label, bind value, any[] options, bool disabled = false,
   }
 }
 
-function optionValue(any option) -> any { return typeof option == "object" ? option.value : option }
-function optionLabel(any option) -> str { return String(typeof option == "object" ? option.label : option) }
-function plainText(any text) -> str { return String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() }
+private function optionValue(any option) -> any { return typeof option == "object" ? option.value : option }
+private function optionLabel(any option) -> str { return String(typeof option == "object" ? option.label : option) }
+private function plainText(any text) -> str { return String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() }
 
 component Combobox(str label, bind value, any[] options, str placeholder = "", str? hint, str? error, bool required = false, bool disabled = false, str? name, str empty = "No matches") {
   const str id = uiId("combobox")
@@ -823,11 +823,11 @@ component TagInput(str label, bind value, str placeholder = "", str? hint, str? 
   }
 }
 
-function fileSize(num bytes) -> str {
+private function fileSize(num bytes) -> str {
   return bytes < 1000 ? bytes + " B" : bytes < 1000000 ? Math.round(bytes / 1000) + " kB" : (bytes / 1000000).toFixed(1) + " MB"
 }
 
-function fileAccepted(obj file, str? accept) -> bool {
+private function fileAccepted(obj file, str? accept) -> bool {
   if not accept { return true }
   return accept.split(",").some((part) => {
     const rule = part.trim().toLowerCase()
@@ -881,22 +881,22 @@ component FileUpload(str label, bind files, str? accept, bool multiple = false, 
   }
 }
 
-function isoDate(num year, num month, num day) -> str {
+private function isoDate(num year, num month, num day) -> str {
   return new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10)
 }
 
-function addDays(str date, num days) -> str {
+private function addDays(str date, num days) -> str {
   const [year, month, day] = date.split("-").map(Number)
   return isoDate(year, month - 1, day + days)
 }
 
-function addMonths(str date, num months) -> str {
+private function addMonths(str date, num months) -> str {
   const [year, month, day] = date.split("-").map(Number)
   const last = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate()
   return isoDate(year, month - 1 + months, Math.min(day, last))
 }
 
-function firstWeekday(str? locale) -> num {
+private function firstWeekday(str? locale) -> num {
   try {
     const info = new Intl.Locale(locale ?? navigator.language)
     return ((info.getWeekInfo?.() ?? info.weekInfo)?.firstDay ?? 1) % 7
@@ -1124,7 +1124,7 @@ component CommandMenu(bind open, obj[] items, str placeholder = "Search", str sh
   }
 }
 
-var obj[] questions = []
+private var obj[] questions = []
 
 function ask(str message, obj options = {}) -> any {
   return new Promise((resolve) => {

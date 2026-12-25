@@ -4,6 +4,7 @@ export interface FlagSpec {
   type: "boolean" | "string" | "number";
   alias?: string;
   description: string;
+  on?: boolean;
   optionalValue?: string;
 }
 

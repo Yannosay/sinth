@@ -638,17 +638,17 @@ function dedupeWarnings(list: Diagnostic[]): Diagnostic[] {
   });
 }
 
-function isProgram(file: string, problem?: SinthError): boolean {
+function isProgram(project: Project, file: string, problem?: SinthError): boolean {
   if (problem && (problem.loc?.file !== file || !/^E01|^E0302/.test(problem.code))) return false;
   try {
-    return !!parseProgram(fs.readFileSync(file, "utf-8"), file).program?.length;
+    return !!parseProgram(project.sourceOf(file), file).program?.length;
   } catch {
     return false;
   }
 }
 
 function checkProgram(project: Project, file: string): Diagnostic[] {
-  const parsed = parseProgram(fs.readFileSync(file, "utf-8"), file);
+  const parsed = parseProgram(project.sourceOf(file), file);
   const imports = project.resolveImports(parsed);
   for (const i of imports) if (i.kind === "sinth") project.compile(i.specifier);
   return compileProgram(parsed, imports, PROGRAM_OPTIONS).diagnostics.warnings;
@@ -683,9 +683,38 @@ export function findFetches(project: Project): Map<string, Loc> {
   return found;
 }
 
+function checkModule(project: Project, file: string): { warnings: Diagnostic[]; error?: SinthError } {
+  try {
+    if (TEST_FILE.test(file) || (project.getFile(file).body.length && isProgram(project, file))) return { warnings: checkProgram(project, file) };
+    return { warnings: project.getFile(file).isPage ? [] : project.compile(file).diagnostics.warnings };
+  } catch (err) {
+    if (!(err instanceof SinthError)) throw err;
+    if (!isProgram(project, file, err)) return { warnings: [], error: err };
+  }
+  try {
+    return { warnings: checkProgram(project, file) };
+  } catch (err) {
+    if (!(err instanceof SinthError)) throw err;
+    return { warnings: [], error: err };
+  }
+}
+
+export function checkFile(project: Project, file: string): Diagnostic[] {
+  const base = path.relative(project.config.pagesDir, file);
+  const inPages = !base.startsWith("..") && !path.isAbsolute(base);
+  try {
+    if (!TEST_FILE.test(file) && (inPages || project.getFile(file).isPage) && project.getFile(file).isPage) return dedupeWarnings(project.compilePage(project.pageInfo(file)).warnings);
+  } catch (err) {
+    if (!(err instanceof SinthError)) throw err;
+    return [err.diagnostic];
+  }
+  const { warnings, error } = checkModule(project, file);
+  return error ? [error.diagnostic, ...warnings] : dedupeWarnings(warnings);
+}
+
 export function checkProject(project: Project): { pages: PageInfo[]; warnings: Diagnostic[]; errors: SinthError[] } {
   project.invalidate();
-  const pages = project.findPages();
+  const pages = project.findPages(true);
   const errors: SinthError[] = [];
   const warnings: Diagnostic[] = [];
   const pageFiles = new Set(pages.map(p => p.file));
@@ -704,23 +733,9 @@ export function checkProject(project: Project): { pages: PageInfo[]; warnings: D
       if (e.isDirectory()) {
         if (!skip.has(e.name) && full !== project.config.outDir) walk(full);
       } else if (e.name.endsWith(".sinth") && !pageFiles.has(full)) {
-        try {
-          if (TEST_FILE.test(e.name) || (project.getFile(full).body.length && isProgram(full))) warnings.push(...checkProgram(project, full));
-          else if (!project.getFile(full).isPage) warnings.push(...project.compile(full).diagnostics.warnings);
-        } catch (err) {
-          if (!(err instanceof SinthError)) throw err;
-          if (isProgram(full, err)) {
-            try {
-              warnings.push(...checkProgram(project, full));
-              continue;
-            } catch (problem) {
-              if (!(problem instanceof SinthError)) throw problem;
-              errors.push(problem);
-              continue;
-            }
-          }
-          if (!errors.some(x => x.message === err.message && x.loc?.file === err.loc?.file)) errors.push(err);
-        }
+        const result = checkModule(project, full);
+        warnings.push(...result.warnings);
+        if (result.error && !errors.some(x => x.message === result.error?.message && x.loc?.file === result.error.loc?.file)) errors.push(result.error);
       }
     }
   };

@@ -1,13 +1,14 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as http from "http";
+import * as os from "os";
 import * as path from "path";
 import { formatDiagnostic, SinthError } from "../compiler/diagnostics";
 import { escapeHtml } from "../compiler/html";
 import { buildProject, BuildOutput } from "../project/build";
 import { staticDirPath } from "../project/config";
 import { Project } from "../project/project";
-import { c, formatMs, log, printDiagnostic } from "../cli/ui";
+import { c, count, formatMs, log, printDiagnostic } from "../cli/ui";
 import { DEV_CLIENT } from "./client";
 import { FunctionsHost } from "./functions";
 import { BodyTooLargeError, clientClosed, sendResponse, toRequest } from "./http";
@@ -48,9 +49,22 @@ export interface DevServerOptions {
   open: boolean;
   /** Fail when the port is taken instead of moving to the next free one (desktop dev needs a fixed address). */
   strictPort?: boolean;
+  /** Called when sinth.config.json changes, which needs a new server. */
+  onConfig?: () => void;
 }
 
-export async function startDevServer(project: Project, opts: DevServerOptions): Promise<void> {
+export interface DevServer {
+  url: string;
+  root: string;
+  rebuild(): void;
+  stop(): Promise<void>;
+}
+
+function networkAddresses(): string[] {
+  return Object.values(os.networkInterfaces()).flat().filter(a => a && a.family === "IPv4" && !a.internal).map(a => (a as os.NetworkInterfaceInfo).address);
+}
+
+export async function startDevServer(project: Project, opts: DevServerOptions): Promise<DevServer> {
   const cfg = project.config;
   const clients = new Set<http.ServerResponse>();
   let output: BuildOutput | null = null;
@@ -202,15 +216,17 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     throw err;
   });
   const url = `http://${displayHost(opts.host)}:${port}${cfg.base}`;
-  log.blank();
-  console.log(`  ${c.green("➜")}  ${c.bold("Local:")}   ${c.cyan(url)}`);
-  if (opts.host === "0.0.0.0" || opts.host === "::") console.log(`  ${c.green("➜")}  ${c.bold("Network:")} exposed on all interfaces`);
-  else console.log(`  ${c.gray("➜")}  ${c.gray("Network: use --host to expose")}`);
+  const onNetwork = opts.host === "0.0.0.0" || opts.host === "::";
+  console.log(`  ${c.gray("Local")}    ${c.cyan(url)}`);
+  if (!onNetwork) console.log(`  ${c.gray("Network")}  ${c.gray("off, turn on with --host")}`);
+  else for (const address of networkAddresses()) console.log(`  ${c.gray("Network")}  ${c.cyan(`http://${address}:${port}${cfg.base}`)}`);
   const initial = output as BuildOutput | null;
-  console.log(`  ${c.gray("ready in " + formatMs(Date.now() - started))}${initial ? c.gray(`, ${initial.pages.length} page(s)`) : ""}`);
+  console.log(`  ${c.gray("Ready")}    ${c.gray(`${initial ? `${count(initial.pages.length, "page")} ` : ""}in ${formatMs(Date.now() - started)}`)}`);
   log.blank();
   if (port !== opts.port) log.warn(`Port ${opts.port} is in use, using ${port} instead`);
 
+  let watcher: fs.FSWatcher | undefined;
+  let poll: NodeJS.Timeout | undefined;
   const timers = new Map<string, NodeJS.Timeout>();
   const onChange = (file: string): void => {
     const isEnv = /^\.env(\..+)?$/.test(path.basename(file)) || path.basename(file) === ".dev.vars";
@@ -235,7 +251,8 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
         return;
       }
       if (path.basename(file) === "sinth.config.json") {
-        log.warn("sinth.config.json changed. Restart the dev server to apply it.");
+        if (opts.onConfig) opts.onConfig();
+        else log.warn("sinth.config.json changed. Restart the dev server to apply it.");
         return;
       }
       queueRebuild(file);
@@ -243,7 +260,7 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
   };
 
   try {
-    const watcher = fs.watch(project.root, { recursive: true }, (_event, name) => {
+    watcher = fs.watch(project.root, { recursive: true }, (_event, name) => {
       if (name) onChange(path.join(project.root, name.toString()));
     });
     watcher.on("error", () => undefined);
@@ -263,19 +280,26 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
         }
       }
     };
-    setInterval(() => scan(project.root), 400).unref();
+    poll = setInterval(() => scan(project.root), 400).unref();
   }
 
   if (opts.open) openBrowser(url);
 
-  const shutdown = (): void => {
+  const shutdown = (): void => void stop().then(() => process.exit(0));
+  const stop = async (): Promise<void> => {
+    process.off("SIGINT", shutdown);
+    process.off("SIGTERM", shutdown);
+    watcher?.close();
+    clearInterval(poll);
+    for (const timer of timers.values()) clearTimeout(timer);
     for (const res of clients) res.end();
-    server.close();
+    const closed = new Promise<void>(done => server.close(() => done()));
     server.closeAllConnections?.();
-    process.exit(0);
+    await Promise.all([closed, building]);
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+  return { url, root: project.root, rebuild: () => queueRebuild(), stop };
 }
 
 /**

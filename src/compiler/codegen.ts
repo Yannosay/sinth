@@ -61,6 +61,7 @@ export interface ModuleExports {
   functions: Map<string, FunctionSig>;
   vars: Map<string, VarSig>;
   types: Map<string, TypeDecl>;
+  hidden?: ReadonlySet<string>;
   defaultComponent?: string;
 }
 
@@ -222,12 +223,13 @@ function sameKind(a: TypeRef, b: TypeRef): boolean {
 }
 
 export function collectExports(file: SinthFile): ModuleExports {
-  const exports: ModuleExports = { components: new Map(), functions: new Map(), vars: new Map(), types: new Map(file.types.map(t => [t.name, t])) };
+  const hidden = new Set([...(file.hidden ?? []), ...file.components.filter(c => !c.exported).map(c => c.name)]);
+  const exports: ModuleExports = { components: new Map(), functions: new Map(), vars: new Map(), types: new Map(file.types.filter(t => !hidden.has(t.name)).map(t => [t.name, t])), hidden };
   for (const c of file.components) {
     if (c.exported) exports.components.set(c.name, { name: c.name, params: c.params, customTag: c.customTag, slots: slotValues(c.body) });
   }
   for (const f of file.functions) {
-    exports.functions.set(f.name, functionSig(f));
+    if (!hidden.has(f.name)) exports.functions.set(f.name, functionSig(f));
   }
   const own = new Set([...file.vars, ...file.functions, ...file.components].map(d => d.name).concat(file.params ?? [], "data"));
   for (const i of file.imports) {
@@ -235,6 +237,7 @@ export function collectExports(file: SinthFile): ModuleExports {
     for (const name of [i.defaultName, i.namespace, ...i.named.map(n => n.alias)]) if (name) own.add(name);
   }
   for (const v of file.vars) {
+    if (hidden.has(v.name)) continue;
     const root = v.init && sourceRoot(v.init);
     const foreign = !!root && !own.has(root) && !JS_GLOBALS.has(root) && !RUNTIME_GLOBALS.has(root);
     exports.vars.set(v.name, { name: v.name, kind: v.kind, type: v.type ?? undefined, arrow: v.kind === "const" && v.init?.k === "arrow", foreign, collection: isCollection(v.init) });
@@ -248,7 +251,7 @@ export function collectExports(file: SinthFile): ModuleExports {
 const EVENT_NAME_MAP: Record<string, string> = { doubleclick: "dblclick", dblclick: "dblclick" };
 
 /** Common DOM events, used to suggest a fix for typos like onClik. Other names still work as custom events. */
-const KNOWN_EVENTS = [
+export const KNOWN_EVENTS = [
   "Click", "DoubleClick", "Dblclick", "ContextMenu", "MouseDown", "MouseUp", "MouseMove", "MouseEnter", "MouseLeave", "MouseOver", "MouseOut",
   "PointerDown", "PointerUp", "PointerMove", "PointerEnter", "PointerLeave", "PointerCancel", "TouchStart", "TouchEnd", "TouchMove",
   "KeyDown", "KeyUp", "KeyPress", "Input", "Change", "Submit", "Reset", "Focus", "Blur", "FocusIn", "FocusOut", "Scroll", "Wheel",
@@ -702,6 +705,7 @@ class ModuleCompiler {
       if (v.kind === "var") return { ...binding, kind: "state", source: `${ns}.$$c_${name}` };
       return { ...binding, kind: v.kind, arrow: v.arrow, deps: v.kind === "computed" || v.arrow ? `${ns}.$$d_${name}` : undefined };
     }
+    if (ex.hidden?.has(name)) this.fail("E0602", `'${name}' is private to '${source}'`, loc, source.startsWith("sinth:") ? "It is an internal part of the library and can change at any time" : `Remove 'private' in front of it to use it in other files`);
     const all = [...ex.components.keys(), ...ex.functions.keys(), ...ex.vars.keys(), ...ex.types.keys()];
     const s = suggest(name, all);
     return this.fail("E0602", `'${source}' has no export named '${name}'`, loc, s ? `Did you mean '${prefix}${s}'?` : all.length ? `Available: ${all.join(", ")}` : undefined);

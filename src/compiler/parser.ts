@@ -41,6 +41,12 @@ type BodyOwner = {
   injects: Inject[];
 };
 
+const FUNCTION_WORDS = ["fn", "func", "fun", "def"];
+const TYPE_WORDS = ["struct", "interface", "enum"];
+const FOREIGN_TYPES: Readonly<Record<string, string>> = {
+  string: "str", text: "str", char: "str", number: "num", float: "num", double: "num", integer: "num", long: "num", boolean: "bool", object: "obj", dict: "obj", map: "obj", array: "any[]", list: "any[]", func: "fn", callback: "fn",
+};
+
 export class Parser {
   private pos = 0;
   private readonly tokens: Token[];
@@ -163,6 +169,14 @@ export class Parser {
     const declared = new Set<string>();
     while (this.tok.kind !== "eof") {
       const t = this.tok;
+      if (this.startsPrivate()) {
+        this.next();
+        const known = new Set(this.declaredIn(file));
+        if (this.isIdent("type")) file.types.push(this.parseTypeDecl());
+        else this.tryParseOwnerItem(file, declared);
+        (file.hidden ??= []).push(...this.declaredIn(file).filter(name => !known.has(name)));
+        continue;
+      }
       if (t.kind === "ident") {
         switch (t.value) {
           case "import": file.imports.push(this.parseImport()); continue;
@@ -217,6 +231,15 @@ export class Parser {
       file.body.push(...this.parseNode(file));
     }
     return file;
+  }
+
+  private startsPrivate(): boolean {
+    if (!this.isIdent("private")) return false;
+    return ["function", "var", "const", "computed", "type"].some(k => this.isIdent(k, 1)) || (this.isIdent("async", 1) && this.isIdent("function", 2)) || (this.isIdent("persist", 1) && this.isIdent("var", 2));
+  }
+
+  private declaredIn(file: SinthFile): string[] {
+    return [...file.vars, ...file.functions, ...file.types].map(d => d.name);
   }
 
   private readonly rowDeclarations: Node[][] = [];
@@ -443,6 +466,19 @@ export class Parser {
       ref.nullable = true;
     }
     return ref;
+  }
+
+  private rejectForeignType(): void {
+    const t = this.tok;
+    if (t.kind !== "ident" || !/^[a-z]/.test(t.value)) return;
+    let at = 1;
+    while (this.isPunct("[", at) && this.isPunct("]", at + 1)) at += 2;
+    if (this.isPunct("?", at)) at++;
+    const name = this.peek(at);
+    if (name.kind !== "ident" || name.newlineBefore || this.peek(1).newlineBefore || RESERVED.has(name.value) || !/^[a-z_$]/.test(name.value)) return;
+    const meant = Object.hasOwn(FOREIGN_TYPES, t.value) ? FOREIGN_TYPES[t.value] : undefined;
+    const suffix = Array.from({ length: at - 1 }, (_, i) => this.peek(i + 1).value).join("");
+    this.fail(`Unknown type '${t.value}'`, t, meant ? `Write: ${meant}${suffix} ${name.value}` : "Valid types: str, num, bool, obj, any, fn, and your own types, which start with a capital letter", "E0201");
   }
 
   private startsType(): boolean {
@@ -687,6 +723,10 @@ export class Parser {
     const t = this.tok;
     if (t.kind !== "ident") return;
     const n = this.peek(1);
+    if (n.kind === "ident" && !n.newlineBefore) {
+      if (FUNCTION_WORDS.includes(t.value) && /^[a-z_$]/.test(n.value) && this.isPunct("(", 2)) this.fail(`Sinth declares functions with 'function', not '${t.value}'`, t, `Write: function ${n.value}(...) { ... }`);
+      if (TYPE_WORDS.includes(t.value) && /^[A-Z]/.test(n.value)) this.fail(`Sinth declares types with 'type', not '${t.value}'`, t, `Write: type ${n.value} { ... }`);
+    }
     if (t.value === "let" && (n.kind === "ident" || this.isPunct("{", 1) || this.isPunct("[", 1)) && !n.newlineBefore) {
       this.fail("Sinth declares variables with 'var' or 'const', not 'let'", t, `Write: var ${n.kind === "ident" ? n.value : "x"} = ... (var is reactive state, const never changes)`);
     }
@@ -697,7 +737,7 @@ export class Parser {
       this.fail("Sinth loops are written 'for item in list'", t, "Write: for item in items { ... }, or count with for i in range(0, 10) { ... }");
     }
     if (t.value === "class" && n.kind === "ident" && !n.newlineBefore) {
-      this.fail("Sinth has no classes", t, "Use a component for UI, and functions with obj values for data");
+      this.fail("Sinth has no classes", t, "Use a component for what people see, and a type for the shape of data");
     }
   }
 
@@ -712,6 +752,7 @@ export class Parser {
     const kind = kindTok.value === "const" ? "const" : kindTok.value === "computed" ? "computed" : "var";
     let type: TypeRef | undefined;
     if (this.startsType()) type = this.parseTypeRef();
+    else this.rejectForeignType();
     const nameTok = this.expectIdent("a variable name");
     this.checkName(nameTok);
     if (!type && this.isPunct(":")) {
@@ -740,6 +781,7 @@ export class Parser {
       if (bindable) this.next();
       let type: TypeRef | undefined;
       if (this.startsType()) type = this.parseTypeRef();
+      else this.rejectForeignType();
       const nameTok = this.expectIdent("a parameter name");
       this.checkName(nameTok);
       let optional = false;
@@ -777,12 +819,13 @@ export class Parser {
       this.expect("{", "to open the function body");
       const owner = emptyOwner();
       fn.view = this.parseNodesUntilClose(owner, true);
-      this.expect("}", "to close the function body");
+      fn.end = this.expect("}", "to close the function body").loc;
       const misplaced = owner.provides[0] ?? owner.injects[0];
       if (misplaced) throw new SinthError("E0205", "'provide' and 'inject' belong to a page or component, not to a function", misplaced.loc);
       fn.body = owner.vars.map(decl => ({ k: "var", decl, loc: decl.loc }));
     } else {
       fn.body = this.parseStmtBlock();
+      fn.end = this.tokens[this.pos - 1].loc;
     }
     return fn;
   }
@@ -800,7 +843,7 @@ export class Parser {
     };
     this.expect("{", `to open the body of component '${nameTok.value}'`);
     comp.body = this.parseNodesUntilClose(comp, false);
-    this.expect("}", `to close component '${nameTok.value}'`);
+    comp.end = this.expect("}", `to close component '${nameTok.value}'`).loc;
     return comp;
   }
 
@@ -1150,14 +1193,14 @@ export class Parser {
         const v = this.parseExpr();
         this.expect(")");
         if (v.k === "lit" && v.value === true) node.persist = true;
-      } else if (this.isIdent("transition") && this.isPunct("(", 1)) node.transition = this.parseTransition();
+      } else if (this.isIdent("transition")) node.transition = this.parseTransition();
       else break;
     }
   }
 
   private parseTransition(): Transition {
     this.next();
-    this.next();
+    if (!this.eat("(")) return { name: "move", builtin: true };
     const name = this.next();
     if (name.kind !== "string" && (name.kind !== "ident" || !TRANSITIONS.includes(name.value))) {
       const close = name.kind === "ident" ? suggest(name.value, [...TRANSITIONS]) : undefined;
@@ -1241,7 +1284,7 @@ export class Parser {
     let filter: Expr | undefined;
     let transition: Transition | undefined;
     for (;;) {
-      if (this.isIdent("transition") && this.isPunct("(", 1)) transition = this.parseTransition();
+      if (this.isIdent("transition")) transition = this.parseTransition();
       else if (this.isIdent("key")) {
         this.next();
         keyExpr = this.parseExpr();
