@@ -48,7 +48,7 @@ test("hints are shown but never fail sinth check", () => {
   const text = run();
   assert.equal(text.status, 0, text.stdout + text.stderr);
   assert.match(text.stdout, /hint\[W0311\]: Button is the plain HTML element here/);
-  assert.match(text.stdout, /no errors(?!, \d)/);
+  assert.match(text.stdout, /✓ No errors, 1 hint · 1 page checked/);
   const json = run("--json");
   assert.equal(json.status, 0);
   assert.equal(JSON.parse(json.stdout).warnings[0].severity, "hint");

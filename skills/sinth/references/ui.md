@@ -34,6 +34,13 @@ Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated -
 | `Checkbox` | `label`, `bind checked`, `hint`, `disabled`, `required`, `name` |
 | `RadioGroup` | `label`, `bind value`, `options` (strings or `{ value, label, hint }`), `disabled`, `required`, `name` |
 | `Toggle` | `bind checked`, `label`, `disabled` |
+| `NumberField` | `label`, `bind value`, `min`, `max`, `step`, `hint`, `error`, `required`, `disabled`, `name`. Buttons step the value without rounding errors |
+| `Slider` | `label`, `bind value`, `min`, `max`, `step`, `format` (a function that writes the value), `disabled`, `name` |
+| `Segmented` | `label`, `bind value`, `options` (strings or `{ value, label }`), `disabled`, `name`: one choice out of a few, side by side |
+| `Combobox` | `label`, `bind value`, `options` (strings or `{ value, label }`), `placeholder`, `hint`, `error`, `required`, `disabled`, `name`, `empty` (text without a match). A select with search; ignores case and accents |
+| `TagInput` | `label`, `bind value` (a list of strings), `placeholder`, `hint`, `error`, `max` (number of tags), `disabled`, `name`. Enter or a comma adds, Backspace removes, pasted lists are split |
+| `DatePicker` | `label`, `bind value` (`"2027-01-31"`), `min`, `max`, `placeholder`, `hint`, `error`, `required`, `disabled`, `name`, `locale`. Arrow keys, Page Up and Page Down (with Shift by years), Home and End |
+| `FileUpload` | `label`, `bind files` (a list of files), `accept` (like `".pdf, image/*"`), `multiple`, `maxSize` (MB per file), `hint`, `error`, `disabled`, `name`. Click or drop. The server must check files again |
 
 `hint` and `error` are linked to the control with `aria-describedby`; `error` also sets `aria-invalid`.
 
@@ -41,9 +48,12 @@ Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated -
 
 | Component | Parameters |
 |---|---|
-| `Modal` | `bind open`, `title`, `width`, `dismissible` (default true), `placement` (`center`, or `end` for a side panel); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
+| `Modal` | `bind open`, `title`, `label` (name for screen readers without a `title`), `width`, `dismissible` (default true), `placement` (`center`, or `end` for a side panel); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
 | `Tabs` | `tabs` (labels), `bind selected` (index), `label`; slot: one element per tab, in order. Arrow keys, Home and End |
 | `Accordion` | `title`, `open`; built on `<details>`, works without JavaScript |
+| `Popover` | `label`, `variant`, `align` (`start` `end`), `title`; the content gets `close`: `Popover(label: "Filter") with close { ... }` |
+| `CommandMenu` | `bind open`, `items` (`{ label, group, hint, keywords, href, action }`), `placeholder`, `shortcut` (the letter for Ctrl or Cmd, `"k"`; `""` for none), `empty` |
+| `ask(message, options)` | function: asks a yes or no question and returns a promise of `true` or `false`. Options `title`, `confirm`, `cancel`, `tone` (`"danger"` puts the focus on Cancel). Needs one `Dialogs()` on the page |
 
 ## Data and navigation
 
@@ -51,6 +61,10 @@ Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated -
 |---|---|
 | `Table` | `columns` (`{ key, label, align: "end", format: (value, row) => text, sortable: false }`), `rows`, `caption`, `sortable`, `empty`, `striped` |
 | `Pagination` | `bind page` (1-based), `total`, `label` |
+| `VirtualList` | `items`, `rowHeight` (px), `height`, `label`, `extra` (rows kept above and below). Draws only the visible rows of a long list; the content gets `item` and `index` |
+| `Stat` | `label`, `value`, `change`, `trend` (`up` `down` `flat`), `hint` |
+| `Steps` | `steps` (strings or `{ title, description }`), `current` (index), `label` |
+| `Timeline` | `items` (`{ title, time, datetime, text, tone }`); the content gets `item` |
 | `Breadcrumbs` | `items` (`{ label, href }`, the last is the current page) |
 | `Navbar` | `brand`, `brandHref`; links as children, slot `brand` |
 | `Panel` | `title`; floating surface for controls over a map or picture |

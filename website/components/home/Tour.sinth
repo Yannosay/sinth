@@ -1,0 +1,67 @@
+import { Tabs, Segmented } from "sinth:ui"
+import { Part } from "../Part.sinth"
+import { Example } from "../Example.sinth"
+import { Terminal, CodeBlock } from "../Code.sinth"
+import { Orders } from "../tour/Orders.sinth"
+import { Ranking } from "../tour/Ranking.sinth"
+import { Signup } from "../tour/Signup.sinth"
+import tour from "../../content/tour.ts?build"
+
+const obj[] TOPICS = [
+  { value: "wait", label: "Loading and errors", text: "await in markup shows one thing while data loads, another when it is there, and a third when it fails. Late answers of an earlier page never overwrite a newer one." }
+  { value: "move", label: "Movement", text: "One word animates what appears, leaves or changes places. Visitors who asked their system for less motion get none." }
+  { value: "form", label: "Forms and types", text: "Plan can only be one of two texts. A typo in it is an error while you write, not a support ticket." }
+  { value: "server", label: "Server routes", text: "The rules check and convert the input before your code runs. The same rules write the OpenAPI document." }
+  { value: "tool", label: "Command line", text: "Without a page, Sinth is a language for scripts and tools: files, processes, arguments, compiled to one file when you want to pass it on." }
+  { value: "test", label: "Tests", text: "The test runner is built in and knows Sinth: functions, whole components, spies. Results as text or JSON." }
+]
+
+component Tour() {
+  var str topic = "wait"
+  var str answer = "wrong"
+  computed obj current = TOPICS.find((t) => t.value == topic)
+
+  Part(id: "tour", title: "From the button to the server", file: "Tour.sinth") {
+    slot(name: "text") {
+      Paragraph { "The same few rules everywhere: in a page, in a route and in a tool that never sees a browser. Every example here is running." }
+    }
+    Segmented(label: "Topic", value: topic, options: TOPICS)
+    for shown in [current] key shown.value transition {
+      Div(class: "tour") {
+        Paragraph(class: "tour__text") { shown.text }
+        if topic == "wait" {
+          Example(sample: tour.orders, use: "Orders()") { Div(class: "tour__live") { Orders() } }
+        } elif topic == "move" {
+          Example(sample: tour.ranking, use: "Ranking()") { Div(class: "tour__live") { Ranking() } }
+        } elif topic == "form" {
+          Example(sample: tour.signup, use: "Signup()") { Div(class: "tour__live") { Signup() } }
+        } elif topic == "server" {
+          Example(sample: tour.route) {
+            Div(class: "tour__answer") {
+              Segmented(label: "Request", value: answer, options: [{ value: "wrong", label: "Wrong order" }, { value: "right", label: "Good order" }])
+              CodeBlock(html: answer == "wrong" ? tour.route.wrong : tour.route.right, label: "Answer of the route")
+            }
+          }
+        } elif topic == "tool" {
+          Example(sample: tour.program) { Terminal(command: "sinth run tools/report.sinth", text: tour.program.output) }
+        } else {
+          Example(sample: tour.test) { Terminal(command: "sinth test", text: tour.test.output) }
+        }
+      }
+    }
+    Paragraph(class: "tour__more") {
+      Link(href: "/docs/getting-started/tutorial") { "Build your first page in fifteen minutes" }
+      Link(href: "/docs/language/markup") { "Read the language guide" }
+    }
+  }
+
+  style {
+    .tour { minHeight: "37rem" }
+    .tour__text { maxWidth: "46rem"; margin: "1.4rem 0"; fontSize: "1.05rem" }
+    .tour__live { padding: "1.5rem" }
+    .tour__answer { display: "flex"; flexDirection: "column"; gap: "1rem"; height: "100%"; padding: "1.25rem" }
+    .tour__answer pre { borderRadius: "9px" }
+    .tour__more { display: "flex"; flexWrap: "wrap"; gap: "0.5rem 2rem"; marginTop: "1.75rem" }
+    .tour__more a { color: "var(--accent-soft)" }
+  }
+}

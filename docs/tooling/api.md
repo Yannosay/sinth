@@ -27,8 +27,8 @@ const ast = parseSinth(source, "file.sinth");
 const { compileFiles } = require("@yannosay/sinth");
 
 const result = compileFiles({
-  "/pages/index.sinth": 'var num n = 0
-Main { Button(onClick: n += 1) { "n = " + n } }',
+  "/pages/index.sinth": `var num n = 0
+Main { Button(onClick: n += 1) { "n = " + n } }`,
 });
 
 result.html;      // prerendered document

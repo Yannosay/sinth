@@ -1,0 +1,11 @@
+var obj[] items = []
+computed num count = items.length
+computed num total = items.reduce((sum, i) => sum + i.price, 0)
+
+function add(obj product) {
+  items.push({ name: product.name, price: product.price })
+}
+
+function clear() {
+  items = []
+}

@@ -101,6 +101,77 @@ Main { Paragraph(id: "o") { id + buyer.name + total + first + third + others.len
   assert.equal(app.text("#o"), "7Ada013212");
 });
 
+test("patterns work as parameters of functions, in the browser, in the HTML and with types", async () => {
+  const src = `type Order { num id  str customer  num total  str? currency }
+const Order[] orders = [{ id: 7, customer: "Ada", total: 40 }, { id: 8, customer: "Grace", total: 5 }]
+var obj[] rows = [{ n: 1 }, { n: 2 }]
+var num sum = 0
+function price({ total, currency = "€" }: Order, num digits = 0) -> str { return total.toFixed(digits) + currency }
+function id(Order { id }) { return id }
+function first([a, , c = "c"] = ["x"]) { return a + c }
+function row({ id, customer: name }: Order) -> ui { Li { id + name } }
+async function add({ total }) { await null; sum += total }
+Main {
+  Paragraph(id: "o") { orders.map(({ id, customer }) => id + customer).join() + price(orders[0]) + id(orders[1]) + first() + orders.reduce((n, { total }) => n + total, 0) }
+  Paragraph(id: "e") { Object.entries({ a: 1, b: 2 }).map(([key, value], i) => key + value + i).join() }
+  Ul { for o in orders { row(o) } }
+  Button(id: "add", onClick: add(orders[1])) { sum }
+  Button(id: "rows", onClick: rows = rows.map(({ n }) => ({ n: n + 1 }))) { rows.map(({ n }) => n).join() }
+  Button(id: "target", onClick: ({ target }) => { target.dataset.hit = "yes" }) { "x" }
+}`;
+  const { text } = await build({ "pages/index.sinth": src });
+  assert.match(text("index.html"), /<p id="o">7Ada,8Grace40€8xc45<\/p><p id="e">a10,b21<\/p><ul><li>7Ada<\/li><li>8Grace<\/li><\/ul>/);
+  const app = await run(src);
+  assert.equal(app.text("#o"), "7Ada,8Grace40€8xc45");
+  assert.equal(app.text("ul"), "7Ada8Grace");
+  for (const id of ["add", "rows", "target"]) app.$("#" + id).click();
+  await tick();
+  assert.equal(app.text("#add"), "5");
+  assert.equal(app.text("#rows"), "2,3");
+  assert.equal(app.$("#target").dataset.hit, "yes");
+  expectError(() => compilePage(src.replace("{ id, customer: name }: Order", "{ id, custmer: name }: Order")), "E0405");
+  expectError(() => compilePage("component A({ a }) { Paragraph { a } }\nMain { A(a: 1) }"), "E0100");
+});
+
+test("watch follows several values in a list and runs once for all of them", async () => {
+  const app = await run(`var num a = 1
+var num b = 1
+var num runs = 0
+var str last = ""
+watch [a, b] { runs += 1; last = previous.join() + ">" + value.join() }
+const obj[] watched = [{ n: 1 }]
+Main {
+  Paragraph(id: "o") { runs + " " + last }
+  Button(id: "both", onClick: { a += 1; b += 1 }) { "x" }
+}`);
+  assert.equal(app.text("#o"), "0 ");
+  app.$("#both").click();
+  await tick();
+  assert.equal(app.text("#o"), "1 1,1>2,2");
+});
+
+test("a function inside a value may use the variable the value belongs to", async () => {
+  const src = `var num ticks = 0
+var str timer = "outer"
+const handle = setInterval(() => { ticks += 1; if ticks == 2 { clearInterval(handle) } }, 1)
+function later() {
+  const timer = setTimeout(() => { ticks += typeof timer != "string" ? 100 : 1000 }, 5)
+}
+Main { Button(id: "b", onClick: later()) { ticks + timer } }`;
+  const app = await run(src);
+  await tick(20);
+  assert.equal(app.text("#b"), "2outer");
+  app.$("#b").click();
+  await tick(20);
+  assert.equal(app.text("#b"), "102outer");
+  const reject = (code, name) => expectError(() => compilePage(`var num price = 1\nvar num[] list = [1]\n${code}\nMain { "x" }`), name);
+  reject("function f() { const price = price * 2; return price }", "E0204");
+  reject("component A() { var num price = price + 1\n P { price } }", "E0204");
+  reject("function f() { const list = list.map((n) => n + list.length); return list }", "E0204");
+  reject("function f() { const other = other + 1; return other }", "E0302");
+  compilePage(`var num price = 1\nfunction f() { const all = [1].map((price) => price * 2); return all }\nMain { "x" }`);
+});
+
 test("hyphenated names work where they are declared; a-b is still subtraction", async () => {
   const app = await run(`var str hello-world = "hi"
 var num a = 5
@@ -189,4 +260,37 @@ Div(id: "o") {
   const { text } = await build({ "pages/index.sinth": src });
   assert.doesNotMatch(text("index.html"), /Number: <\/p>/);
   assert.match(text("index.html"), /d \(0\)/);
+});
+
+test("a default value means the same everywhere in its component", async () => {
+  const source = `title = "a"
+var num n = 7
+component Box(num size = n, num big = size * 2, fn act = () => { n += 10 }) {
+  var num total = 0
+  for n in [1, 2] { P { f"{size}:{big}" } }
+  Button(onClick: { const n = 100 total = size + n * 0 }) { total }
+  Button(onClick: act()) { "act" }
+}
+Main { Box Button(onClick: n += 1) { "n" } }`;
+  const { doc, flush } = await run(source);
+  const shown = () => [...doc.querySelectorAll("p")].map(p => p.textContent).join();
+  const [total, act, more] = doc.querySelectorAll("button");
+  assert.equal(shown(), "7:14,7:14");
+  more.click();
+  await flush();
+  assert.equal(shown(), "8:16,8:16");
+  total.click();
+  act.click();
+  await flush();
+  assert.equal(total.textContent, "8");
+  assert.equal(shown(), "18:36,18:36");
+  const { text } = await build({ "pages/index.sinth": source });
+  assert.equal(text("index.html").match(/7:14/g).length, 2);
+});
+
+test("a mistake in a default value is found even when the parameter is not used", () => {
+  const { loc } = expectError(() => compilePage("component Card(bool open = missing) { Div { \"a\" } }\nMain { Card }"), "E0302");
+  assert.deepEqual([loc.line, loc.col], [1, 28]);
+  const { diagnostics } = compilePage("component A(num n = \"a\", str s = null, any[] l = []) { P { n } }\nfunction f(bool b = 1) -> bool { return b }\nMain { A(n: 1) f() }");
+  assert.deepEqual(diagnostics.warnings.map(w => [w.code, w.message]), [["W0403", "The default of 'b' does not fit its type bool"], ["W0403", "The default of 'n' does not fit its type num"]]);
 });

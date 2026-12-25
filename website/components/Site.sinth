@@ -1,0 +1,148 @@
+import { CommandMenu, Kbd } from "sinth:ui"
+import version from "../content/version.ts?build"
+
+const obj[] LINKS = [
+  { id: "docs", label: "Docs", href: "/docs" }
+  { id: "components", label: "Components", href: "/components" }
+  { id: "playground", label: "Playground", href: "/playground" }
+  { id: "download", label: "Download", href: "/download" }
+  { id: "companies", label: "For companies", href: "/docs/production/company-use" }
+]
+
+const str GITHUB = "https://github.com/Yannosay/sinth"
+
+const obj[] FOOTER = [
+  { title: "Learn", links: [
+    { label: "Introduction", href: "/docs/getting-started/introduction" }
+    { label: "Tutorial", href: "/docs/getting-started/tutorial" }
+    { label: "Component gallery", href: "/components" }
+    { label: "From Sinth 5 to 6", href: "/docs/reference/migration" }
+  ] }
+  { title: "For companies", links: [
+    { label: "Company use", href: "/docs/production/company-use" }
+    { label: "Stability", href: "/docs/reference/stability" }
+    { label: "Security", href: "/docs/production/security" }
+    { label: "Accessibility", href: "/docs/production/accessibility" }
+    { label: "Self-hosting", href: "/docs/production/self-hosting" }
+  ] }
+  { title: "Project", links: [
+    { label: "GitHub", href: GITHUB }
+    { label: "npm", href: "https://www.npmjs.com/package/@yannosay/sinth" }
+    { label: "Changelog", href: GITHUB + "/blob/main/CHANGELOG.md" }
+    { label: "Report a vulnerability", href: GITHUB + "/blob/main/SECURITY.md" }
+    { label: "Yannosay", href: "https://yannosay.com" }
+  ] }
+]
+
+private var obj[] entries = []
+private var str state = "Loading the search index"
+
+private async function loadEntries() {
+  if entries.length { return }
+  try {
+    const res = await fetch("/search.json")
+    if not res.ok { throw new Error(res.statusText) }
+    entries = await res.json()
+    state = "Nothing found"
+  } catch {
+    state = "The search index could not be loaded. Check your connection and open the search again."
+  }
+}
+
+component SiteHeader(str current) {
+  var bool searching = false
+  var bool menu = false
+  var str modifier = "Ctrl"
+
+  onMount { modifier = /mac|iphone|ipad/i.test(navigator.userAgent) ? "⌘" : "Ctrl" }
+  watch searching { if searching { loadEntries() } }
+
+  Link(href: "#main", class: "skip") { "Skip to content" }
+  Header(class: "bar") {
+    Div(class: "bar__inner") {
+      Link(href: "/", class: "bar__logo", ariaLabel: "Sinth home") {
+        Img(src: "/assets/images/logo/sinth-logo.png", alt: "", width: 114, height: 36)
+      }
+      Nav(class: { bar__links: true, "bar__links--open": menu }, id: "site-links", ariaLabel: "Primary") {
+        for link in LINKS {
+          Link(href: link.href, ariaCurrent: link.id == current ? "page" : null) { link.label }
+        }
+        Link(href: GITHUB, target: "_blank", rel: "noopener") { "GitHub" }
+      }
+      Html.Button(type: "button", class: "bar__search", ariaHaspopup: "dialog", onClick: searching = true) {
+        Span { "Search the docs" }
+        Span(class: "bar__keys", ariaHidden: "true") { Kbd { modifier } Kbd { "K" } }
+      }
+      Html.Button(type: "button", class: "bar__menu", ariaExpanded: menu, ariaControls: "site-links", onClick: menu = not menu) { menu ? "Close" : "Menu" }
+    }
+  }
+  CommandMenu(open: searching, items: entries, placeholder: "Search the documentation", empty: state)
+
+  style {
+    .skip { position: "absolute"; top: "-100px"; left: "1rem"; zIndex: "200"; padding: "0.65rem 1.1rem"; color: "var(--bg)"; background: "var(--fg)"; fontWeight: "600"; textDecoration: "none"; borderRadius: "6px"; &:focus { top: "1rem" } }
+    .bar { position: "sticky"; top: "0"; zIndex: "50"; background: "var(--bg)"; borderBottom: "1px solid var(--line-soft)" }
+    .bar__inner { display: "flex"; alignItems: "center"; gap: "1.75rem"; maxWidth: "calc(var(--page) + 4rem)"; height: "3.75rem"; margin: "0 auto"; padding: "0 2rem" }
+    .bar__logo { flexShrink: "0"; borderRadius: "4px" }
+    .bar__logo img { display: "block"; height: "1.5rem"; width: "auto" }
+    .bar__links { display: "flex"; gap: "1.6rem"; marginRight: "auto" }
+    .bar__links a { position: "relative"; padding: "0.35rem 0"; color: "var(--fg-muted)"; textDecoration: "none"; whiteSpace: "nowrap"; transition: "color 0.15s" }
+    .bar__links a::after { content: "''"; position: "absolute"; inset: "auto 0 0"; height: "2px"; borderRadius: "1px"; background: "var(--accent)"; transform: "scaleX(0)"; transition: "transform 0.25s var(--ease-out)" }
+    .bar__links a:hover, .bar__links a[aria-current] { color: "var(--fg)" }
+    .bar__links a[aria-current]::after { transform: "none" }
+    .bar__search { display: "flex"; alignItems: "center"; gap: "1.25rem"; minHeight: "2.25rem"; padding: "0 0.5rem 0 0.8rem"; font: "inherit"; fontSize: "0.92rem"; color: "var(--fg-muted)"; background: "var(--code-bg)"; border: "1px solid var(--line)"; borderRadius: "8px"; cursor: "pointer"; whiteSpace: "nowrap"; transition: "color 0.15s, border-color 0.15s"; &:hover { color: "var(--fg)"; borderColor: "var(--line-strong)" } }
+    .bar__keys { display: "flex"; gap: "0.2rem"; fontSize: "0.8rem" }
+    .bar__menu { display: "none"; minHeight: "2.25rem"; padding: "0 0.8rem"; font: "inherit"; fontSize: "0.92rem"; color: "var(--fg)"; background: "none"; border: "1px solid var(--line)"; borderRadius: "8px"; cursor: "pointer" }
+    a:focus-visible, button:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "3px" }
+    @media (max-width: 1099px) {
+      .bar__keys { display: "none" }
+      .bar__search { paddingRight: "0.8rem" }
+    }
+    @media (max-width: 939px) {
+      .bar__inner { gap: "0.6rem"; padding: "0 1.25rem" }
+      .bar__search { marginLeft: "auto" }
+      .bar__menu { display: "block" }
+      .bar__links { position: "absolute"; inset: "100% 0 auto"; flexDirection: "column"; gap: "0"; padding: "0.5rem 1.25rem 1rem"; background: "var(--bg)"; borderBottom: "1px solid var(--line)"; visibility: "hidden"; opacity: "0"; filter: "blur(6px)"; transform: "translateY(-0.75rem)"; transition: "opacity 0.18s, filter 0.22s, transform 0.28s var(--ease-out), visibility 0.22s" }
+      .bar__links--open { visibility: "visible"; opacity: "1"; filter: "none"; transform: "none" }
+      .bar__links a { padding: "0.7rem 0"; fontSize: "1.05rem"; &::after { display: "none" } }
+    }
+  }
+}
+
+component SiteFooter() {
+  Footer(class: "foot") {
+    Div(class: "foot__inner") {
+      Div(class: "foot__brand") {
+        Img(src: "/assets/images/logo/sinth-logo.png", alt: "Sinth", width: 86, height: 27, loading: "lazy")
+        Paragraph { "This site is written in Sinth " + version + ". "; Link(href: GITHUB + "/tree/main/website") { "Read its source" } }
+      }
+      for group in FOOTER {
+        Nav(ariaLabel: group.title) {
+          Paragraph(class: "foot__title") { group.title }
+          Ul { for link in group.links { Li { Link(href: link.href) { link.label } } } }
+        }
+      }
+      Paragraph(class: "foot__legal") {
+        "© 2026 Yannosay Productions. Sinth is released under the AGPL-3.0 license with a "
+        Link(href: GITHUB + "/blob/main/RUNTIME-EXCEPTION.md") { "runtime exception" }
+        " for the sites you build."
+      }
+    }
+  }
+
+  style {
+    .foot { padding: "3.5rem 2rem 2.5rem"; borderTop: "1px solid var(--line-soft)"; color: "var(--fg-muted)"; fontSize: "0.95rem" }
+    .foot__inner { display: "grid"; gridTemplateColumns: "minmax(0, 1fr) repeat(3, 12rem)"; gap: "2.5rem 2rem"; maxWidth: "var(--page)"; margin: "0 auto" }
+    .foot__brand img { display: "block"; height: "1.4rem"; width: "auto"; marginBottom: "1rem" }
+    .foot__brand p { maxWidth: "20rem" }
+    .foot__title { marginBottom: "0.5rem"; fontWeight: "650"; color: "var(--fg)" }
+    .foot__legal { gridColumn: "1 / -1"; fontSize: "0.9rem"; color: "var(--fg-dim)" }
+    ul { listStyle: "none" }
+    li a { display: "inline-block"; padding: "0.25rem 0"; textDecoration: "none" }
+    a { color: "var(--fg-muted)"; transition: "color 0.15s"; &:hover { color: "var(--fg)" } &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "2px" } }
+    @media (max-width: 899px) {
+      .foot { padding: "2.5rem 1.25rem 2rem" }
+      .foot__inner { gridTemplateColumns: "repeat(auto-fit, minmax(10rem, 1fr))" }
+      .foot__brand { gridColumn: "1 / -1" }
+    }
+  }
+}

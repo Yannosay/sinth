@@ -323,7 +323,7 @@ async function bundleForNode(project: Project, routes: ReturnType<typeof scanFun
   try {
     await esbuild.build({
       stdin: { contents, resolveDir: project.root, sourcefile: "sinth-server.js", loader: "js" },
-      bundle: true, format: "esm", platform: "node", target: "node18", outfile,
+      bundle: true, format: "esm", platform: "node", target: "node20", outfile,
       banner: { js: 'import { createRequire as $$createRequire } from "module"; const require = $$createRequire(import.meta.url);' },
       external, alias: SERVER_ALIAS, minify: false, logLevel: "silent", absWorkingDir: project.root, legalComments: "none",
     });

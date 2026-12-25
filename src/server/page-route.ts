@@ -12,7 +12,9 @@ import type { FunctionContext, FunctionModule, Handler, Params } from "./functio
  */
 
 export interface PageImport {
-  decl: ImportDecl;
+  defaultName?: string;
+  namespace?: string;
+  named: { name: string; alias: string }[];
   kind: ResolvedImport["kind"];
   specifier: string;
   json?: unknown;
@@ -82,7 +84,7 @@ function compilePage(bundle: PageBundle): Page {
         let list = imports.get(file.path);
         if (!list) {
           list = bundle.sources[file.path].imports.map(i => ({
-            decl: i.decl, kind: i.kind, specifier: i.specifier, json: i.json === undefined ? undefined : structuredClone(i.json),
+            decl: { defaultName: i.defaultName, namespace: i.namespace, named: i.named } as ImportDecl, kind: i.kind, specifier: i.specifier, json: i.json === undefined ? undefined : structuredClone(i.json),
             exports: i.functions && { functions: new Map(i.functions.map(n => [n, undefined])), vars: new Map((i.vars ?? []).map(n => [n, undefined])) } as unknown as ResolvedImport["exports"],
           }));
           imports.set(file.path, list);

@@ -1,0 +1,64 @@
+import { Part } from "../Part.sinth"
+
+const obj[] ROWS = [
+  { what: "Create all rows", before: "5.6 ms", now: "4.8 ms" }
+  { what: "Change every tenth row", before: "0.6 ms", now: "0.5 ms" }
+  { what: "Select a row", before: "0.6 ms", now: "0.3 ms" }
+  { what: "Remove all rows", before: "6.2 ms", now: "4.6 ms" }
+  { what: "Change something else on the page", before: "0.4 ms", now: "below 0.1 ms" }
+]
+
+component Speed() {
+  var num loaded = 0
+
+  function measure() {
+    const files = performance.getEntriesByType("resource").filter((file) => file.name.startsWith(location.origin) and file.name.split("?")[0].endsWith(".js"))
+    loaded = Math.round(files.reduce((sum, file) => sum + file.encodedBodySize, 0) / 1000)
+  }
+
+  onMount {
+    measure()
+    const observer = new PerformanceObserver(measure)
+    observer.observe({ type: "resource" })
+    return () => observer.disconnect()
+  }
+
+  Part(id: "speed", title: "Pages arrive finished", file: "Speed.sinth", raised: true) {
+    slot(name: "text") {
+      Paragraph {
+        "Every page is rendered before a visitor asks for it. Where nothing moves, no framework code is sent. Where something does, the compiler takes only the parts it needs: a counter is 2.3 kB of script, the whole runtime 10 kB."
+      }
+      if loaded > 0 { Paragraph(class: "speed__live") { "This page, with all its demos, has loaded " Strong { loaded + " kB" } " of JavaScript so far." } }
+    }
+    Div(class: "speed") {
+      Table {
+        Caption { "Script time with 1,000 rows, median in Chrome on one desktop computer" }
+        Thead { Tr { Th(scope: "col") { "Action" } Th(scope: "col") { "Sinth 5" } Th(scope: "col") { "Sinth 6" } } }
+        Tbody { for row in ROWS { Tr { Th(scope: "row") { row.what } Td { row.before } Td { row.now } } } }
+      }
+      Div {
+        Heading(level: 3) { "Only what changed is touched" }
+        Paragraph { "The compiler knows which text, attribute and loop reads which variable. A change works out those again and leaves the rest of the page alone, however large it is." }
+        Heading(level: 3) { "The next page is already there" }
+        Paragraph { "Links load when a visitor points at them. The page is changed in place, with a short movement, and without loading styles and shared code again." }
+        Paragraph { Link(href: "/docs/production/performance") { "How pages are rendered and updated" } }
+      }
+    }
+  }
+
+  style {
+    .speed { display: "grid"; gridTemplateColumns: "minmax(0, 1.15fr) minmax(0, 1fr)"; gap: "2.5rem 3.5rem"; alignItems: "start" }
+    table { width: "100%"; borderCollapse: "collapse"; fontVariantNumeric: "tabular-nums" }
+    caption { captionSide: "bottom"; paddingTop: "0.9rem"; textAlign: "left"; fontSize: "0.92rem"; color: "var(--fg-muted)" }
+    th, td { padding: "0.75rem 1rem 0.75rem 0"; textAlign: "left"; borderBottom: "1px solid var(--line)" }
+    thead th { fontWeight: "600"; color: "var(--fg-muted)" }
+    tbody th { fontWeight: "400" }
+    td:not(:first-child) { whiteSpace: "nowrap" }
+    td:last-child { fontWeight: "650"; color: "var(--fg)" }
+    h3 { fontSize: "1.1rem"; fontWeight: "650"; color: "var(--fg)" }
+    h3 + p { margin: "0.35rem 0 1.5rem" }
+    .speed__live strong { color: "var(--accent-bright)"; fontVariantNumeric: "tabular-nums" }
+    a { color: "var(--accent-soft)" }
+    @media (max-width: 899px) { .speed { gridTemplateColumns: "minmax(0, 1fr)" } }
+  }
+}

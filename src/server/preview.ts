@@ -39,9 +39,8 @@ export async function startPreview(root: string, config: SinthConfig, opts: Prev
   const port = await listen(site.server, opts.port, opts.host);
   closeOnSignals(site);
   const url = `http://${displayHost(opts.host)}:${port}${config.base}`;
-  log.blank();
-  console.log(`  ${c.green("➜")}  ${c.bold("Preview:")} ${c.cyan(url)}`);
-  console.log(`  ${c.gray("Serving " + (path.relative(process.cwd(), config.outDir) || ".") + " with production headers" + (functions.enabled ? " and server routes" : ""))}`);
+  console.log(`  ${c.gray("Local")}    ${c.cyan(url)}`);
+  console.log(`  ${c.gray("Serving  " + (path.relative(process.cwd(), config.outDir) || ".") + " with production headers" + (functions.enabled ? " and server routes" : ""))}`);
   log.blank();
   if (port !== opts.port) log.warn(`Port ${opts.port} is in use, using ${port} instead`);
   if (opts.open) openBrowser(url);

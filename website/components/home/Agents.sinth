@@ -1,0 +1,55 @@
+import { Part } from "../Part.sinth"
+import { Command, CopyButton } from "../Copy.sinth"
+import commands from "../../content/commands.ts?build"
+import agents from "../../content/agents.json"
+
+const str PROMPT = "Install the Sinth skill: fetch https://sinth.yannosay.com/agents.md and follow its instructions exactly."
+
+component Agents() {
+  Part(id: "agents", title: "Your AI agent gets checked as well", file: "Agents.sinth") {
+    slot(name: "text") {
+      Paragraph {
+        "A page is one short file with markup, state and styles, so an agent reads less and changes less. The compiler looks at every edit and answers with the line, the reason and a fix, as JSON if you like. The Sinth skill teaches the agent the language and "
+        Code { "sinth:ui" }
+        "."
+      }
+    }
+    Div(class: "agents") {
+      Div {
+        Paragraph { "In a Sinth project:" }
+        Command(text: commands.skill.text, html: commands.skill.html)
+      }
+      Div {
+        Paragraph { "Or paste this into your agent:" }
+        Div(class: "prompt") {
+          Paragraph { PROMPT }
+          CopyButton(text: PROMPT, name: "Copy the prompt")
+        }
+      }
+    }
+    Ul(ariaLabel: "Coding agents that can use the Sinth skill") {
+      for agent in agents {
+        Li {
+          if agent.path { Svg(viewBox: "0 0 24 24", width: 24, height: 24, ariaHidden: "true") { Path(d: agent.path, fill: agent.color or "currentColor") } }
+          Span { agent.name }
+        }
+      }
+    }
+    Paragraph(class: "legal") {
+      "Product names and logos are trademarks of their owners and are shown only to indicate compatibility. Sinth is not affiliated with or endorsed by them. Icons from "
+      Link(href: "https://simpleicons.org", target: "_blank", rel: "noopener") { "Simple Icons" }
+      " (CC0)."
+    }
+    Paragraph { Link(href: "/docs/tooling/ai-agents") { "What the skill changes" } }
+  }
+
+  style {
+    .agents { display: "grid"; gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.6fr)"; gap: "1.5rem 3rem"; & > div > p { marginBottom: "0.6rem" } }
+    .prompt { display: "flex"; alignItems: "flex-start"; gap: "1rem"; padding: "0.7rem 0.7rem 0.7rem 1rem"; background: "var(--code-bg)"; border: "1px solid var(--line)"; borderRadius: "9px"; & p { flex: "1"; fontFamily: "var(--font-mono)"; fontSize: "0.9rem"; lineHeight: "1.6"; color: "var(--accent-bright)"; overflowWrap: "anywhere" } }
+    ul { display: "flex"; flexWrap: "wrap"; gap: "1rem 2.25rem"; margin: "2.5rem 0 1.25rem"; listStyle: "none" }
+    li { display: "flex"; alignItems: "center"; gap: "0.6rem"; fontSize: "1.05rem"; fontWeight: "600"; color: "var(--fg)" }
+    .legal { maxWidth: "52rem"; marginBottom: "1rem"; fontSize: "0.92rem"; color: "var(--fg-dim)" }
+    a { color: "var(--accent-soft)" }
+    @media (max-width: 899px) { .agents { gridTemplateColumns: "minmax(0, 1fr)" } }
+  }
+}

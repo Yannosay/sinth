@@ -1,11 +1,14 @@
-import { Attr, ComponentDecl, ElementNode, Expr, FunctionDecl, MetaEntry, Node, SinthFile, Stmt, VarDecl } from "./ast";
+import { Attr, ComponentDecl, ElementNode, Expr, FunctionDecl, ImportSpecifier, Inject, Node, Provide, SinthFile, Stmt, VarDecl } from "./ast";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, URL_ATTRS, VOID_TAGS } from "./elements";
 import { checkAccessibility, DYNAMIC_MARK, HANDLER_MARK, LOC_MARK, removeMarks, UNKNOWN_CONTENT } from "./accessibility";
 import { Diagnostic, Loc, mangleName } from "./diagnostics";
-import { escapeAttr, escapeHtml, hashString, isUnsafeUrl } from "./html";
+import { freeNames } from "./flow";
+import { JS_GLOBALS, RUNTIME_GLOBALS } from "./globals";
+import { escapeAttr, escapeHtml, hashString, isUnsafeUrl, MetaValue } from "./html";
 import { tokenize } from "./lexer";
 import { Parser } from "./parser";
 import { compileStyle } from "./style";
+import { startValue } from "./types";
 import { ResolvedImport } from "./codegen";
 
 const UNKNOWN: unique symbol = Symbol("unknown");
@@ -51,12 +54,14 @@ interface ComponentRef {
   file: SinthFile;
 }
 
+type SlotFillRender = (values: Record<string, Value>) => string;
+
 interface RenderScope {
   env: Env;
   file: SinthFile;
   scopeClass?: string;
   compName?: string;
-  slots?: Record<string, (() => string) | undefined>;
+  slots?: Record<string, SlotFillRender | undefined>;
 }
 
 export class Prerenderer {
@@ -67,16 +72,37 @@ export class Prerenderer {
   private depth = 0;
   private readonly locations: { loc: Loc; library: boolean }[] = [];
   private readonly usedAt: Loc[] = [];
+  private readonly rootVars = new Map<string, string>();
+  private readonly provided: Map<string, Value>[] = [];
 
   constructor(private readonly host: PrerenderHost) {}
 
   renderPage(file: SinthFile, params?: Record<string, unknown>): string {
     const env = this.moduleEnv(file, params);
+    this.provided.push(this.evalProvides(file.provides, env, file));
     const body = this.renderNodes(file.body, { env: new Env(env), file });
+    this.provided.pop();
     // Initial values of reactive page styles, so the page looks right before the script takes over.
-    const names = new Set(file.vars.map(v => v.name));
-    const vars = this.evalStyleVars(file.styles, names, `--sv-${hashString(file.path + "page").slice(0, 5)}-`, file, env);
+    for (const [path, own] of this.moduleEnvs) {
+      const from = this.host.getFile(path);
+      this.keepRootVars(this.evalStyleVars(from.styles, from.isPage ? "page" : "module", from, own));
+    }
+    const vars = [...this.rootVars].map(([name, value]) => `${name}: ${value}`).join("; ");
     return vars ? `<style>:root{${escapeStyleText(vars)}}</style>${body}` : body;
+  }
+
+  private keepRootVars(vars: [string, string][]): void {
+    for (const [name, value] of vars) this.rootVars.set(name, value);
+  }
+
+  private evalProvides(provides: Provide[], env: Env, file: SinthFile): Map<string, Value> {
+    return new Map(provides.map(p => [p.name, this.eval(p.value, env, file)]));
+  }
+
+  private inject(i: Inject, env: Env, file: SinthFile): Value {
+    for (let at = this.provided.length - 1; at >= 0; at--) if (this.provided[at].has(i.name)) return this.provided[at].get(i.name);
+    if (i.fallback) return this.eval(i.fallback, env, file);
+    return i.type?.nullable ? null : UNKNOWN;
   }
 
   constants(file: SinthFile): Record<string, unknown> {
@@ -108,7 +134,7 @@ export class Prerenderer {
   }
 
   /** Evaluates metadata in the page's module scope. Values that need the browser come back as `undefined` with `known: false`. */
-  evalMeta(file: SinthFile, params?: Record<string, unknown>): { key: string; value: Value; known: boolean; loc: MetaEntry["loc"] }[] {
+  evalMeta(file: SinthFile, params?: Record<string, unknown>): MetaValue[] {
     const env = this.moduleEnv(file, params);
     return file.meta.filter(m => m.key !== "paths").map(m => {
       let value: Value;
@@ -117,7 +143,10 @@ export class Prerenderer {
       } catch {
         value = UNKNOWN;
       }
-      return { key: m.key, value: value === UNKNOWN ? undefined : value, known: value !== UNKNOWN, loc: m.loc };
+      if (value !== UNKNOWN) return { key: m.key, value, known: true, loc: m.loc };
+      const names = freeNames(m.value).filter(name => !JS_GLOBALS.has(name) && !RUNTIME_GLOBALS.has(name));
+      const missing = names.find(name => !env.find(name));
+      return { key: m.key, value: undefined, known: false, loc: m.loc, missing, late: names.find(name => env.find(name)?.value === UNKNOWN) };
     });
   }
 
@@ -192,7 +221,7 @@ export class Prerenderer {
       Object.defineProperty(cell, "value", { get: () => this.eval(init, env, file), configurable: true });
       return;
     }
-    env.define(v.name, v.init ? this.eval(v.init, env, file) : defaultValue(v));
+    env.define(v.name, v.init ? this.eval(v.init, env, file) : startValue(v.type));
   }
 
   private makeFunction(f: FunctionDecl, env: Env, file: SinthFile): Value {
@@ -540,9 +569,13 @@ export class Prerenderer {
         if (count === 0 && node.empty) html += this.renderNodes(node.empty, scope);
         return html;
       }
+      case "try":
+        return this.renderNodes(node.body, { ...scope, env: new Env(scope.env) });
+      case "await":
+        return this.renderNodes(node.pending, { ...scope, env: new Env(scope.env) });
       case "slot": {
         const fill = scope.slots?.[node.name];
-        return fill ? fill() : this.renderNodes(node.fallback, scope);
+        return fill ? fill(Object.fromEntries((node.values ?? []).map(v => [v.name, this.eval(v.value, scope.env, scope.file)]))) : this.renderNodes(node.fallback, scope);
       }
       case "stmt":
         try {
@@ -573,6 +606,7 @@ export class Prerenderer {
     const comp = node.builtin || (scope.compName === node.name && ELEMENTS[node.name]) ? undefined : this.components(scope.file).get(node.name);
     if (comp) return this.renderComponent(node, comp, scope);
     if (node.name === "Fragment") return this.renderNodes(node.children, scope);
+    if (node.name === "Portal") return "";
     if (node.name === "RawHTML" || node.name === "Html") {
       const c = node.attrs.find(a => a.name === "content" || a.name === "html");
       const v = c ? this.attrValue(c, scope) : "";
@@ -677,15 +711,29 @@ export class Prerenderer {
         else env.define(p.name, p.defaultValue ? this.eval(p.defaultValue, env, ref.file) : undefined);
       }
       for (const a of node.attrs) if (!decl.params.some(p => p.name === a.name || p.name === mangleName(a.name)) && !a.handler) fallthrough.push(a);
+      for (const f of decl.functions) env.define(f.name, this.makeFunction(f, env, ref.file));
+      for (const i of decl.injects) env.define(i.name, this.inject(i, env, ref.file));
       for (const v of decl.vars) this.declare(v, env, ref.file);
       if (decl.scripts.length) this.complete = false;
-      const slots: Record<string, (() => string) | undefined> = {};
-      if (node.children.length) slots.default = () => this.renderNodes(node.children, scope);
-      for (const sf of node.slots) slots[sf.name] = () => this.renderNodes(sf.children, scope);
+      const slots: Record<string, SlotFillRender | undefined> = {};
+      const fill = (children: Node[], takes: ImportSpecifier[] | undefined): SlotFillRender => values => {
+        if (!takes) return this.renderNodes(children, scope);
+        const own = new Env(scope.env);
+        for (const t of takes) own.define(t.alias, values[t.name]);
+        return this.renderNodes(children, { ...scope, env: own });
+      };
+      if (node.children.length) slots.default = fill(node.children, node.takes);
+      for (const sf of node.slots) slots[sf.name] = fill(sf.children, sf.takes);
       env.define("$slot", slots);
-      const scopeClass = `s-${hashString(ref.file.path.replace(/\\/g, "/") + "#" + decl.name).slice(0, 7)}`;
+      const scopeClass = `s-${hashString(`${ref.file.id}#${decl.name}`).slice(0, 7)}`;
       const inner: RenderScope = { env, file: ref.file, scopeClass, slots, compName: decl.name };
-      let html = this.renderNodes(decl.body, inner);
+      this.provided.push(this.evalProvides(decl.provides, env, ref.file));
+      let html: string;
+      try {
+        html = this.renderNodes(decl.body, inner);
+      } finally {
+        this.provided.pop();
+      }
       const vars = this.styleVars(decl, ref.file, env);
       const extraClass = fallthrough.filter(a => a.name === "class").map(a => classValue(this.attrValue(a, scope))).join(" ");
       const evaluated = fallthrough
@@ -713,40 +761,34 @@ export class Prerenderer {
   }
 
   private styleVars(decl: ComponentDecl, file: SinthFile, env: Env): string {
-    const names = new Set([...decl.params.map(p => p.name), ...decl.vars.map(v => v.name)]);
-    return this.evalStyleVars(decl.styles.filter(st => !st.global), names, `--sv-${hashString(file.path + decl.name).slice(0, 5)}-`, file, env);
+    this.keepRootVars(this.evalStyleVars(decl.styles.filter(s => s.global), decl.name, file, env));
+    return this.evalStyleVars(decl.styles.filter(s => !s.global), decl.name, file, env).map(([name, value]) => `${name}: ${value}`).join("; ");
   }
 
-  private evalStyleVars(styles: SinthFile["styles"], names: Set<string>, varPrefix: string, file: SinthFile, env: Env): string {
-    const parts: string[] = [];
+  private evalStyleVars(styles: SinthFile["styles"], label: string, file: SinthFile, env: Env): [string, string][] {
+    const out: [string, string][] = [];
+    if (!styles.length) return out;
+    const fixed = new Set([...file.functions.map(f => f.name), ...file.externs.map(e => e.name)]);
+    const reactiveNames = { has: (name: string): boolean => !fixed.has(name) && env.find(name) !== undefined };
+    const varPrefix = `--sv-${hashString(file.id + label).slice(0, 5)}-`;
     for (const s of styles) {
-      try {
-        const res = compileStyle(s.raw, s.lang === "scss" ? "css" : s.lang, { reactiveNames: names, varPrefix, loc: s.loc, sinthSyntax: s.lang === "sinth" });
-        for (const e of res.expressions) {
-          const expr = Parser.fromTokens(tokenize(e.source, file.path, s.loc), file.path).parseExpr();
-          const v = this.eval(expr, env, file);
-          if (v !== UNKNOWN && v !== null && v !== undefined) parts.push(`${e.cssVar}: ${toText(v)}`);
+      for (const e of compileStyle(s.raw, s.lang === "scss" ? "css" : s.lang, { reactiveNames, varPrefix, loc: s.loc, sinthSyntax: s.lang === "sinth" }).expressions) {
+        let value: Value;
+        try {
+          value = this.eval(Parser.fromTokens(tokenize(e.source, file.path, s.loc), file.path).parseExpr(), env, file);
+        } catch {
+          value = UNKNOWN;
         }
-      } catch {
-        continue;
+        if (value === UNKNOWN) this.complete = false;
+        else if (value !== null && value !== undefined) out.push([e.cssVar, toText(value)]);
       }
     }
-    return parts.join("; ");
+    return out;
   }
 }
 
 function escapeStyleText(css: string): string {
   return css.replace(/<\//gi, "<\\/");
-}
-
-function defaultValue(v: VarDecl): Value {
-  const t = v.type;
-  if (!t || t.nullable) return null;
-  if (t.array) return [];
-  if (t.base === "str") return "";
-  if (t.base === "num" || t.base === "int") return 0;
-  if (t.base === "bool") return false;
-  return null;
 }
 
 function binary(op: string, l: Value, r: Value): Value {
@@ -856,7 +898,7 @@ function kebab(name: string): string {
 export interface PrerenderResult {
   html: string;
   complete: boolean;
-  meta: { key: string; value: unknown; known: boolean; loc: MetaEntry["loc"] }[];
+  meta: MetaValue[];
   accessibility: Diagnostic[];
   /** Why the page could not be rendered. The browser renders it then. */
   error?: unknown;

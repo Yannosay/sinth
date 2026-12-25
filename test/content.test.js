@@ -28,6 +28,14 @@ test("?raw imports a file as text", async () => {
   assert.match(text("index.html"), /<pre>line &lt;1&gt;\nline 2<\/pre>/);
 });
 
+test("?build modules can use @yannosay/sinth/server", async () => {
+  const { text } = await build({
+    "data.ts": 'import { HttpError } from "@yannosay/sinth/server";\nexport default new HttpError(404, "gone").status;',
+    "pages/index.sinth": 'import code from "../data.ts?build"\nMain { code }',
+  });
+  assert.match(text("index.html"), /<main>404<\/main>/);
+});
+
 test("failures in build modules name the file and the reason", async () => {
   const page = { "pages/index.sinth": 'import d from "../d.ts?build"\nMain { d.x }' };
   await rejects({ ...page, "d.ts": "export const x = 1;" }, "E0612", /no default export/);

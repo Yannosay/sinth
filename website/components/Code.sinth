@@ -1,0 +1,23 @@
+component CodeBlock(str html, str label = "Code") {
+  -- sinth-ignore W0301: highlighted while building, from files of this repository
+  Pre(tabindex: 0, role: "region", ariaLabel: label) { Code(class: "hljs", html: html) }
+
+  style {
+    pre { margin: "0"; padding: "1.1rem 1.25rem"; overflow: "auto"; fontFamily: "var(--font-mono)"; fontSize: "0.86rem"; lineHeight: "1.65"; color: "var(--fg-body)"; background: "var(--code-bg)"; &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "-2px" } }
+    code { display: "block"; width: "max-content"; minWidth: "100%"; fontFamily: "inherit" }
+  }
+}
+
+component Terminal(str command, str text) {
+  Div(class: "terminal", tabindex: 0, role: "region", ariaLabel: "Output of " + command) {
+    Paragraph { Span { "$ " } command }
+    Pre { text }
+  }
+
+  style {
+    .terminal { height: "100%"; padding: "1.1rem 1.25rem"; overflow: "auto"; fontFamily: "var(--font-mono)"; fontSize: "0.86rem"; lineHeight: "1.65"; color: "var(--fg-body)"; background: "#0d0a13"; &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "-2px" } }
+    p { color: "var(--fg)"; marginBottom: "0.6rem" }
+    span { color: "var(--accent)" }
+    pre { font: "inherit"; whiteSpace: "pre" }
+  }
+}

@@ -1,5 +1,6 @@
 import { Loc, SinthError } from "./diagnostics";
 import { ELEMENTS } from "./elements";
+import { hashString } from "./html";
 
 export type CssNode =
   | { k: "decl"; prop: string; value: string; line: number }
@@ -14,7 +15,7 @@ export interface StyleExpression {
 
 export interface StyleCompileOptions {
   scope?: string;
-  reactiveNames?: ReadonlySet<string>;
+  reactiveNames?: Pick<ReadonlySet<string>, "has">;
   varPrefix: string;
   loc: Loc;
   sinthSyntax: boolean;
@@ -310,8 +311,8 @@ class StyleConverter {
     }
     const reactive = this.reactiveExpression(value);
     if (reactive !== undefined) {
-      const cssVar = `${this.opts.varPrefix}${this.expressions.length}`;
-      this.expressions.push({ cssVar, source: reactive, line: d.line });
+      const cssVar = `${this.opts.varPrefix}${hashString(reactive).slice(0, 5)}`;
+      if (!this.expressions.some(e => e.cssVar === cssVar)) this.expressions.push({ cssVar, source: reactive, line: d.line });
       return { k: "decl", prop, value: `var(${cssVar})${important}`, line: d.line };
     }
     const single = value.match(/^(["'])([\s\S]*)\1$/);
@@ -324,7 +325,7 @@ class StyleConverter {
 
   private reactiveExpression(value: string): string | undefined {
     const names = this.opts.reactiveNames;
-    if (!names || names.size === 0) return undefined;
+    if (!names) return undefined;
     const stripped = value.replace(/(["'])(?:\\.|(?!\1).)*\1/g, "\"\"");
     const ids = stripped.match(/[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*/g) ?? [];
     const hit = ids.some(id => names.has(id.split(".")[0]));

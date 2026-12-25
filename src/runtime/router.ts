@@ -21,6 +21,54 @@ const RELOAD_ATTR = "data-reload";
 const PREFETCH_DELAY = 65;
 const PRIVATE_LIFETIME = 10_000;
 
+const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+const PAGE_MOTION: Record<string, Keyframe> = {
+  move: { opacity: 0, transform: "translateY(10px)", filter: "blur(6px)" },
+  blur: { opacity: 0, filter: "blur(8px)" },
+  fade: { opacity: 0 },
+};
+const LEAVE_TIME = 110;
+const ENTER_TIME = 280;
+
+interface Entered {
+  startedAt: number;
+  part: Element;
+}
+
+let motion: { leave(): Promise<void>; enter(before?: Entered): Entered } | undefined;
+
+function movingPart(): Element {
+  return document.querySelector("[data-transition]") ?? document.querySelector("main") ?? document.body;
+}
+
+function movesPages(): boolean {
+  return !document.hidden && typeof Element.prototype.animate === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function animatePages(name: string): void {
+  const from = PAGE_MOTION[name];
+  let leaving: Animation | undefined;
+  motion = {
+    async leave() {
+      if (!movesPages()) return;
+      const { transform: _moved, ...hidden } = from;
+      const animation = leaving = movingPart().animate([{}, hidden], { duration: LEAVE_TIME, easing: "ease-in", fill: "forwards" });
+      await Promise.race([animation.finished.catch(() => undefined), new Promise(resolve => setTimeout(resolve, LEAVE_TIME + 40))]);
+    },
+    enter(before) {
+      leaving?.cancel();
+      leaving = undefined;
+      const startedAt = before?.startedAt ?? performance.now();
+      const part = movingPart();
+      if (part !== before?.part && movesPages()) {
+        const animation = part.animate([from, {}], { duration: ENTER_TIME, easing: EASE });
+        animation.currentTime = performance.now() - startedAt;
+      }
+      return { startedAt, part };
+    },
+  };
+}
+
 const g = globalThis as unknown as RouterGlobal;
 const cache = new Map<string, Promise<Response | null>>();
 const executed = new Set<string>();
@@ -144,7 +192,7 @@ function saveScroll(): void {
   history.replaceState({ ...(history.state as object | null), sinth: true, scroll: window.scrollY }, "");
 }
 
-async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promise<void> {
+async function navigate(url: URL, mode: "push" | "replace" | "pop", restore?: number): Promise<void> {
   const id = ++token;
   const res = await load(url);
   if (res && isPrivate(res)) cache.delete(pageKey(url));
@@ -172,8 +220,9 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
     saveScroll();
     history.pushState({ sinth: true, scroll: 0 } satisfies HistoryState, "", url.href);
   }
+  else if (mode === "replace") history.replaceState({ sinth: true, scroll: 0 } satisfies HistoryState, "", url.href);
   else if (res.redirected) history.replaceState(history.state, "", url.href);
-  await syncHead(doc);
+  await Promise.all([syncHead(doc), motion?.leave()]);
   if (id !== token) return;
   g.__sinth_app__?.dispose(false);
   g.__sinth_app__ = undefined;
@@ -183,6 +232,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
   document.body.replaceChildren(...Array.from(doc.body.childNodes).map(n => document.importNode(n, true)));
   shown = pageKey(url);
   scrollTo(url, restore);
+  const entered = motion?.enter();
   const entry = entryOf(doc);
   if (entry) {
     const src = executed.has(entry) ? `${entry}${entry.includes("?") ? "&" : "?"}v=${id}` : entry;
@@ -193,6 +243,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
       location.href = url.href;
       return;
     }
+    if (id === token && entered) motion?.enter(entered);
   }
   window.dispatchEvent(new CustomEvent("sinth:navigate", { detail: { url: url.href } }));
 }
@@ -212,7 +263,7 @@ function start(): void {
     const url = eligible(a, e);
     if (!url) return;
     e.preventDefault();
-    void navigate(url, "push");
+    void navigate(url, a.hasAttribute("data-replace") ? "replace" : "push");
   });
 
   let timer: ReturnType<typeof setTimeout> | undefined;

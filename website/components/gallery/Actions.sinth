@@ -1,0 +1,52 @@
+import { Button, CommandMenu, Dropdown, Field, Inline, Kbd, Popover, toast, Tooltip } from "sinth:ui"
+
+component ButtonExample() {
+  var bool saving = false
+
+  Inline {
+    Button(loading: saving, onClick: { saving = true; setTimeout(() => { saving = false }, 1500) }) { "Save" }
+    Button(variant: "secondary") { "Cancel" }
+    Button(variant: "ghost") { "Skip" }
+    Button(variant: "danger") { "Delete" }
+    Button(href: "/docs/components/sinth-ui", variant: "secondary") { "A link" }
+  }
+}
+
+component DropdownExample() {
+  Dropdown(label: "Export") {
+    Button(onClick: toast("Exported as CSV", "success")) { "CSV" }
+    Button(onClick: toast("Exported as PDF", "success")) { "PDF" }
+    Link(href: "/docs/components/sinth-ui") { "What is exported?" }
+  }
+}
+
+component PopoverExample() {
+  var str city = ""
+
+  Popover(label: city ? "City: " + city : "Filter", title: "Filter orders") with close {
+    Field(label: "City", value: city)
+    Button(size: "sm", onClick: close()) { "Done" }
+  }
+}
+
+component CommandMenuExample() {
+  var bool open = false
+  const obj[] items = [
+    { label: "New order", group: "Orders", hint: "N", action: () => toast("Order created", "success") }
+    { label: "Open the documentation", group: "Help", href: "/docs" }
+    { label: "Try the playground", group: "Help", keywords: "editor code", href: "/playground" }
+  ]
+
+  Button(variant: "secondary", onClick: open = true) { "Search for a command" }
+  CommandMenu(open: open, items: items, shortcut: "")
+}
+
+component TooltipExample() {
+  Tooltip(text: "Copied files stay on this computer") {
+    Button(variant: "secondary") { "Copy" }
+  }
+}
+
+component KbdExample() {
+  Paragraph { "Press " Kbd { "Ctrl" } " " Kbd { "K" } " to search." }
+}

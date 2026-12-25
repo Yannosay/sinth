@@ -1,0 +1,14 @@
+import { Button } from "sinth:ui"
+import { detectSystem, ideDownloads, installerUrl } from "../lib/ide-download.ts"
+
+component DownloadButton(bind system = null, bool link = false) {
+  computed obj found = ideDownloads.find((d) => d.id == system)
+
+  onMount { system = detectSystem(navigator.userAgent, navigator.maxTouchPoints) or "none" }
+
+  if found {
+    Button(href: installerUrl(found.installers[0]), size: "lg") { "Download for " + found.name }
+  } elif link {
+    Button(href: "/download", size: "lg") { "Download Sinth IDE" }
+  }
+}

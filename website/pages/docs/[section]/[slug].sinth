@@ -1,0 +1,57 @@
+import { Contents } from "../../../components/docs/Contents.sinth"
+import { DocsLayout } from "../../../components/docs/DocsLayout.sinth"
+import { codeBlocks } from "../../../lib/docs.ts"
+import pages from "../../../content/pages.ts?build"
+
+const str SITE = "https://sinth.yannosay.com"
+
+paths = pages.map(({ section, slug }) => ({ section: section, slug: slug }))
+const page = pages.find((p) => p.section == section and p.slug == slug)
+
+title = page.title + " | Sinth documentation"
+descr = page.description
+fav = "/favicon.png"
+ogType = "article"
+ogImage = SITE + "/og/og-default.png"
+themeColor = "#181320"
+jsonLd = [
+  { "@context": "https://schema.org", "@type": "TechArticle", headline: page.title, description: page.description, url: SITE + page.href, isPartOf: { "@type": "WebSite", name: "Sinth", url: SITE } }
+  { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Docs", item: SITE + "/docs" }
+    { "@type": "ListItem", position: 2, name: page.sectionTitle }
+    { "@type": "ListItem", position: 3, name: page.title, item: SITE + page.href }
+  ] }
+]
+
+onMount { return codeBlocks() }
+
+DocsLayout(current: page.href) {
+  Div(class: page.headings.length ? "page page--contents" : "page") {
+    Article {
+      Header {
+        Paragraph { Link(href: "/docs") { "Docs" } " / " + page.sectionTitle }
+        Heading(level: 1) { page.title }
+        if page.description { Paragraph(class: "lead") { page.description } }
+      }
+      -- sinth-ignore W0301: Markdown of this repository, rendered with checked links and without raw HTML
+      Div(class: "prose", html: page.html)
+      Paragraph(class: "edit") { Link(href: page.editUrl, target: "_blank", rel: "noopener") { "Improve this page on GitHub" } }
+      Nav(class: "pager", ariaLabel: "Next and previous page") {
+        if page.prev { Link(href: page.prev.href, rel: "prev") { Span { "Previous" } page.prev.title } }
+        if page.next { Link(href: page.next.href, rel: "next") { Span { "Next" } page.next.title } }
+      }
+    }
+    if page.headings.length { Contents(headings: page.headings) }
+  }
+}
+
+style {
+  .page--contents { display: "grid"; gridTemplateColumns: "minmax(0, 1fr) 13rem"; gap: "3.5rem" }
+  article { minWidth: "0"; maxWidth: "50rem" }
+  header { marginBottom: "2.25rem"; color: "var(--fg-muted)"; & a { color: "inherit"; textDecoration: "none"; &:hover { color: "var(--fg)" } } }
+  h1 { margin: "0.5rem 0 0"; fontFamily: "var(--font-display)"; fontSize: "clamp(1.6rem, 3vw, 2.2rem)"; fontWeight: "600"; letterSpacing: "-0.025em"; lineHeight: "1.2"; color: "var(--fg)" }
+  .lead { marginTop: "0.8rem"; fontSize: "1.14rem"; lineHeight: "1.6" }
+  .edit { marginTop: "3rem"; & a { color: "var(--fg-muted)"; &:hover { color: "var(--fg)" } } }
+  .pager { display: "grid"; gridTemplateColumns: "1fr 1fr"; gap: "1rem"; marginTop: "1.5rem"; paddingTop: "1.75rem"; borderTop: "1px solid var(--line-soft)"; & a { fontSize: "1.05rem"; fontWeight: "600"; color: "var(--accent-bright)"; textDecoration: "none"; borderRadius: "6px"; &:hover { textDecoration: "underline"; textUnderlineOffset: "4px" } &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "4px" } } & a[rel="next"] { gridColumn: "2"; textAlign: "right" } & span { display: "block"; marginBottom: "0.2rem"; fontSize: "0.92rem"; fontWeight: "400"; color: "var(--fg-muted)" } }
+  @media (max-width: 1279px) { .page--contents { gridTemplateColumns: "minmax(0, 1fr)" } }
+}

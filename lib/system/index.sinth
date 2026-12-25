@@ -1,0 +1,26 @@
+import * as native from "./native.js"
+
+type Command {
+  num code
+  str out
+  str err
+}
+
+function readText(str path) -> str { return native.readText(path) }
+function writeText(str path, str text) { native.writeText(path, text) }
+function appendText(str path, str text) { native.appendText(path, text) }
+function readJson(str path) -> any { return native.readJson(path) }
+function writeJson(str path, any value) { native.writeText(path, JSON.stringify(value, null, 2) + "\n") }
+function readLines(str path) -> str[] { return native.readLines(path) }
+function exists(str path) -> bool { return native.exists(path) }
+function list(str folder = ".", bool deep = false) -> str[] { return native.list(folder, deep) }
+function makeFolder(str path) { native.makeFolder(path) }
+function remove(str path) { native.remove(path) }
+function copy(str from, str to) { native.copy(from, to) }
+function move(str from, str to) { native.move(from, to) }
+function env(str name, str? fallback) -> str? { return native.env(name) ?? fallback }
+function run(str command, str[] args = [], obj options = {}) -> Command { return native.run(command, args, options) }
+async function ask(str question, str fallback = "") -> str { return await native.ask(question, fallback) }
+async function readInput() -> str { return await native.readInput() }
+function sleep(num ms) { return native.sleep(ms) }
+function exit(num code = 0) { native.exit(code) }

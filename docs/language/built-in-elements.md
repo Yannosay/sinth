@@ -18,7 +18,7 @@ Every built-in element maps to an HTML tag.
 | Tables | `Table`, `Caption`, `Thead`, `Tbody`, `Tfoot`, `Tr`, `Th`, `Td`, `Colgroup`, `Col` |
 | SVG | `Svg`, `Path`, `Circle`, `Rect`, `Line`, `Polyline`, `Polygon`, `Ellipse`, `G`, `Use`, `Defs`, `Text`, `TSpan`, `LinearGradient`, `RadialGradient`, `Stop`, `Symbol`, `ClipPath`, `Mask`, `Marker`, `Pattern`, `TextPath`, `ForeignObject`, `Animate`, `AnimateTransform`, `AnimateMotion` |
 | Other | `Hr`, `Br`, `Wbr`, `Template`, `Slot`, `NoScript` |
-| Special | `Fragment` (children without a wrapper), `RawHTML`/`Html` (trusted HTML) |
+| Special | `Fragment` (children without a wrapper), [`Portal`](../components/context.md#content-in-another-place) (children in another place), `RawHTML`/`Html` (trusted HTML) |
 
 ```sinth
 RawHTML(content: "<em>trusted</em>")

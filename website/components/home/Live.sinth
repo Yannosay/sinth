@@ -1,0 +1,85 @@
+import { Button } from "sinth:ui"
+import { Part } from "../Part.sinth"
+import { CodeBlock } from "../Code.sinth"
+import code from "../../content/live.ts?build"
+
+type Order { num id  str title }
+
+const str[] TITLES = ["Desk lamp", "Coffee beans", "Notebook", "Headphones", "Plant pot", "Backpack"]
+const num TRAVEL = 560
+
+component Live() {
+  var Order[] sent = [{ id: 1042, title: "Backpack" }, { id: 1041, title: "Plant pot" }]
+  var any[] arrived = [[1042, 1041], [1042, 1041]]
+  var obj[] pulses = []
+  const timers = new Set()
+
+  function after(num ms, fn run) {
+    const timer = setTimeout(() => { timers.delete(timer); run() }, ms)
+    timers.add(timer)
+  }
+
+  function order(num from) {
+    const num id = sent[0].id + 1
+    sent = [{ id: id, title: TITLES[(id - 1043) % TITLES.length] }, ...sent]
+    arrived[from] = [id, ...arrived[from]].slice(0, 4)
+    pulses = [...pulses, { id: id, back: from == 1 }]
+    after(TRAVEL, () => { arrived[1 - from] = [id, ...arrived[1 - from]].sort((a, b) => b - a).slice(0, 4) })
+    after(TRAVEL * 2, () => { pulses = pulses.filter((p) => p.id != id) })
+  }
+
+  onDestroy { timers.forEach(clearTimeout) }
+
+  Part(id: "live", title: "Changes reach every open page", file: "Live.sinth", raised: true) {
+    slot(name: "text") {
+      Paragraph {
+        "A server route publishes to a channel, and every visitor sees the update without reloading. It needs no WebSocket library, and on a single server no extra service. With several servers, pages read "
+        Link(href: "/docs/full-stack/live-data") { "live data" }
+        " from your database or a broker."
+      }
+    }
+    Div(class: "live") {
+      for name, from in ["Visitor in Berlin", "Visitor in Tokyo"] {
+        if from == 1 {
+          Div(class: "wire", ariaHidden: "true") { for pulse in pulses key pulse.id { Span(class: { back: pulse.back }) } }
+        }
+        Html.Section(class: "window", ariaLabel: name) {
+          Header {
+            Span { name }
+            Button(size: "sm", onClick: order(from)) { "Place order" }
+          }
+          Ul(ariaLive: from ? "polite" : null) {
+            for id in arrived[from] key id transition {
+              Li { Span { sent.find((o) => o.id == id).title } Span { "No. " + id } }
+            }
+          }
+        }
+      }
+    }
+    Paragraph(class: "live__note") { "Place an order in either window. The connection is simulated in your browser; this is the code of a real one:" }
+    Div(class: "live__code") {
+      Figure { Figcaption { "functions/api/orders.ts" } CodeBlock(html: code.server, label: "functions/api/orders.ts") }
+      Figure { Figcaption { "pages/orders.sinth" } CodeBlock(html: code.page, label: "pages/orders.sinth") }
+    }
+  }
+
+  style {
+    .live { display: "grid"; gridTemplateColumns: "minmax(0, 1fr) 8rem minmax(0, 1fr)" }
+    .window { height: "14.2rem"; overflow: "hidden"; background: "var(--bg)"; border: "1px solid var(--line-strong)"; borderRadius: "12px" }
+    .window header { display: "flex"; alignItems: "center"; justifyContent: "space-between"; padding: "0.55rem 0.6rem 0.55rem 1.1rem"; borderBottom: "1px solid var(--line)"; color: "var(--fg-muted)" }
+    .window ul { listStyle: "none" }
+    .window li { display: "flex"; justifyContent: "space-between"; padding: "0.5rem 1.1rem"; color: "var(--fg)"; & span + span { color: "var(--fg-dim)"; fontVariantNumeric: "tabular-nums" } }
+    .wire { position: "relative"; containerType: "size"; background: "linear-gradient(90deg, var(--line-strong) 50%, transparent 0) 0 50% / 12px 1px repeat-x" }
+    .wire span { position: "absolute"; top: "calc(50% - 5px)"; left: "-5px"; width: "11px"; height: "11px"; borderRadius: "50%"; background: "var(--accent)"; animation: "live-travel 0.56s cubic-bezier(0.45, 0, 0.35, 1) both, live-pulse 0.56s linear both" }
+    .wire .back { animationDirection: "reverse" }
+    .live__note { margin: "1.75rem 0 1rem" }
+    .live__code { display: "grid"; gridTemplateColumns: "repeat(2, minmax(0, 1fr))"; gap: "1.5rem"; & figure { display: "flex"; flexDirection: "column"; minWidth: "0" } & figcaption { marginBottom: "0.4rem"; fontFamily: "var(--font-mono)"; fontSize: "0.86rem"; color: "var(--fg-muted)" } & pre { flex: "1"; borderRadius: "12px" } }
+    @keyframes live-travel { from { translate: "6px 0" } to { translate: "calc(100cqw - 6px) 0" } }
+    @keyframes live-pulse { 0%, 100% { scale: "0" } 22%, 78% { scale: "1" } }
+    @media (max-width: 767px) {
+      .live { gridTemplateColumns: "minmax(0, 1fr)" }
+      .wire { height: "2.75rem"; background: "none" }
+      .live__code { gridTemplateColumns: "minmax(0, 1fr)" }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+import { Button, Segmented } from "sinth:ui"
+
+type Sorting = "points" | "name"
+
+component Ranking() {
+  var Sorting by = "points"
+  var obj[] teams = [
+    { name: "Harbor", points: 12 }
+    { name: "Airfield", points: 9 }
+    { name: "Station", points: 14 }
+    { name: "Depot", points: 7 }
+  ]
+  computed obj[] sorted = by == "name"
+    ? teams.toSorted((a, b) => a.name.localeCompare(b.name))
+    : teams.toSorted((a, b) => b.points - a.points)
+
+  Segmented(label: "Sort by", value: by, options: ["points", "name"])
+  Div(class: "list") {
+    for team in sorted key team.name transition {
+      Div(class: "row") {
+        Span { team.name }
+        Strong { team.points }
+        Button(variant: "ghost", size: "sm", ariaLabel: "Three points for " + team.name, onClick: team.points += 3) { "+3" }
+      }
+    }
+  }
+
+  style {
+    .list { marginTop: "1rem" }
+    .row { display: "grid"; gridTemplateColumns: "1fr 3rem auto"; alignItems: "center" }
+  }
+}

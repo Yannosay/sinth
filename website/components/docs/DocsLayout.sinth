@@ -1,0 +1,20 @@
+import { Layout } from "../Layout.sinth"
+import { DocsNav } from "./DocsNav.sinth"
+
+component DocsLayout(str current) {
+  Layout(current: "docs") {
+    Div(class: "docs") {
+      DocsNav(current: current)
+      Div(class: "docs__content", dataTransition: true) { $slot }
+    }
+  }
+
+  style {
+    .docs { display: "grid"; gridTemplateColumns: "15rem minmax(0, 1fr)"; gap: "0 3.5rem"; maxWidth: "calc(var(--page) + 6rem)"; margin: "0 auto"; padding: "0 2rem" }
+    .docs__content { minWidth: "0"; padding: "2.5rem 0 5rem" }
+    @media (max-width: 1023px) {
+      .docs { gridTemplateColumns: "minmax(0, 1fr)"; padding: "0 1.25rem" }
+      .docs__content { padding: "2rem 0 4rem" }
+    }
+  }
+}

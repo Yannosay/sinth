@@ -1,0 +1,185 @@
+import lazy { EmbedDialog } from "./EmbedDialog.sinth"
+import { Editor } from "./Editor.sinth"
+import { copyText } from "../../lib/clipboard.ts"
+import { startCompiler } from "../../lib/compiler.ts"
+import { EMBED_DEFAULTS } from "../../lib/embed.ts"
+import { EXAMPLES } from "../../lib/examples.ts"
+import { encodeCode } from "../../lib/share.ts"
+
+const obj LABELS = { preview: "Preview", html: "HTML", js: "JS", css: "CSS", console: "Console" }
+
+component Playground(bind code = EXAMPLES[0].code, bool compact = false, obj options = EMBED_DEFAULTS, fn? onStatus) {
+  var str example = ""
+  var str view = options.tabs[0]
+  var str version = ""
+  var str status = "Loading the compiler"
+  var str error = ""
+  var str[] warnings = []
+  var obj[] logs = []
+  var obj output = { html: "", js: "", css: "" }
+  var obj? payload
+  var num run = 0
+  var bool embedding = false
+  var str shared = ""
+  var str href = "/playground"
+  var obj frame = null
+  var obj? compiler
+  var num? timer
+
+  async function compile() {
+    status = "Compiling"
+    const obj? done = await compiler.compile(code, options.look)
+    if not done { return }
+    status = done.ok ? "Compiled" : "Error"
+    error = done.error
+    onStatus?.(done.ok, done.error)
+    if not done.ok { return }
+    warnings = done.warnings
+    output = done.output
+    payload = done.preview
+    logs = []
+    run += 1
+  }
+
+  function received(event) {
+    const message = event.data
+    if event.source != frame?.contentWindow or message?.source != "sinth-preview" { return }
+    if message.type == "ready" {
+      if payload { frame.contentWindow.postMessage(payload, "*") }
+    } else {
+      logs.push({ level: message.data.level ?? "error", text: message.data.text })
+    }
+  }
+
+  async function share() {
+    const url = location.origin + "/playground#code=" + (await encodeCode(code))
+    history.replaceState(history.state, "", url)
+    shared = (await copyText(url)) ? "Link copied" : "The link is in the address bar"
+    setTimeout(() => { shared = "" }, 2200)
+  }
+
+  function choose(str id) {
+    example = id
+    code = EXAMPLES.find((e) => e.id == id).code
+  }
+
+  onMount {
+    compiler = startCompiler((found) => { version = found; compile() })
+    window.addEventListener("message", received)
+    return () => {
+      compiler.stop()
+      clearTimeout(timer)
+      window.removeEventListener("message", received)
+    }
+  }
+
+  watch code {
+    clearTimeout(timer)
+    timer = setTimeout(compile, 250)
+  }
+  watch [code, compact] { if compact { href = "/playground#code=" + (await encodeCode(code)) } }
+  watch options.look { compile() }
+  watch options.tabs { if not options.tabs.includes(view) { view = options.tabs[0] } }
+
+  Div(class: ["playground", "playground--" + options.view, compact ? "playground--compact" : ""]) {
+    if options.bar {
+      Div(class: "bar") {
+        if compact {
+          Span(class: "bar__title") { options.title }
+        } else {
+          Html.Select(ariaLabel: "Example", value: example, onChange: choose(e.target.value)) {
+            Option(value: "", disabled: true) { "Examples" }
+            for ex in EXAMPLES { Option(value: ex.id) { ex.title } }
+          }
+          Button(type: "button", onClick: share()) { "Share" }
+          Button(type: "button", onClick: choose(EXAMPLES[0].id)) { "Reset" }
+          Button(type: "button", onClick: embedding = true) { "Embed" }
+        }
+        Span(class: ["bar__status", error ? "bad" : "good"], role: "status") { shared or status }
+        if version { Span(class: "bar__version") { "Sinth " + version } }
+        if compact { Link(href: href, target: "_blank", rel: "noopener") { "Open in the playground" } }
+      }
+    }
+
+    Div(class: "panes") {
+      if options.view != "preview" {
+        Html.Section(class: "source", ariaLabel: "Sinth source") {
+          Editor(code: code, readonly: options.readonly, label: "Sinth source code")
+        }
+      }
+      if options.view != "code" {
+        Html.Section(class: "result", ariaLabel: "Result") {
+          if options.tabs.length > 1 {
+            Div(class: "tabs", role: "group", ariaLabel: "What to show") {
+              for tab in options.tabs {
+                Button(type: "button", ariaPressed: view == tab, onClick: view = tab) {
+                  LABELS[tab]
+                  if tab == "console" and logs.length { Span { logs.length } }
+                }
+              }
+            }
+          }
+          Div(class: "view") {
+            for current in [run] key current {
+              IFrame(ref: frame, src: "/preview", title: "Preview", sandbox: "allow-scripts allow-modals allow-forms", hidden: view != "preview")
+            }
+            for name in ["html", "js", "css"] if view == name {
+              Editor(code: output[name], language: name, readonly: true, label: "Compiled " + LABELS[name])
+            }
+            if view == "console" {
+              Div(class: "console", role: "log") {
+                for log in logs { Pre(class: log.level) { log.text } } else { Paragraph { "Nothing was written to the console." } }
+              }
+            }
+            if error {
+              Pre(class: "message bad", role: "alert") { error }
+            } elif warnings.length and view == "preview" {
+              Pre(class: "message", tabindex: 0) { warnings.join("\n") }
+            }
+          }
+        }
+      } elif error {
+        Pre(class: "failure", role: "alert") { error }
+      }
+    }
+  }
+  if embedding { EmbedDialog(code: code, open: embedding) }
+
+  style {
+    .playground { display: "flex"; flexDirection: "column"; height: "100%"; minHeight: "0"; overflow: "hidden"; background: "var(--code-bg)"; border: "1px solid var(--line)"; borderRadius: "12px" }
+    .bar { display: "flex"; flexWrap: "wrap"; alignItems: "center"; gap: "0.5rem"; padding: "0.5rem 0.75rem"; background: "var(--bg)"; borderBottom: "1px solid var(--line)"; fontSize: "0.9rem" }
+    .bar select, .bar button, .bar a { minHeight: "2rem"; padding: "0 0.75rem"; font: "inherit"; color: "var(--fg)"; background: "var(--control)"; border: "1px solid var(--line)"; borderRadius: "7px"; cursor: "pointer"; transition: "border-color 0.15s, background-color 0.15s"; &:hover { borderColor: "var(--line-strong)"; background: "var(--control-hover)" } }
+    .bar a { display: "inline-flex"; alignItems: "center"; textDecoration: "none" }
+    .bar option { color: "var(--fg)"; background: "var(--bg)" }
+    .bar__title { fontFamily: "var(--font-mono)"; color: "var(--fg-muted)" }
+    .bar__status { marginRight: "auto"; paddingLeft: "0.3rem"; transition: "color 0.2s" }
+    .good { color: "var(--status-ok)" }
+    .bad { color: "var(--status-error)" }
+    .bar__version { color: "var(--fg-muted)"; fontVariantNumeric: "tabular-nums" }
+    .panes { display: "grid"; flex: "1"; minHeight: "0"; gridTemplate: "minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr)" }
+    .source, .result { display: "flex"; flexDirection: "column"; minWidth: "0"; minHeight: "0" }
+    .source { borderBottom: "1px solid var(--line)" }
+    .tabs { display: "flex"; flexWrap: "wrap"; gap: "0.2rem"; padding: "0.35rem 0.5rem"; background: "var(--bg)"; borderBottom: "1px solid var(--line)" }
+    .tabs button { minHeight: "1.9rem"; padding: "0 0.7rem"; font: "inherit"; fontSize: "0.88rem"; color: "var(--fg-muted)"; background: "none"; border: "0"; borderRadius: "6px"; cursor: "pointer"; transition: "color 0.15s, background-color 0.2s"; &:hover { color: "var(--fg)" } & span { marginLeft: "0.4rem"; color: "var(--accent)" } }
+    .tabs button[aria-pressed="true"] { color: "var(--fg)"; background: "color-mix(in srgb, var(--accent) 16%, transparent)" }
+    .view { position: "relative"; display: "flex"; flexDirection: "column"; flex: "1"; minHeight: "0" }
+    .view iframe { flex: "1"; width: "100%"; background: "#fff"; border: "0"; &[hidden] { display: "none" } }
+    .console { flex: "1"; padding: "0.5rem 0.9rem"; overflow: "auto"; color: "var(--fg-muted)"; & pre { margin: "0"; padding: "0.3rem 0"; font: "0.84rem/1.5 var(--font-mono)"; whiteSpace: "pre-wrap"; overflowWrap: "anywhere"; color: "var(--fg-body)"; borderBottom: "1px solid var(--line-soft)" } & .warn { color: "var(--log-warn)" } & .error { color: "var(--status-error)" } }
+    .message, .failure { margin: "0"; padding: "0.8rem 1rem"; overflow: "auto"; font: "0.82rem/1.55 var(--font-mono)"; whiteSpace: "pre-wrap"; overflowWrap: "anywhere"; color: "#fde68a"; background: "#1c170c" }
+    .message { position: "absolute"; inset: "auto 0.6rem 0.6rem"; maxHeight: "60%"; border: "1px solid #5a4514"; borderRadius: "9px" }
+    .message.bad, .failure { color: "#fecaca"; background: "#1d1013"; borderColor: "#5b1d24" }
+    .failure { maxHeight: "14rem" }
+    button:focus-visible, select:focus-visible, a:focus-visible, .message:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "2px" }
+    @media (min-width: 900px) {
+      .panes { gridTemplate: "minmax(0, 1fr) / repeat(2, minmax(0, 1fr))" }
+      .source { borderBottom: "0"; borderRight: "1px solid var(--line)" }
+    }
+    @media (min-width: 640px) {
+      .playground--compact .panes { gridTemplate: "minmax(0, 1fr) / repeat(2, minmax(0, 1fr))" }
+      .playground--compact .source { borderBottom: "0"; borderRight: "1px solid var(--line)" }
+    }
+    .playground--code .panes { gridTemplate: "minmax(0, 1fr) auto / minmax(0, 1fr)" }
+    .playground--preview .panes { gridTemplate: "minmax(0, 1fr) / minmax(0, 1fr)" }
+    .playground--code .source { border: "0" }
+  }
+}

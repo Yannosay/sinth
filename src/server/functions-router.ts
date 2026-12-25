@@ -46,7 +46,7 @@ export interface DispatchOptions {
 
 export const FUNCTION_FILE = /\.(ts|js|mjs|tsx|jsx)$/;
 
-const METHOD_EXPORTS: Record<string, string> = {
+export const METHOD_EXPORTS: Record<string, string> = {
   GET: "onRequestGet", POST: "onRequestPost", PUT: "onRequestPut", PATCH: "onRequestPatch",
   DELETE: "onRequestDelete", HEAD: "onRequestHead", OPTIONS: "onRequestOptions",
 };

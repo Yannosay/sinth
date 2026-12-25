@@ -6,6 +6,7 @@ import { SinthError } from "../compiler/diagnostics";
 import { log } from "../cli/ui";
 import { loadEnv, parseEnvFile } from "../project/env";
 import { pageRoutesDir, readPageRoutes } from "../project/page-routes";
+import { SERVER_ENTRY } from "../project/server-module";
 import { compareRoutes, dispatch, FunctionModule, isFunctionFile, LoadedRoute, routeDef, RouteDef } from "./functions-router";
 
 /**
@@ -22,7 +23,7 @@ import { compareRoutes, dispatch, FunctionModule, isFunctionFile, LoadedRoute, r
 
 export const FUNCTIONS_DIR = "functions";
 /** `@yannosay/sinth/server` resolves to this installation, also when Sinth runs through npx. */
-export const SERVER_ALIAS = { "@yannosay/sinth/server": path.join(__dirname, "index.js"), "sinth-page-route": path.join(__dirname, "page-route.js") };
+export const SERVER_ALIAS = { "@yannosay/sinth/server": SERVER_ENTRY, "sinth-page-route": path.join(__dirname, "page-route.js") };
 export type { FunctionContext } from "./functions-router";
 
 /** Serves a static file or page for `next()` and `env.ASSETS`. */
@@ -110,7 +111,7 @@ export class FunctionsHost {
     let result: esbuild.BuildResult;
     try {
       result = await esbuild.build({
-        entryPoints, bundle: true, platform: "node", format: "cjs", target: "node18", outdir: this.cacheDir,
+        entryPoints, bundle: true, platform: "node", format: "cjs", target: "node20", outdir: this.cacheDir,
         write: true, logLevel: "silent", external: this.external, alias: SERVER_ALIAS, sourcemap: "inline", absWorkingDir: this.root, outExtension: { ".js": ".cjs" },
         entryNames: "[name]-" + Date.now().toString(36),
       });

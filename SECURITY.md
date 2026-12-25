@@ -26,7 +26,8 @@ Security patches are provided only for the following versions:
 
 | Version              | Supported                                                                     | Status           |
 |----------------------|-------------------------------------------------------------------------------|------------------|
-| 5.x                  | ![supported](https://img.shields.io/badge/supported-4caf50?style=flat-square) | Active support   |
+| 6.x                  | ![supported](https://img.shields.io/badge/supported-4caf50?style=flat-square) | Active support   |
+| 5.x                  | ![security](https://img.shields.io/badge/security-ff9800?style=flat-square)   | Security fixes   |
 | 4.x                  | ![security](https://img.shields.io/badge/security-ff9800?style=flat-square)   | Security fixes until 2027-05-01 |
 | < 4.0                | ![unsupported](https://img.shields.io/badge/unsupported-9e9e9e?style=flat-square) | Unsupported |
 

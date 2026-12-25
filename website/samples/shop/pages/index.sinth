@@ -1,0 +1,3 @@
+title = "Shop"
+
+Main { Heading(level: 1) { "Shop" } }

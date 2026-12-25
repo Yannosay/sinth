@@ -1,0 +1,58 @@
+import { CodeBlock } from "./Code.sinth"
+
+private async function sourceOf(str file) -> any {
+  const res = await fetch("/source.json")
+  if not res.ok { throw new Error("The source could not be loaded.") }
+  return (await res.json())[file]
+}
+
+component Part(str id, str title, str file, bool raised = false) {
+  var bool open = false
+
+  Section(class: { band: true, "band--raised": raised }, ariaLabelledby: id) {
+    Div(class: "band__inner") {
+      Div(class: "band__head") {
+        Div {
+          Heading(level: 2, id: id) { title }
+          Div(class: "band__text") { $slot(name: "text") }
+        }
+        Button(type: "button", class: "band__source", ariaPressed: open, onClick: open = not open) {
+          Span { open ? "Back to the page" : "Show the source" }
+          Code { file }
+        }
+      }
+      if open transition {
+        await sourceOf(file) {
+          Paragraph(class: "band__wait") { "Loading " + file }
+        } then html {
+          Div(class: "band__code") { CodeBlock(html: html, label: file) }
+        } catch err, retry {
+          Paragraph(role: "alert") { err.message + " " Button(type: "button", class: "band__retry", onClick: retry()) { "Try again" } }
+        }
+      } else {
+        Div(class: "arrive") { $slot }
+      }
+    }
+  }
+
+  style {
+    .band { padding: "clamp(4rem, 8vw, 7rem) 2rem" }
+    .band--raised { background: "var(--bg-elevated)" }
+    .band__inner { maxWidth: "var(--page)"; margin: "0 auto" }
+    .band__head { display: "flex"; justifyContent: "space-between"; alignItems: "flex-start"; gap: "1.5rem 3rem"; marginBottom: "2.5rem" }
+    h2 { maxWidth: "24ch"; fontFamily: "var(--font-display)"; fontSize: "clamp(1.45rem, 2.7vw, 2.1rem)"; fontWeight: "600"; letterSpacing: "-0.02em"; lineHeight: "1.2"; color: "var(--fg)" }
+    .band__text { maxWidth: "42rem"; marginTop: "1rem"; fontSize: "1.1rem"; lineHeight: "1.65" }
+    .band__text p + p { marginTop: "0.9rem" }
+    .band__text a { color: "var(--accent-soft)" }
+    .band__text code { fontFamily: "var(--font-mono)"; fontSize: "0.9em"; color: "var(--accent-bright)" }
+    .band__source { display: "grid"; gap: "0.1rem"; flexShrink: "0"; padding: "0.55rem 0.9rem"; textAlign: "left"; font: "inherit"; fontSize: "0.92rem"; color: "var(--fg)"; background: "none"; border: "1px solid var(--line-strong)"; borderRadius: "9px"; cursor: "pointer"; transition: "background-color 0.15s, border-color 0.15s"; &:hover { background: "var(--bg-active)"; borderColor: "var(--fg-muted)" } &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "2px" } }
+    .band__source code { fontFamily: "var(--font-mono)"; fontSize: "0.8rem"; color: "var(--fg-muted)" }
+    .band__code { maxHeight: "44rem"; overflow: "auto"; border: "1px solid var(--line)"; borderRadius: "12px" }
+    .band__wait { minHeight: "12rem"; color: "var(--fg-muted)" }
+    .band__retry { font: "inherit"; color: "var(--accent-soft)"; background: "none"; border: "0"; textDecoration: "underline"; cursor: "pointer" }
+    @media (max-width: 767px) {
+      .band { padding: "3.5rem 1.25rem" }
+      .band__head { flexDirection: "column" }
+    }
+  }
+}

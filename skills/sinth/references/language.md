@@ -14,6 +14,8 @@ var str? nickname                 -- nullable, starts as null
 
 Types: `str`, `num`, `bool`, `obj`, `any`, arrays with `[]` (`str[]`, `obj[]`), nullable with `?`. The type may be omitted when there is an initial value.
 
+Own types: `type Status = "open" | "paid"` and `type Order { num id  Status status  str? note  num[] amounts }`. Misspelled or missing fields and unknown texts are errors. Import them like values. `private` before a declaration keeps it inside the file.
+
 Destructuring: `const { id, customer: buyer, total = 0 } = order`, `var [first, , third, ...rest] = list`. Names are camelCase by convention; hyphenated names (`var str user-name`) work where declared, and elsewhere `-` is minus. Conventions: https://sinth.yannosay.com/docs/language/naming
 
 ## Expressions
@@ -77,7 +79,8 @@ Attributes: `class` accepts a string, a list or `{ active: on }`; `style` a stri
 ```sinth
 if loggedIn { Paragraph { "Hi" } } elif loading { Spinner() } else { LoginButton() }
 if open persist { Settings() }            -- keep state while hidden
-if visible transition("fade") { Toast() } -- fade-enter / fade-leave classes
+if visible transition { Toast() }         -- move, ease and blur; also transition(fade | blur | scale | slide, ms)
+if visible transition("pop") { Toast() }  -- own CSS: classes pop-enter / pop-leave
 
 for item, i in items key item.id { Li { (i + 1) + ". " + item.name } }
 for item in items if item.visible { Card(title: item.title) } else { Paragraph { "Nothing here." } }
@@ -85,7 +88,24 @@ for n in range(1, 11) { Span { n } }
 for value, i, key in settings { Dt { key } Dd { value } }
 ```
 
-Use `key` when list items are replaced by new objects (for example after a fetch).
+Use `key` when list items are replaced by new objects (for example after a fetch). `transition` goes before the braces: `for item in items key item.id transition(slide) { ... }`. Declarations inside a loop belong to the row: `const total = item.price * item.amount`.
+
+## Waiting and errors
+
+```sinth
+await loadOrders(page) {
+  Paragraph { "Loading..." }
+} then orders {
+  for order in orders key order.id { Paragraph { order.name } }
+} catch err, retry {
+  Paragraph(role: "alert") { err.message }
+  Button(onClick: retry()) { "Try again" }
+}
+
+try { Chart(points: points) } catch err { Paragraph { "The chart failed: " + err.message } }
+```
+
+The expression runs again when a variable in it changes, and only the latest answer is shown. The first block and `catch` are optional. `import lazy { Chart } from "./Chart.sinth"` loads a component when it is first shown.
 
 ## Forms
 
@@ -120,6 +140,10 @@ component Toggle(bind checked, str label = "") {   -- bind: writes back to the c
 ```
 
 Use: `Card(title: "Hello") { Paragraph { "Body" } }`, `Toggle(checked: dark, label: "Dark")`. Parameters are read-only inside the component; copy into a `var` for local state. Named slots: `$slot(name: "footer")` in the component (fallback in braces after it, or `fallback: "..."`), `slot(name: "footer") { ... }` at the call site. `if $slot(name: "footer") { ... }` renders only when that slot was filled.
+
+Slots can give values: `$slot(item: item, index: i)` in the component, `List(items: rows) with item, index { ... }` at the call site (`with item as person` renames), and `slot(name: "row") with item { ... }` for named ones.
+
+`provide name = value` in a page or component offers a live value to everything inside; `inject name` in a component takes it (`inject str theme = "light"` with a type and default). `Portal { ... }` shows its content at the end of `<body>`, `Portal(to: "#id")` in another element.
 
 ## Lifecycle and watchers
 
@@ -194,6 +218,27 @@ Main { Heading(level: 1) { post.title } }
 ```
 
 Links between pages navigate instantly (no full reload). Add `dataReload: true` to a link to opt out.
+
+`import fetch rates from "https://example.com/rates.json"` loads data while building; `npx sinth fetch` saves it in the repository. A type before the name checks the data: `import Rate[] rates from "./rates.json"`, also after `import fetch`.
+
+## Programs and tests
+
+A file without markup runs with `npx sinth run tool.sinth arg1`: `args` holds the arguments, `print(...)` writes, `await` works at the top level. `sinth:system` has `readText writeText appendText readJson writeJson readLines exists list makeFolder remove copy move env run ask readInput sleep exit`. `run("git", ["status"])` returns `{ code, out, err }`.
+
+```sinth
+-- lib/price.sinth
+function total(num[] prices) -> num { return prices.reduce((sum, p) => sum + p, 0) }
+```
+
+```sinth
+-- lib/price.test.sinth
+import { expect, group, test } from "sinth:test"
+import { total } from "./price.sinth"
+
+test("adds the prices", () => { expect(total([10, 5])).toBe(15) })
+```
+
+Run it with `npx sinth test`. Matchers: `toBe toEqual toContain toMatch toHaveLength toBeTrue toBeFalse toBeNull toBeAbove toBeBelow toBeCloseTo toThrow`, each also after `.not`. `render(Component, props)` (needs `jsdom` as a dev dependency) has `click type fire update find all has text html`. `spy()` records calls in `.calls`.
 
 ## Elements shadowed by components
 

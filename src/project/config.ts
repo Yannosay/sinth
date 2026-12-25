@@ -2,7 +2,7 @@ import { UI_LOOKS, UiLook } from "../compiler/looks";
 import { themeProblem, UiTheme } from "../compiler/theme";
 import * as fs from "fs";
 import * as path from "path";
-import { SinthError } from "../compiler/diagnostics";
+import { registerSource, SinthError, Span, suggest } from "../compiler/diagnostics";
 import { HeaderRules, Redirect, REDIRECT_STATUSES } from "../deploy/redirects";
 
 export interface CloudflareConfig {
@@ -48,6 +48,9 @@ export interface BudgetConfig {
 export type Platform = "cloudflare" | "cloudflare-workers" | "vercel" | "netlify" | "github-pages" | "node" | "static";
 export const PLATFORMS: Platform[] = ["cloudflare", "cloudflare-workers", "vercel", "netlify", "github-pages", "node", "static"];
 
+export type PageTransition = "none" | "move" | "blur" | "fade";
+export const PAGE_TRANSITIONS: PageTransition[] = ["none", "move", "blur", "fade"];
+
 export interface SinthConfig {
   platform: Platform;
   /** Folder holding pages, components, libraries and assets: the project root, or app/ (absolute after loading). */
@@ -57,6 +60,8 @@ export interface SinthConfig {
   publicDir: string;
   staticDirs: string[];
   libraryPaths: string[];
+  /** The Sinth version whose defaults the project uses. It only changes when the project says so. */
+  edition: Edition;
   site?: string;
   base: string;
   minify: boolean;
@@ -66,6 +71,7 @@ export interface SinthConfig {
   previewPort: number;
   target: string[];
   router: boolean;
+  pageTransition: PageTransition;
   security: SecurityConfig;
   cloudflare: CloudflareConfig;
   /** Normalized from the config's object form (`{ "/old": "/new" }`). */
@@ -103,7 +109,17 @@ type Partialish = Partial<Omit<SinthConfig, "security" | "cloudflare" | "redirec
   inlineCSS?: unknown;
 };
 
+export const EDITIONS = [5, 6] as const;
+export type Edition = typeof EDITIONS[number];
+export const CURRENT_EDITION: Edition = 6;
+
+const EDITION_DEFAULTS: Record<Edition, Partial<SinthConfig>> = {
+  5: { pageTransition: "none" },
+  6: { pageTransition: "move" },
+};
+
 export const DEFAULT_CONFIG: SinthConfig = {
+  edition: 5,
   platform: "cloudflare",
   srcDir: ".",
   outDir: "dist",
@@ -117,8 +133,9 @@ export const DEFAULT_CONFIG: SinthConfig = {
   port: 3000,
   host: "127.0.0.1",
   previewPort: 4000,
-  target: ["es2020", "chrome90", "firefox90", "safari15", "edge90"],
+  target: ["es2021", "chrome91", "firefox90", "safari15", "edge91"],
   router: true,
+  pageTransition: "none",
   security: { headers: true, hsts: false, csp: true },
   cloudflare: {},
   redirects: [],
@@ -133,8 +150,9 @@ export const DEFAULT_CONFIG: SinthConfig = {
 };
 
 const KNOWN_KEYS = new Set([
+  "edition",
   "platform", "srcDir", "outDir", "pagesDir", "publicDir", "staticDirs", "libraryPaths", "site", "base", "minify", "sourcemap", "port", "host",
-  "previewPort", "target", "router", "security", "cloudflare", "development", "production", "$schema", "redirects", "headers", "allowedHosts", "server", "budgets",
+  "previewPort", "target", "router", "pageTransition", "security", "cloudflare", "development", "production", "$schema", "redirects", "headers", "allowedHosts", "server", "budgets",
   "accessibility", "policy", "errorReporting", "ui",
   "sharedRuntime", "inlineJS", "inlineCSS",
 ]);
@@ -147,14 +165,23 @@ export interface LoadedConfig {
   warnings: string[];
 }
 
-function validate(raw: Record<string, unknown>, file: string, warnings: string[]): void {
+function validate(raw: Record<string, unknown>, file: string, warnings: string[], text: string): void {
+  const place = (key: string): Span => {
+    const at = text.search(new RegExp(`"${key}"\\s*:`));
+    if (at === -1) return { file, line: 1, col: 1 };
+    const before = text.slice(0, at).split("\n");
+    return { file, line: before.length, col: before[before.length - 1].length + 1, length: key.length + 2 };
+  };
   for (const key of Object.keys(raw)) {
-    if (!KNOWN_KEYS.has(key)) warnings.push(`Unknown option '${key}' in ${path.basename(file)} (ignored)`);
-    else if (LEGACY_KEYS.has(key)) warnings.push(`Option '${key}' is no longer needed in Sinth 5: code splitting and asset bundling are automatic`);
+    if (LEGACY_KEYS.has(key)) warnings.push(`Option '${key}' is no longer needed: code splitting and asset bundling are automatic`);
+    if (KNOWN_KEYS.has(key)) continue;
+    const near = suggest(key, KNOWN_KEYS);
+    warnings.push(`Unknown option '${key}' in ${path.basename(file)} is ignored${near ? `. Did you mean '${near}'?` : ""}`);
   }
   const check = (key: string, type: string, ok: (v: unknown) => boolean): void => {
-    if (key in raw && !ok(raw[key])) throw new SinthError("E0900", `Option '${key}' in ${path.basename(file)} must be ${type}`, { file, line: 1, col: 1 });
+    if (key in raw && !ok(raw[key])) throw new SinthError("E0900", `Option '${key}' in ${path.basename(file)} must be ${type}`, place(key));
   };
+  check("edition", `a Sinth version with its own defaults: ${EDITIONS.join(" or ")}`, v => EDITIONS.includes(v as Edition));
   const str = (v: unknown): boolean => typeof v === "string";
   const strArr = (v: unknown): boolean => Array.isArray(v) && v.every(x => typeof x === "string");
   for (const k of ["srcDir", "outDir", "pagesDir", "publicDir", "site", "base", "host"]) check(k, "a string", str);
@@ -172,11 +199,12 @@ function validate(raw: Record<string, unknown>, file: string, warnings: string[]
   const positive = (v: unknown): boolean => typeof v === "number" && v > 0;
   check("security", 'an object with "headers", "hsts" (true or false) and "csp" (true, false or a policy)', v => known(v, { headers: x => typeof x === "boolean", hsts: x => typeof x === "boolean", csp: x => typeof x === "boolean" || typeof x === "string" }));
   check("server", 'an object with "port", "host", "trustProxy", "maxBodyMb", "drainSeconds" (0 to 300) and "external" (package names)', v => known(v, { port: isPort, host: str, trustProxy: x => typeof x === "boolean", maxBodyMb: positive, drainSeconds: x => typeof x === "number" && x >= 0 && x <= 300, external: strArr }));
+  check("pageTransition", `one of ${PAGE_TRANSITIONS.map(t => `"${t}"`).join(", ")}`, v => PAGE_TRANSITIONS.includes(v as PageTransition));
   check("budgets", 'an object with sizes in kB, like { "js": 60, "css": 30 }', v => known(v, { js: positive, css: positive, html: positive }));
   check("accessibility", '"warn", "error" or false', v => v === "warn" || v === "error" || v === false);
   check("ui", `an object with "look" (${UI_LOOKS.map(l => `"${l}"`).join(", ")}) and "theme"`, v => known(v, { look: x => UI_LOOKS.includes(x as UiLook), theme: () => true }));
   const problem = isObj(raw.ui) && raw.ui.theme !== undefined ? themeProblem(raw.ui.theme) : undefined;
-  if (problem) throw new SinthError("E0900", `${problem} (in ${path.basename(file)})`, { file, line: 1, col: 1 });
+  if (problem) throw new SinthError("E0900", `${problem} (in ${path.basename(file)})`, place("ui"));
   check("errorReporting", 'true, false or a path on this site like "/api/errors"', v => typeof v === "boolean" || (typeof v === "string" && /^\/(?!\/)[^\s?#]*$/.test(v)));
   check("policy", 'an object with "licenses", "licenseExceptions" (arrays of names) and "hosts" (host names like "cdn.example.com" or "*.example.com")', v => known(v, {
     licenses: strArr, licenseExceptions: strArr, hosts: x => Array.isArray(x) && x.every(h => typeof h === "string" && /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?$/i.test(h)),
@@ -205,7 +233,7 @@ export function loadConfig(projectRoot: string, mode: "development" | "productio
   const file = path.join(root, "sinth.config.json");
   let raw: Partialish = {};
   if (fs.existsSync(file)) {
-    const text = fs.readFileSync(file, "utf-8");
+    const text = fs.readFileSync(file, "utf-8").replace(/^\uFEFF/, "");
     try {
       raw = JSON.parse(text) as Partialish;
     } catch (err) {
@@ -215,13 +243,15 @@ export function loadConfig(projectRoot: string, mode: "development" | "productio
       throw new SinthError("E0901", `Invalid JSON in sinth.config.json: ${(err as Error).message}`, { file, line, col: 1 });
     }
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SinthError("E0901", "sinth.config.json must contain a JSON object", { file, line: 1, col: 1 });
-    validate(raw as Record<string, unknown>, file, warnings);
+    registerSource(file, text);
+    validate(raw as Record<string, unknown>, file, warnings, text);
     const env = raw[mode];
-    if (env) validate(env as Record<string, unknown>, file, warnings);
+    if (env) validate(env as Record<string, unknown>, file, warnings, text);
   }
   const envOverrides = raw[mode] ?? {};
   const merged: SinthConfig = {
     ...DEFAULT_CONFIG,
+    ...EDITION_DEFAULTS[envOverrides.edition ?? raw.edition ?? DEFAULT_CONFIG.edition],
     ...stripNested(raw),
     ...stripNested(envOverrides),
     security: { ...DEFAULT_CONFIG.security, ...(raw.security ?? {}), ...(envOverrides.security ?? {}) },

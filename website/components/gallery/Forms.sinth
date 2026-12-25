@@ -1,0 +1,76 @@
+import { Checkbox, Combobox, DatePicker, Field, FileUpload, NumberField, RadioGroup, Segmented, Select, Slider, TagInput, Toggle } from "sinth:ui"
+
+component FieldExample() {
+  var str email = "ada@example"
+
+  Field(label: "Email", type: "email", value: email, hint: "For the receipt", error: /\.\w+$/.test(email) ? null : "The ending is missing, such as .com")
+}
+
+component SelectExample() {
+  var str plan = "team"
+
+  Select(label: "Plan", value: plan, options: [{ value: "free", label: "Free" }, { value: "team", label: "Team" }])
+}
+
+component ComboboxExample() {
+  var str country = ""
+
+  Combobox(label: "Country", value: country, placeholder: "Type a few letters", options: ["Austria", "Belgium", "Côte d'Ivoire", "Denmark", "Estonia", "Finland", "France", "Germany", "Iceland", "Japan"])
+}
+
+component DatePickerExample() {
+  var str day = ""
+
+  DatePicker(label: "Delivery", value: day, min: "2027-01-04", max: "2027-03-31", hint: "January to March")
+}
+
+component NumberFieldExample() {
+  var num amount = 2
+
+  NumberField(label: "Amount", value: amount, min: 1, max: 20)
+}
+
+component SliderExample() {
+  var num volume = 40
+
+  Slider(label: "Volume", value: volume, step: 5, format: (n) => n + " %")
+}
+
+component SegmentedExample() {
+  var str view = "Week"
+
+  Segmented(label: "View", value: view, options: ["Day", "Week", "Month"])
+}
+
+component TagInputExample() {
+  var str[] tags = ["design", "print"]
+
+  TagInput(label: "Topics", value: tags, max: 5, hint: "Up to five")
+}
+
+component FileUploadExample() {
+  var any[] files = []
+
+  FileUpload(label: "Invoice", files: files, accept: ".pdf, image/*", maxSize: 5, hint: "PDF or picture, up to 5 MB. Nothing is sent.")
+}
+
+component CheckboxExample() {
+  var bool agreed = false
+
+  Checkbox(label: "Send me the newsletter", hint: "Once a month", checked: agreed)
+}
+
+component RadioGroupExample() {
+  var str shipping = "standard"
+
+  RadioGroup(label: "Shipping", value: shipping, options: [
+    { value: "standard", label: "Standard", hint: "3 to 5 days" }
+    { value: "express", label: "Express", hint: "Tomorrow" }
+  ])
+}
+
+component ToggleExample() {
+  var bool alerts = true
+
+  Toggle(label: "Alerts for this order", checked: alerts)
+}

@@ -10,9 +10,10 @@ const { buildProject } = require("../dist/project/build");
 
 test("static pages are fully prerendered and only load the router", async () => {
   const { out, text } = await build({
+    "pages/about.sinth": 'title = "About"\nMain { "a" }\n',
     "pages/index.sinth": 'title = "Home"\nvar str[] items = ["a", "b"]\nconst num year = 2026\nMain {\n  Heading(level: 1) { "Hi " + year }\n  for item, i in items { Paragraph { (i + 1) + ". " + item } }\n}\n',
   });
-  const page = out.pages[0];
+  const page = out.pages.find(p => p.page.route === "/");
   assert.equal(page.interactive, false);
   const html = text("index.html");
   assert.match(html, /<h1>Hi 2026<\/h1><p>1\. a<\/p><p>2\. b<\/p>/);
@@ -21,6 +22,26 @@ test("static pages are fully prerendered and only load the router", async () => 
   const bundle = [...out.files.keys()].filter(k => k.endsWith(".js")).map(text).join("\n");
   assert.match(bundle, /__sinth_router__/);
   assert.doesNotMatch(bundle, /defineElement|replaceChildren\(frag\)/);
+});
+
+const scripts = async files => {
+  const { out, text } = await build(files);
+  return [...out.files.keys()].filter(k => k.endsWith(".js")).map(text).join("\n");
+};
+
+test("a page only loads the parts of the runtime it uses", async () => {
+  const counter = "var num n = 0\nMain { Button(onClick: n += 1) { n } }";
+  const single = await scripts({ "pages/index.sinth": counter, "pages/404.sinth": "Main { \"gone\" }" });
+  assert.match(single, /replaceChildren/);
+  for (const part of [/__sinth_router__/, /defaultChecked/, /ArrowUp/, /translateY/]) assert.doesNotMatch(single, part);
+  assert.equal(await scripts({ "pages/index.sinth": "Main { \"a\" }" }), "");
+  assert.match(await scripts({ "pages/index.sinth": `${counter}\nInput(label: "a")` }), /defaultChecked/);
+  assert.match(await scripts({ "pages/index.sinth": "var num n = 0\nMain { Button(onKeyDown.enter: n += 1) { n } }" }), /ArrowUp/);
+  const two = { "pages/index.sinth": counter, "pages/b.sinth": "Main { \"b\" }" };
+  assert.match(await scripts(two), /__sinth_router__/);
+  assert.doesNotMatch(await scripts(two), /translateY/);
+  assert.match(await scripts({ ...two, "sinth.config.json": "{ \"edition\": 6 }" }), /translateY/);
+  assert.match(await scripts({ "pages/[slug].sinth": "paths = [\"a\", \"b\"]\nMain { slug }" }), /__sinth_router__/);
 });
 
 test("router: false ships static pages without JavaScript", async () => {
@@ -196,6 +217,12 @@ test("dynamic route errors are reported clearly", async () => {
   await assert.rejects(build({ "pages/x.sinth": 'paths = ["a"]\nMain { "x" }\n' }), e => e.code === "E0713");
   await assert.rejects(build({ "pages/[a-b].sinth": 'paths = ["a"]\nMain { "x" }\n' }), e => e.code === "E0714");
   await assert.rejects(build({ "pages/index.sinth": 'title = localStorage.getItem("t")\nMain { "x" }\n' }), e => e.code === "E0700");
+  const reason = async head => (await build({ "pages/index.sinth": `${head}\nMain { "x" }\n` }).then(() => ({ diagnostic: {} }), e => e)).diagnostic;
+  const own = await reason('descr = "a"\njsonLd = { description: descr }');
+  assert.equal(own.message, "Metadata 'jsonLd' uses 'descr', which does not exist here");
+  assert.match(own.hint, /metadata, not a variable/);
+  assert.equal((await reason('var str t = localStorage.getItem("a")\ntitle = t')).message, "Metadata 'title' uses 't', which has no value while the page is built");
+  assert.equal((await reason('title = [1].map((n) => { const m = n\n return m }).join()')).message, undefined);
 });
 
 test("metadata can be computed from constants", async () => {
@@ -212,6 +239,16 @@ test("the removed 'page' keyword is a compile error with a fix", async () => {
   assert.match(text("index.html"), /p2/);
 });
 
+test("preload metadata tells the browser what to load early", async () => {
+  const files = { "public/fonts/A.woff2": "x" };
+  const { text } = await build({ ...files, "pages/index.sinth": 'preload = ["/fonts/A.woff2", "../public/fonts/A.woff2", "/hero.avif?v=2"]\nMain { "x" }' });
+  const html = text("index.html");
+  assert.equal(html.split('<link rel="preload" href="/fonts/A.woff2" as="font" type="font/woff2" crossorigin>').length, 3);
+  assert.match(html, /<link rel="preload" href="\/hero\.avif\?v=2" as="image">/);
+  await assert.rejects(build({ "pages/index.sinth": 'preload = "/video.mp4"\nMain { "x" }' }), err => err.diagnostic.code === "E0701");
+  await assert.rejects(build({ "pages/index.sinth": 'preload = [1]\nMain { "x" }' }), err => err.diagnostic.code === "E0701");
+});
+
 test("jsonLd metadata emits escaped structured data", async () => {
   const { text } = await build({ "pages/index.sinth": 'title = "Acme"\njsonLd = { "@context": "https://schema.org", "@type": "Organization", name: "Acme </script>" }\nMain { "x" }\n' });
   const html = text("index.html");
@@ -220,7 +257,7 @@ test("jsonLd metadata emits escaped structured data", async () => {
 
 test("prerendered pages carry the initial values of reactive page styles", async () => {
   const { text } = await build({ "pages/index.sinth": 'var num hue = 120\nMain { Div(class: "box") { "b" } }\nstyle { .box { background: "hsl(" + hue + ", 50%, 50%)" } }' });
-  assert.match(text("index.html"), /<style>:root\{--sv-[\w]+-0: hsl\(120, 50%, 50%\)\}<\/style>/);
+  assert.match(text("index.html"), /<style>:root\{--sv-[\w-]+: hsl\(120, 50%, 50%\)\}<\/style>/);
 });
 
 test("an app/ folder holds pages, components and assets (like Nuxt)", async () => {
@@ -304,4 +341,36 @@ test("sinth:ui styles ship once as a shared stylesheet, only to pages that use i
   assert.equal(links(text("index.html")).length, 2);
   assert.deepEqual(links(text("about.html")), ["/" + lib[0]]);
   assert.deepEqual(links(text("plain.html")), []);
+});
+
+test("the same project gives the same files, whatever the folder is called and whatever the platform", async () => {
+  const files = platform => ({
+    "sinth.config.json": JSON.stringify({ platform, site: "https://example.com", edition: 6 }),
+    "package.json": '{ "name": "shop", "private": true }',
+    "pages/index.sinth": 'import { Card } from "../components/Card.sinth"\nimport { count } from "../stores/cart.sinth"\nimport { Button } from "sinth:ui"\npersist var num n = 0\nMain { Card { count } Button(onClick: n += 1) { n } }\nstyle { main { padding: n + "px" } }',
+    "pages/me.sinth": "Main { data.name }",
+    "pages/me.server.ts": 'export const load = () => ({ name: "Ada" });',
+    "components/Card.sinth": 'component Card(num wide = 1) { Section { $slot } style { section { width: wide + "px"; color: "red" } } }',
+    "stores/cart.sinth": "persist var num count = 0",
+    "functions/api/hello.ts": 'export const onRequestGet = () => Response.json({ ok: true });',
+  });
+  const written = async platform => {
+    const p = project(files(platform));
+    await buildProject(p, { write: true });
+    const out = {};
+    const walk = dir => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else out[path.relative(p.root, full).replace(/\\/g, "/")] = fs.readFileSync(full, "utf-8");
+      }
+    };
+    for (const dir of ["dist", ".vercel", ".netlify", ".sinth/deploy"]) if (fs.existsSync(path.join(p.root, dir))) walk(path.join(p.root, dir));
+    return out;
+  };
+  for (const platform of ["node", "cloudflare-workers", "vercel", "netlify"]) {
+    const [first, second] = [await written(platform), await written(platform)];
+    assert.ok(Object.keys(first).length > 6, platform);
+    assert.deepEqual(second, first, platform);
+  }
 });

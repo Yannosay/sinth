@@ -1,0 +1,70 @@
+import { Button, Segmented } from "sinth:ui"
+import { Part } from "../Part.sinth"
+import cases from "../../content/checks.ts?build"
+
+component Checks() {
+  var str id = cases[0].id
+  var bool fixed = false
+  computed obj current = cases.find((c) => c.id == id)
+
+  watch id { fixed = false }
+
+  Part(id: "checks", title: "The build says no before legal does", file: "Checks.sinth", raised: true) {
+    slot(name: "text") {
+      Paragraph { "The compiler checks more than types: whether everyone can use the page, whom it contacts, and which licenses come with your packages. Pick a mistake, then fix it." }
+    }
+    Segmented(label: "Mistake", value: id, options: cases.map((c) => ({ value: c.id, label: c.label })))
+    Div(class: "checks") {
+      Div(class: "checks__file") {
+        Paragraph { "pages/index.sinth" }
+        for shown in [current] key shown.id transition {
+          Pre(tabindex: 0, role: "region", ariaLabel: "pages/index.sinth") {
+            for line, i in shown.lines {
+              -- sinth-ignore W0301: highlighted while building, from samples/checks.json
+              Code(class: { hljs: true, bad: i + 1 == shown.line and not fixed, good: i + 1 == shown.line and fixed }, html: (fixed and i + 1 == shown.line ? shown.fixed : line) or " ")
+            }
+          }
+        }
+      }
+      Div(class: "checks__terminal", role: "status") {
+        Paragraph { "$ " + current.command }
+        for state in [id + fixed] key state transition {
+          if fixed {
+            P(class: "checks__ok") { "✓ " + (current.command == "sinth check" ? "1 page checked, no problems" : "Built 1 page into dist") }
+            Div { Button(variant: "secondary", onClick: fixed = false) { "Undo" } }
+          } else {
+            P { Strong { f"error[{current.code}]" } ": " + current.message }
+            P(class: "checks__hint") { "hint: " + current.hint }
+            Div { Button(onClick: fixed = true) { "Fix it" } }
+          }
+        }
+      }
+    }
+    Paragraph(class: "checks__rule") {
+      if current.rule { "The rule in sinth.config.json: " Code { current.rule } } else { "This check is always on." }
+    }
+  }
+
+  style {
+    .checks { display: "grid"; gridTemplateColumns: "minmax(0, 1.2fr) minmax(0, 1fr)"; marginTop: "1.25rem"; overflow: "hidden"; background: "var(--code-bg)"; border: "1px solid var(--line)"; borderRadius: "14px"; fontFamily: "var(--font-mono)"; fontSize: "0.88rem"; lineHeight: "1.75" }
+    .checks__file > p, .checks__terminal > p:first-child { padding: "1.1rem 1.4rem 0.6rem"; color: "var(--fg-muted)" }
+    .checks__file { position: "relative"; minWidth: "0"; paddingBottom: "1.4rem" }
+    .checks__file pre { overflowX: "auto"; font: "inherit"; &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "-2px" } }
+    .checks__file code { display: "block"; width: "max-content"; minWidth: "100%"; minHeight: "1lh"; padding: "0 1.4rem"; font: "inherit"; transition: "background-color 0.35s" }
+    .checks__file .bad { background: "rgba(248, 113, 113, 0.17)"; boxShadow: "inset 3px 0 0 #f87171" }
+    .checks__file .good { background: "rgba(110, 231, 183, 0.14)"; boxShadow: "inset 3px 0 0 #6ee7b7" }
+    .checks__terminal { minWidth: "0"; minHeight: "17rem"; background: "#0d0a13"; borderLeft: "1px solid var(--line)"; overflowWrap: "anywhere" }
+    .checks__terminal > p:first-child { color: "var(--fg)" }
+    .checks__terminal > * { marginInline: "1.4rem" }
+    .checks__terminal > p { margin: "0 1.4rem 0.8rem"; color: "var(--fg)" }
+    .checks__terminal > p:first-child { margin: "0" }
+    .checks__terminal strong { color: "#ff9b9b" }
+    .checks__terminal .checks__hint { color: "var(--fg-muted)" }
+    .checks__terminal .checks__ok { color: "#6ee7b7" }
+    .checks__rule { marginTop: "1rem"; color: "var(--fg-muted)"; & code { fontFamily: "var(--font-mono)"; fontSize: "0.9em"; color: "var(--accent-bright)"; overflowWrap: "anywhere" } }
+    @media (max-width: 899px) {
+      .checks { gridTemplateColumns: "minmax(0, 1fr)" }
+      .checks__terminal { borderLeft: "0"; borderTop: "1px solid var(--line)"; paddingBottom: "1.4rem" }
+    }
+  }
+}

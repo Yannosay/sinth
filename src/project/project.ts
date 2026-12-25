@@ -3,15 +3,16 @@ import { pageMode, themedCss } from "../compiler/theme";
 import * as fs from "fs";
 import * as path from "path";
 import { createRequire } from "module";
-import { ImportDecl, SinthFile } from "../compiler/ast";
+import { ImportDecl, Node, SinthFile } from "../compiler/ast";
 import { CodegenOptions, compileModule, collectExports, ModuleExports, ModuleOutput, ResolvedImport } from "../compiler/codegen";
 import { Diagnostic, Loc, SinthError, suggest } from "../compiler/diagnostics";
 import { dataConstants, isPlainData, sharesObjects, usesBrowser } from "../compiler/page-data";
 import { evaluatePaths, prerenderPage, PrerenderHost } from "../compiler/prerender";
-import { MetaValue } from "../compiler/html";
+import { metaError, MetaValue } from "../compiler/html";
 import { parseSinth } from "../compiler/parser";
 import { ScssCompiler } from "../compiler/style";
 import { GENERATED_FILE, runBuildModule } from "./build-module";
+import { checkAddress, RemoteData } from "./remote";
 import type { BuildModuleResult } from "./build-module-runner";
 import { realRoot, SinthConfig, staticDirPath } from "./config";
 import { PUBLIC_PREFIX, publicEnv } from "./env";
@@ -21,11 +22,31 @@ export const RUNTIME_PATH = path.join(PACKAGE_ROOT, "dist", "runtime", "index.js
 export const ROUTER_PATH = path.join(PACKAGE_ROOT, "dist", "runtime", "router.js");
 export const ERRORS_RUNTIME_PATH = path.join(PACKAGE_ROOT, "dist", "runtime", "errors.js");
 export const LIB_ROOT = path.join(PACKAGE_ROOT, "lib");
+export const PROGRAM_OPTIONS = { runtime: "sinth-runtime", dev: true, persistPrefix: "sinth:program" };
+export const TEST_FILE = /\.test\.sinth$/;
+const PROGRAM_LIBRARIES = new Set(["system", "test"]);
 export const UI_LIBRARY_PATH = path.join(LIB_ROOT, "ui", "index.sinth");
 
 const LEGACY_LIBRARIES: Record<string, string> = { SinthUI: "sinth:ui" };
 const IGNORED_DIRS = new Set(["node_modules", ".git", ".sinth", ".wrangler", ".vscode", ".idea"]);
 const ROOT_MODULE_DIRS = new Set(["components", "libraries", "lib", "styles", "assets", "public"]);
+
+function printsLines(nodes: readonly Node[]): boolean {
+  return nodes.some(node => {
+    if (node.k === "text") return node.expr.k === "call" && node.expr.callee.k === "id" && node.expr.callee.name === "print";
+    if (node.k === "if") return node.branches.some(b => printsLines(b.body));
+    if (node.k === "for") return printsLines(node.body) || printsLines(node.empty ?? []);
+    if (node.k === "try") return printsLines(node.body) || printsLines(node.handler.body);
+    return false;
+  });
+}
+
+function standsAlone(parsed: SinthFile): boolean {
+  if (parsed.meta.length || parsed.styles.length) return false;
+  if (parsed.imports.some(i => i.source.startsWith("sinth:") && PROGRAM_LIBRARIES.has(i.source.slice(6)))) return true;
+  const own = [...parsed.functions, ...parsed.vars].some(d => d.name === "print") || parsed.imports.some(i => i.named.some(s => s.alias === "print"));
+  return !own && printsLines(parsed.body);
+}
 
 export interface PageInfo {
   file: string;
@@ -58,28 +79,88 @@ export interface CompiledPage {
   warnings: Diagnostic[];
 }
 
+interface Snapshot {
+  files: Map<string, SinthFile>;
+  found: Map<string, string | undefined>;
+  folders: Map<string, Set<string>>;
+}
+
 export class Project {
   private readonly parsed = new Map<string, { mtime: number; file: SinthFile }>();
   private compiled = new Map<string, ModuleOutput>();
   private readonly resolved = new Map<string, ResolvedImport[]>();
   private readonly buildModules = new Map<string, BuildModuleResult>();
+  private readonly pageResults = new Map<string, CompiledPage>();
+  private readonly unsaved = new Map<string, { text: string; version: number }>();
+  private readonly exports = new WeakMap<SinthFile, ModuleExports>();
+  private snapshot: Snapshot | undefined;
+  private edited: string[] | undefined;
+  private edits = 0;
   private scssCompiler: ScssCompiler | undefined | null = null;
 
   readonly root: string;
+  readonly remote: RemoteData;
 
   constructor(root: string, readonly config: SinthConfig, readonly dev: boolean) {
     this.root = realRoot(root);
+    this.remote = new RemoteData(this.root, dev);
   }
 
   invalidate(): void {
+    const edited = this.edited;
+    this.edited = undefined;
+    if (edited && edited.every(f => this.parsed.has(f) && fs.existsSync(f))) {
+      this.forget(edited);
+      return;
+    }
     this.compiled = new Map();
     this.resolved.clear();
+    this.pageResults.clear();
     if (!this.dev) this.buildModules.clear();
+    if (!this.dev) this.remote.forget();
+  }
+
+  steady<T>(run: () => T): T {
+    if (this.snapshot) return run();
+    this.snapshot = { files: new Map(), found: new Map(), folders: new Map() };
+    try {
+      return run();
+    } finally {
+      this.snapshot = undefined;
+    }
+  }
+
+  onlyEdited(files: string[]): void {
+    if (this.dev && files.every(f => f.endsWith(".sinth"))) this.edited = files.map(f => path.resolve(f));
+  }
+
+  setUnsaved(file: string, text: string | undefined): void {
+    const abs = path.resolve(file);
+    if (text === undefined) this.unsaved.delete(abs);
+    else this.unsaved.set(abs, { text, version: ++this.edits });
+  }
+
+  sourceOf(file: string): string {
+    return this.unsaved.get(path.resolve(file))?.text ?? fs.readFileSync(file, "utf-8");
+  }
+
+  private forget(files: string[]): void {
+    const stale = new Set(files);
+    for (let before = -1; before !== stale.size;) {
+      before = stale.size;
+      for (const [file, imports] of this.resolved) if (imports.some(i => stale.has(i.specifier))) stale.add(file);
+    }
+    for (const file of stale) {
+      this.compiled.delete(file);
+      this.resolved.delete(file);
+    }
+    for (const [file, page] of this.pageResults) if (stale.has(file) || page.graph.some(f => stale.has(f))) this.pageResults.delete(file);
   }
 
   /** Runs `?build` modules again on the next build. The dev server calls it when anything but Sinth and style files changes. */
   forgetBuildModules(): void {
     this.buildModules.clear();
+    this.remote.forget();
   }
 
   buildModule(file: string, loc?: Loc): BuildModuleResult {
@@ -109,19 +190,29 @@ export class Project {
 
   getFile(file: string): SinthFile {
     const abs = path.resolve(file);
+    const known = this.snapshot?.files.get(abs);
+    if (known) return known;
+    const parsed = this.readFile(abs);
+    this.snapshot?.files.set(abs, parsed);
+    return parsed;
+  }
+
+  private readFile(abs: string): SinthFile {
     let stat: fs.Stats;
     try {
       stat = fs.statSync(abs);
     } catch {
       throw new SinthError("E0600", `File not found: ${path.relative(this.root, abs) || abs}`);
     }
+    const unsaved = this.unsaved.get(abs);
+    const stamp = unsaved ? -unsaved.version : stat.mtimeMs;
     const cached = this.parsed.get(abs);
-    if (cached && cached.mtime === stat.mtimeMs) {
+    if (cached && cached.mtime === stamp) {
       cached.file.server = cached.file.isPage && !!this.serverFile(abs);
       return cached.file;
     }
-    const source = fs.readFileSync(abs, "utf-8");
-    const parsed = parseSinth(source, abs);
+    const parsed = parseSinth(unsaved?.text ?? fs.readFileSync(abs, "utf-8"), abs);
+    parsed.id = this.stableId(abs);
     parsed.isPage = this.isPageFile(abs, parsed);
     if (parsed.isPage) {
       const rel = relativeInside(this.pagesBase(), abs);
@@ -129,14 +220,34 @@ export class Project {
       if (params.length) parsed.params = params;
       parsed.server = !!this.serverFile(abs);
     }
-    this.parsed.set(abs, { mtime: stat.mtimeMs, file: parsed });
+    this.parsed.set(abs, { mtime: stamp, file: parsed });
     return parsed;
+  }
+
+  stableId(abs: string): string {
+    const shipped = relativeInside(LIB_ROOT, abs);
+    return shipped ? `sinth:${shipped.replace(/\\/g, "/")}` : path.relative(this.root, abs).replace(/\\/g, "/");
   }
 
   /** The file with `load` next to a page, which makes it a page that is rendered for each request. */
   serverFile(page: string): string | undefined {
     const base = path.resolve(page).replace(/\.sinth$/, ".server.");
-    return ["ts", "js", "mjs"].map(ext => base + ext).find(f => fs.existsSync(f));
+    return ["ts", "js", "mjs"].map(ext => base + ext).find(f => this.exists(f));
+  }
+
+  private exists(file: string): boolean {
+    if (!this.snapshot) return fs.existsSync(file);
+    const dir = path.dirname(file);
+    let names = this.snapshot.folders.get(dir);
+    if (!names) {
+      try {
+        names = new Set(fs.readdirSync(dir));
+      } catch {
+        names = new Set();
+      }
+      this.snapshot.folders.set(dir, names);
+    }
+    return names.has(path.basename(file));
   }
 
   /** Why a file must not be bundled for the browser, when it is the server file of a page. */
@@ -161,6 +272,7 @@ export class Project {
     if (parts.some(p => p.startsWith("_") || p.startsWith(".") || IGNORED_DIRS.has(p))) return false;
     if (relativeInside(this.config.outDir, abs)) return false;
     if (!hasPagesDir && parts.length > 1 && ROOT_MODULE_DIRS.has(parts[0])) return false;
+    if (!hasPagesDir && standsAlone(parsed)) return false;
     const hasPageContent = parsed.body.length > 0 || parsed.meta.length > 0;
     if (hasPageContent) return true;
     const isModule = parsed.components.length > 0 || parsed.functions.length > 0;
@@ -189,7 +301,7 @@ export class Project {
     return undefined;
   }
 
-  findPages(): PageInfo[] {
+  findPages(skipBroken = false): PageInfo[] {
     const pagesDir = this.config.pagesDir;
     const base = fs.existsSync(pagesDir) ? pagesDir : this.config.srcDir;
     const out: PageInfo[] = [];
@@ -200,9 +312,12 @@ export class Project {
           if (IGNORED_DIRS.has(entry.name) || entry.name.startsWith(".") || full === this.config.outDir) continue;
           if (base === this.config.srcDir && ROOT_MODULE_DIRS.has(entry.name)) continue;
           walk(full);
-        } else if (entry.name.endsWith(".sinth") && !entry.name.startsWith("_")) {
-          if (!this.getFile(full).isPage) continue;
-          out.push(this.pageInfo(full, base));
+        } else if (entry.name.endsWith(".sinth") && !entry.name.startsWith("_") && !TEST_FILE.test(entry.name)) {
+          try {
+            if (this.getFile(full).isPage) out.push(this.pageInfo(full, base));
+          } catch (err) {
+            if (!skipBroken || !(err instanceof SinthError)) throw err;
+          }
         }
       }
     };
@@ -222,6 +337,14 @@ export class Project {
   }
 
   private resolveFile(candidate: string, exts: string[]): string | undefined {
+    const found = this.snapshot?.found;
+    if (!found) return this.lookUp(candidate, exts);
+    const key = [candidate, ...exts].join("\n");
+    if (!found.has(key)) found.set(key, this.lookUp(candidate, exts));
+    return found.get(key);
+  }
+
+  private lookUp(candidate: string, exts: string[]): string | undefined {
     const tries = [candidate, ...exts.map(e => candidate + e), ...exts.map(e => path.join(candidate, "index" + e))];
     for (const t of tries) {
       try {
@@ -277,7 +400,7 @@ export class Project {
     throw new SinthError("E0601", `Cannot find '${decl.source}'`, decl.loc, tried ? `Looked for ${path.relative(this.root, tried) || tried}` : undefined);
   }
 
-  private resolveImport(decl: ImportDecl, file: SinthFile): ResolvedImport {
+  resolveImport(decl: ImportDecl, file: SinthFile): ResolvedImport {
     const resolved = this.resolveSource(decl, file);
     const reason = resolved.kind === "module" ? this.serverOnly(resolved.specifier) : undefined;
     if (reason) throw new SinthError("E0718", reason, decl.loc, "Return the values from 'load' and read them as 'data', or move shared code to a file of its own");
@@ -287,6 +410,10 @@ export class Project {
   private resolveSource(decl: ImportDecl, file: SinthFile): ResolvedImport {
     const from = file.path;
     let source = decl.source;
+    if (decl.fetched) {
+      checkAddress(source, decl.loc);
+      return { decl, kind: "json", specifier: source, json: this.remote.read(source, decl.loc) };
+    }
     if (decl.kind === "library") {
       const mapped = LEGACY_LIBRARIES[source];
       if (!mapped) {
@@ -399,7 +526,8 @@ export class Project {
   private sinthImport(decl: ImportDecl, target: string): ResolvedImport {
     const other = this.getFile(target);
     if (other.isPage) throw new SinthError("E0608", `Cannot import page '${decl.source}'; pages are entry points`, decl.loc, "Pages are entry points. Move shared components to components/ (or a file starting with '_') and import that");
-    const exports: ModuleExports = collectExports(other);
+    let exports = this.exports.get(other);
+    if (!exports) this.exports.set(other, (exports = collectExports(other)));
     return { decl: { ...decl, kind: "sinth" }, kind: "sinth", specifier: target, exports };
   }
 
@@ -432,7 +560,7 @@ export class Project {
   }
 
   private compileOptions(file: SinthFile): CodegenOptions {
-    return { runtime: "sinth-runtime", dev: this.dev, scss: this.hasScss(file) ? this.scss() : undefined, persistPrefix: this.persistPrefix(path.resolve(file.path)) };
+    return { runtime: "sinth-runtime", dev: this.dev, sourcemap: this.config.sourcemap, scss: this.hasScss(file) ? this.scss() : undefined, persistPrefix: this.persistPrefix(path.resolve(file.path)) };
   }
 
   private hasScss(file: SinthFile): boolean {
@@ -452,9 +580,30 @@ export class Project {
     return order;
   }
 
+  lazyFiles(graph: string[]): string[] {
+    const files = new Set<string>();
+    for (const f of graph) for (const imp of this.resolveImports(this.getFile(f))) if (imp.decl.lazy && imp.kind === "sinth") for (const later of this.moduleGraph(imp.specifier)) files.add(later);
+    return [...files];
+  }
+
   compilePage(page: PageInfo): CompiledPage {
+    const known = this.pageResults.get(page.file);
+    if (known) return known;
+    const result = this.renderPage(page);
+    if (this.dev) this.pageResults.set(page.file, result);
+    return result;
+  }
+
+  private renderPage(page: PageInfo): CompiledPage {
     let module = this.compile(page.file);
     const graph = this.moduleGraph(page.file);
+    for (const f of graph) {
+      const library = path.relative(LIB_ROOT, f).split(path.sep)[0];
+      if (!PROGRAM_LIBRARIES.has(library)) continue;
+      const user = graph.map(g => this.getFile(g)).find(g => this.resolveImports(g).some(i => i.specifier === f));
+      const at = user?.imports.find(i => i.source === `sinth:${library}`)?.loc;
+      throw new SinthError("E0615", `'sinth:${library}' works in programs, not in pages`, at, library === "system" ? "Pages run in the browser. Read files at build time with import data from \"./data.ts?build\", or in functions/" : "Put the test into a file ending in .test.sinth and run: sinth test");
+    }
     let interactive = this.needsRuntime(page.file);
     const styleImports: string[] = [];
     const externalStyles: string[] = [];
@@ -488,7 +637,7 @@ export class Project {
       warnings.push(...pre.accessibility);
       const inst: PageInstance = { page: params ? fillRoute(page, params) : page, prerendered: pre.html, meta: pre.meta, params };
       for (const m of inst.meta) {
-        if (!m.known && !server) throw new SinthError("E0700", `Metadata '${m.key}' must be computable at build time`, m.loc, "Use literals, imported JSON, constants and route params. Values that need the browser (fetch, localStorage, user input) can't go in the page head");
+        if (!m.known && !server) throw metaError(m);
       }
       instances.push(inst);
       constants.push(pre.constants);

@@ -1,6 +1,12 @@
 import { Diagnostic, formatDiagnostic } from "../compiler/diagnostics";
 
-const enabled = process.stdout.isTTY && !process.env.NO_COLOR && process.env.TERM !== "dumb";
+function colorful(): boolean {
+  if (process.env.NO_COLOR) return false;
+  if (process.env.FORCE_COLOR) return process.env.FORCE_COLOR !== "0";
+  return !!process.stdout.isTTY && process.env.TERM !== "dumb";
+}
+
+const enabled = colorful();
 
 const wrap = (open: string, close: string) => (s: string): string => (enabled ? `\u001b[${open}m${s}\u001b[${close}m` : s);
 
@@ -19,7 +25,29 @@ export const c = {
 };
 
 export function brand(label: string, version: string): string {
-  return [c.violet(c.bold("Sinth")), label ? c.bold(label) : "", c.gray("v" + version)].filter(Boolean).join(" ");
+  return [c.violet("◆"), c.bold("Sinth"), c.gray(version), label && `${c.gray("·")} ${c.violet(label)}`].filter(Boolean).join(" ");
+}
+
+export function header(label: string, version: string): void {
+  console.log(`\n  ${brand(label, version)}\n`);
+}
+
+export function count(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+export function bar(share: number, width = 12): string {
+  const eighths = Math.round(Math.min(1, Math.max(0, share)) * width * 8);
+  return "█".repeat(Math.floor(eighths / 8)) + (eighths % 8 ? String.fromCharCode(0x2590 - (eighths % 8)) : "");
+}
+
+export function plural(list: readonly Diagnostic[]): string {
+  const of = (severity: Diagnostic["severity"]): number => list.filter(d => d.severity === severity).length;
+  return [
+    of("error") && c.red(count(of("error"), "error")),
+    of("warning") && c.yellow(count(of("warning"), "warning")),
+    of("hint") && c.cyan(count(of("hint"), "hint")),
+  ].filter(Boolean).join(c.gray(", "));
 }
 
 export const log = {
@@ -47,10 +75,17 @@ export function formatMs(ms: number): string {
   return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(2)}s`;
 }
 
-export function table(rows: string[][], gap = 2): string {
-  const ansi = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
-  const strip = (s: string): string => s.replace(ansi, "");
+export function width(text: string): number {
+  return text.replace(new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g"), "").length;
+}
+
+export function table(rows: string[][], options: { gap?: number; right?: number[] } = {}): string {
+  const gap = " ".repeat(options.gap ?? 2);
   const widths: number[] = [];
-  for (const r of rows) r.forEach((cell, i) => (widths[i] = Math.max(widths[i] ?? 0, strip(cell).length)));
-  return rows.map(r => r.map((cell, i) => (i === r.length - 1 ? cell : cell + " ".repeat(widths[i] - strip(cell).length + gap))).join("")).join("\n");
+  for (const r of rows) r.forEach((cell, i) => (widths[i] = Math.max(widths[i] ?? 0, width(cell))));
+  return rows.map(r => r.map((cell, i) => {
+    const pad = " ".repeat(widths[i] - width(cell));
+    if (options.right?.includes(i)) return pad + cell;
+    return i === r.length - 1 ? cell : cell + pad;
+  }).join(gap).trimEnd()).join("\n");
 }

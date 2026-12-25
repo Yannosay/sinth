@@ -6,6 +6,11 @@ import { buildHead, renderDocument } from "../compiler/html";
 import { parseSinth } from "../compiler/parser";
 import { prerenderPage, PrerenderHost } from "../compiler/prerender";
 
+export { format } from "../tools/format";
+export type { FormatOptions } from "../tools/format";
+export { explain } from "../tools/codes";
+export type { CodeInfo } from "../tools/codes";
+
 /**
  * Compiles a set of in-memory files without touching the file system or a bundler, for the
  * playground, editor previews and other hosts that run the compiler outside Node.js.
@@ -23,6 +28,7 @@ export interface CompileFilesOptions {
   uiMode?: UiTheme["mode"];
   /** Rewrites bare npm imports, e.g. to a CDN. Default: https://esm.sh/<name>. */
   resolvePackage?: (specifier: string) => string;
+  fetched?: Record<string, unknown>;
   dev?: boolean;
 }
 
@@ -100,6 +106,11 @@ export function compileFiles(files: Record<string, string>, options: CompileFile
       let decl = raw;
       if (decl.kind === "library") decl = { ...decl, kind: "sinth", source: "sinth:ui", sideEffect: true };
       const source = decl.source;
+      if (decl.fetched) {
+        if (!options.fetched || !Object.hasOwn(options.fetched, source)) throw new SinthError("E0617", `${source} is fetched when the site is built, not here`, decl.loc, "Pass the data in the 'fetched' option, or run the project with: sinth dev");
+        out.push({ decl, kind: "json", specifier: source, json: options.fetched[source] });
+        continue;
+      }
       const local = source.startsWith("/") && !source.startsWith("//") ? normalize(source) : normalize(dirname(file.path) + "/" + source);
       const isLocal = source.startsWith(".") || (source.startsWith("/") && !source.startsWith("//"));
       const notFound = (): never => { throw new SinthError("E0601", `Cannot find '${source}'`, decl.loc); };
@@ -170,7 +181,7 @@ export function compileFiles(files: Record<string, string>, options: CompileFile
     const file = getFile(id);
     const imports = resolveImports(file);
     for (const imp of imports) if (imp.kind === "sinth") compile(imp.specifier, [...stack, id]);
-    const out = compileModule(file, imports, { runtime: "sinth-runtime", dev: !!options.dev, persistPrefix: "sinth:" + id.replace(/^\//, "").replace(/\.sinth$/, "") });
+    const out = compileModule(file, imports, { runtime: "sinth-runtime", dev: !!options.dev, lazy: false, persistPrefix: "sinth:" + id.replace(/^\//, "").replace(/\.sinth$/, "") });
     compiled.set(id, out);
     order.push(id);
     return out;
@@ -183,7 +194,7 @@ export function compileFiles(files: Record<string, string>, options: CompileFile
   const modules = order.map(id => {
     const out = compiled.get(id) as ModuleOutput;
     const deps = resolveImports(getFile(id)).filter(i => i.kind === "sinth").map(i => i.specifier);
-    return { id, js: out.js.replace(/^import "sinth-css:[^"]*";\n/gm, ""), deps };
+    return { id, js: out.js.replace(/^import "sinth-css:[^"]*";\n/gm, "").replace(/<\/(?=script)/gi, "<\\/"), deps };
   });
   const usesLibrary = order.includes("sinth:ui");
   const stylesOf = (id: string): string => {

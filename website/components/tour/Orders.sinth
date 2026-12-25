@@ -1,0 +1,35 @@
+import { Button, Checkbox } from "sinth:ui"
+
+type Order { num id  str customer  num total }
+
+const str[] NAMES = ["Ada", "Grace", "Linus", "Margaret", "Edsger", "Barbara"]
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+
+component Orders() {
+  var num page = 1
+  var bool broken = false
+
+  async function load(num page) -> Order[] {
+    await wait(700)
+    if broken { throw new Error("The server did not answer.") }
+    return [0, 1, 2].map((i) => ({ id: page * 3 + i, customer: NAMES[(page * 2 + i) % 6], total: 40 * page + 9 * i }))
+  }
+
+  Div(class: "box") {
+    await load(page) {
+      Paragraph(role: "status") { f"Loading page {page}" }
+    } then orders {
+      for order in orders { Paragraph { f"No. {order.id}: {order.customer}, {order.total} €" } }
+    } catch err, retry {
+      Paragraph(role: "alert") { err.message }
+      Button(size: "sm", onClick: retry()) { "Try again" }
+    }
+  }
+  Button(variant: "secondary", onClick: page += 1) { "Next page" }
+  Checkbox(label: "The server is down", checked: broken)
+
+  style {
+    .box { minHeight: "8rem" }
+    p { margin: "0 0 0.5rem" }
+  }
+}

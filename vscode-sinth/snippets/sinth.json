@@ -98,5 +98,25 @@
     "prefix": "element",
     "body": ["component ${1:Widget}(${2:str label = \"Hi\"}) as <${3:my-widget}> {", "  $0", "}"],
     "description": "Component exported as a custom HTML element"
+  },
+  "Await": {
+    "prefix": "await",
+    "body": ["await ${1:load()} {", "  Paragraph(role: \"status\") { \"Loading\" }", "} then ${2:rows} {", "  $0", "} catch err, retry {", "  Button(onClick: retry()) { \"Try again\" }", "}"],
+    "description": "Content that waits for data, with an error state"
+  },
+  "Match": {
+    "prefix": "match",
+    "body": ["match ${1:status} {", "  \"${2:open}\" => ${3:Paragraph { \"Open\" \\}}", "  else => $0", "}"],
+    "description": "Picks one of several contents"
+  },
+  "Type": {
+    "prefix": "type",
+    "body": ["type ${1:Order} {", "  num id", "  str ${2:customer}", "  $0", "}"],
+    "description": "Shape of data"
+  },
+  "If with transition": {
+    "prefix": "iftransition",
+    "body": ["if ${1:open} transition {", "  $0", "}"],
+    "description": "Content that appears and leaves with a short movement"
   }
 }

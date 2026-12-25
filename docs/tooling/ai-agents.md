@@ -35,7 +35,7 @@ When it is done, the agent confirms in a few lines what it can now do, for examp
 
 ## What the skill changes
 
-- **Checked work.** The agent runs `sinth check --json` after each change and fixes every diagnostic before handing the work back.
+- **Checked work.** The agent runs `sinth check --json` after each change and fixes every diagnostic before handing the work back. It writes tests and runs them with `sinth test --json`.
 - **Lean code.** It reaches for [`sinth:ui`](../components/sinth-ui.md), `computed` values, `model` bindings, `for … else` and stores before writing custom markup, watchers or CSS, so generated code stays small and reviewable.
 - **Safe defaults.** Secrets stay in `functions/` (pages only see `PUBLIC_` variables), and the agent deploys, commits or installs tools only when you ask.
 - **Short reports.** It tells you what works now, how to see it and what to do next, instead of narrating the commands it ran.
@@ -54,5 +54,6 @@ Agents load the reference files only when they need them, so the skill takes lit
 ## Other resources for language models
 
 - [llms.txt](https://sinth.yannosay.com/llms.txt): an index of the documentation, and [llms-full.txt](https://sinth.yannosay.com/llms-full.txt): all of it in one file.
-- `sinth check --json` prints machine-readable diagnostics (code, message, location and hint).
+- `sinth check --json` prints machine-readable diagnostics (code, message, location and hint), and `sinth explain E0302` tells what a code means, with an example.
+- [stability/surface.json](https://github.com/Yannosay/sinth/blob/main/stability/surface.json) lists every element, component, parameter, option and command.
 - Sites you build get their own `llms.txt` when `site` is set in `sinth.config.json`, so AI assistants can find and cite your pages.

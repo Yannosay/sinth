@@ -1,0 +1,37 @@
+import { Part } from "../Part.sinth"
+import { Terminal } from "../Code.sinth"
+import upgrade from "../../content/upgrade.ts?build"
+
+component Stability() {
+  Part(id: "stability", title: "Updating is a boring day", file: "Stability.sinth") {
+    slot(name: "text") {
+      Paragraph {
+        "Within Sinth 6, code that passes the check keeps working, with the same meaning. A new default waits behind an edition until you switch, and "
+        Code { "sinth upgrade" }
+        " says what would change before it touches a file."
+      }
+    }
+    Div(class: "promise") {
+      Div(class: "promise__terminal") { Terminal(command: "sinth upgrade", text: upgrade) }
+      Dl {
+        Dt { "The promise is tested" }
+        Dd { "Every release is compared with the recorded public interface, down to the default of each parameter. A complete Sinth 5 project is rebuilt and has to behave as before." }
+        Dt { "The same source gives the same files" }
+        Dd { "Two computers produce the same bytes. You can check what you deploy." }
+        Dt { "Older projects stay supported" }
+        Dd { "A Sinth 5 project builds with Sinth 6 as it is. Without an edition in the config, it keeps the defaults it had." }
+      }
+    }
+    Paragraph(class: "promise__more") { Link(href: "/docs/reference/stability") { "Read the promise in full" } }
+  }
+
+  style {
+    .promise { display: "grid"; gridTemplateColumns: "minmax(0, 1.15fr) minmax(0, 1fr)"; gap: "2rem 3.5rem"; alignItems: "start" }
+    .promise__terminal { overflow: "hidden"; border: "1px solid var(--line)"; borderRadius: "14px" }
+    dt { fontSize: "1.1rem"; fontWeight: "650"; color: "var(--fg)" }
+    dd { margin: "0.35rem 0 1.5rem" }
+    .promise__more a { color: "var(--accent-soft)" }
+    .promise__more { marginTop: "1.5rem" }
+    @media (max-width: 899px) { .promise { gridTemplateColumns: "minmax(0, 1fr)" } }
+  }
+}

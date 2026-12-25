@@ -22,8 +22,9 @@ Precedence follows mathematics and JavaScript: `2 + 3 * 4` is `14`, `(2 + 3) * 4
 ## Strings
 
 ```sinth
-"double"  'single'
-"escapes: \n \t é \u{1F600}"
+"double"
+'single'
+"escapes: \n \t \u{1F600}"
 f"Hello {name}, you have {items.length} items"
 `template ${name} literal`
 ```
@@ -76,7 +77,7 @@ Patterns match text by shape. Write them between slashes; flags after the closin
 var str phone = "+49 (0)30 1234-567"
 
 phone.replace(/[^0-9+]/g, "")                 -- "+490301234567": everything but digits and + removed
-/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)    -- true for a plausible email address
+const plausible = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)
 "one, two;three".split(/[,;]\s*/)             -- ["one", "two", "three"]
 title.match(/\d+/)?.[0]                       -- the first number in the title, or undefined
 ```
@@ -137,7 +138,7 @@ function priority(str level) -> num {
 }
 ```
 
-Short text arms can share a line: `match s { "a" => "A"  "b" => "B" }`. A match without `else` gives `undefined` (renders nothing) when no arm applies. The value is evaluated once, even when it is a function call.
+Short text arms can share a line: `match s { "a" => "A"  "b" => "B" }`. A match without `else` gives `undefined` (renders nothing) when no arm applies. The value is evaluated once, even when it is a function call. When it has a [type](variables.md#your-own-types) with fixed texts and an arm is missing, `sinth check` names the missing ones (W0402).
 
 ## Memoized calls
 

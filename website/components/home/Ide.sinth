@@ -1,0 +1,42 @@
+import { Button } from "sinth:ui"
+import { Part } from "../Part.sinth"
+import { DownloadButton } from "../DownloadButton.sinth"
+import { IdeShowcase } from "../IdeShowcase.sinth"
+
+component Ide() {
+  Part(id: "ide", title: "An editor that knows Sinth", file: "Ide.sinth", raised: true) {
+    slot(name: "text") {
+      Paragraph {
+        "Sinth IDE sets up everything and creates your first site. Press Run, and the page appears next to your code and follows every save. Errors show up inline, and completions know every element, component and attribute."
+      }
+    }
+    Div(class: "ide-part") {
+      Div {
+        Ul {
+          Li { "Build, check and deploy from the title bar or the command palette" }
+          Li { "Quick open for every file, and phone and tablet sizes in the preview" }
+          Li { "Picks up edits from git and AI agents, and never closes unsaved work" }
+          Li { "Signed automatic updates for Windows, macOS and Linux" }
+        }
+        Div(class: "ide-part__actions") {
+          DownloadButton(link: true)
+          Button(href: "/download", variant: "secondary", size: "lg") { "All systems" }
+        }
+        Paragraph {
+          "Free and open source. For VS Code there is "
+          Link(href: "/docs/tooling/editors") { "an extension" }
+          ", and other editors use the language server that comes with Sinth."
+        }
+      }
+      IdeShowcase()
+    }
+  }
+
+  style {
+    .ide-part { display: "grid"; gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.9fr)"; alignItems: "center"; gap: "2.5rem 3.5rem" }
+    ul { display: "grid"; gap: "0.7rem"; paddingLeft: "1.1rem" }
+    .ide-part__actions { display: "flex"; flexWrap: "wrap"; gap: "0.7rem"; margin: "1.75rem 0 1.25rem" }
+    p a { color: "var(--accent-soft)" }
+    @media (max-width: 1099px) { .ide-part { gridTemplateColumns: "minmax(0, 1fr)" } }
+  }
+}

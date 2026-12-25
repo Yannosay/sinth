@@ -1,0 +1,115 @@
+import "../styles/ide.scss"
+import version from "../content/version.ts?build"
+import code from "../content/ide.ts?build"
+
+const num CURSOR = 14
+
+const obj[] FILES = [
+  { name: "pages", depth: 0, icon: "dir" }
+  { name: "index.sinth", depth: 1, icon: "sinth" }
+  { name: "orders.sinth", depth: 1, icon: "sinth", active: true }
+  { name: "components", depth: 0, icon: "dir" }
+  { name: "functions", depth: 0, icon: "dir" }
+  { name: "orders.ts", depth: 1, icon: "ts" }
+  { name: "public", depth: 0, icon: "dir" }
+  { name: ".env", depth: 0, icon: "file" }
+  { name: "sinth.config.json", depth: 0, icon: "json" }
+]
+
+const obj[] COMPLETIONS = [
+  { name: "Table", detail: "sinth:ui, columns, rows" }
+  { name: "Tabs", detail: "sinth:ui, tabs, selected" }
+  { name: "Textarea", detail: "element" }
+  { name: "Tooltip", detail: "sinth:ui, text" }
+]
+
+const ROWS = [["#1042", "Ada Lovelace", "249 €"], ["#1041", "Linus T.", "89 €"], ["#1040", "Grace H.", "412 €"]]
+
+private component Icon(str[] paths, str box = "0 0 24 24", bool active = false) {
+  Svg(viewBox: box, class: active ? "is-active" : null) { for d in paths { Path(d: d) } }
+}
+
+component IdeShowcase() {
+  Figure(class: "ide", role: "img", ariaLabel: "Sinth IDE: a Sinth page in the editor with component completions, the running page in the built-in preview, and the dev server in the terminal") {
+    Div(class: "ide__window", ariaHidden: "true") {
+      Div(class: "ide__titlebar") {
+        Img(class: "ide__logo", src: "/favicon.png", alt: "", width: 16, height: 16, loading: "lazy")
+        Span(class: "ide__project") { "my-shop " Icon(paths: ["m6 9 6 6 6-6"]) }
+        Span(class: "ide__actions") {
+          Span(class: "ide__stop") { Bold() "Stop" }
+          Span(class: "ide__action") { "Build and deploy" }
+          Span(class: "ide__url") { Italic() "localhost:3000" }
+        }
+        Span(class: "ide__search") { Icon(paths: ["M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0", "m20 20-3.5-3.5"]) "Find a file " Kbd { "Ctrl+P" } }
+        Span(class: "ide__right") {
+          Span(class: "ide__toggle") { Icon(paths: ["M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M14 4v16"]) }
+          Span(class: "ide__win") { Icon(box: "0 0 12 12", paths: ["M2 6h8"]) Icon(box: "0 0 12 12", paths: ["M2.5 2.5h7v7h-7z"]) Icon(box: "0 0 12 12", paths: ["m3 3 6 6M9 3 3 9"]) }
+        }
+      }
+      Div(class: "ide__body") {
+        Div(class: "ide__activity") {
+          Icon(active: true, paths: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"])
+          Icon(paths: ["m16 18 6-6-6-6M8 6l-6 6 6 6"])
+          Icon(paths: ["M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0", "m20 20-3.5-3.5"])
+        }
+        Div(class: "ide__explorer") {
+          Div(class: "ide__panel-title") { "Files" }
+          for file in FILES {
+            Div(class: { ide__node: true, "is-active": file.active, "is-dir": file.icon == "dir" }, style: { paddingLeft: 0.7 + file.depth * 0.8 + "rem" }) { Span(class: "ide__icon " + file.icon) file.name }
+          }
+        }
+        Div(class: "ide__main") {
+          Div(class: "ide__split") {
+            Div(class: "ide__code-col") {
+              Div(class: "ide__tabs") {
+                Span(class: "ide__tab is-active") { Span(class: "ide__icon sinth") "orders.sinth" }
+                Span(class: "ide__tab") { Span(class: "ide__icon ts") "orders.ts" }
+              }
+              Div(class: "ide__editor") {
+                for line, i in code {
+                  Div(class: { ide__line: true, "is-current": i == CURSOR }) {
+                    Span(class: "ide__gutter") { i + 1 }
+                    -- sinth-ignore W0301: highlighted while building, from content/ide.ts
+                    Span(class: "ide__code") { Span(html: line) if i == CURSOR { Span(class: "ide__caret") } }
+                  }
+                }
+                Div(class: "ide__completion") {
+                  for c, i in COMPLETIONS {
+                    Div(class: { "ide__completion-item": true, "is-active": i == 0 }) { Span(class: "ide__completion-name") { c.name } Span(class: "ide__completion-detail") { c.detail } }
+                  }
+                }
+              }
+            }
+            Div(class: "ide__preview") {
+              Div(class: "ide__address") { Icon(paths: ["M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7"]) Span(class: "ide__address-field") { Span { "localhost:3000" } "/orders" } }
+              Div(class: "ide__page") {
+                Div(class: "ide__page-nav") { Bold { "my-shop" } Span { "Orders" } Span { "Products" } }
+                Div(class: "ide__page-body") {
+                  Div(class: "ide__page-h1") { "Orders: 750 €" }
+                  Div(class: "ide__page-table") {
+                    Div(class: "ide__page-row is-head") { Span { "Order" } Span { "Customer" } Span { "Total" } }
+                    for row in ROWS { Div(class: "ide__page-row") { for cell in row { Span { cell } } } }
+                  }
+                  Span(class: "ide__page-btn") { "Export CSV" }
+                }
+              }
+            }
+          }
+          Div(class: "ide__terminal") {
+            Div(class: "ide__term-tabs") { Span(class: "is-active") { "Run" } Span { "Terminal 1" } }
+            Pre(class: "ide__term") {
+              "  ◆ Sinth " + version
+              "\n\n"
+              Span(class: "t-dim") { "  Local    " }
+              Span(class: "t-cyan") { "http://localhost:3000/" }
+              "\n"
+              Span(class: "t-green") { "✓ " }
+              Span(class: "t-dim") { "pages/orders.sinth updated in 21ms" }
+            }
+          }
+        }
+      }
+      Div(class: "ide__status") { Span { "0 errors, 0 warnings" } Span { "Sinth " + version } Span(class: "ide__status-right") { "Ln 15, Col 5   UTF-8   LF   Sinth" } }
+    }
+  }
+}

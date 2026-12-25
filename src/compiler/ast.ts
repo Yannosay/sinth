@@ -6,6 +6,40 @@ export interface TypeRef {
   base: BaseType;
   array: number;
   nullable: boolean;
+  name?: string;
+}
+
+export interface TypeField {
+  name: string;
+  type: TypeRef;
+  loc: Loc;
+}
+
+export interface TypeDecl {
+  name: string;
+  fields?: TypeField[];
+  values?: (string | number)[];
+  loc: Loc;
+}
+
+export interface MatchCases {
+  subject: Expr;
+  values: Expr[];
+  complete: boolean;
+  loc: Loc;
+}
+
+export interface Provide {
+  name: string;
+  value: Expr;
+  loc: Loc;
+}
+
+export interface Inject {
+  name: string;
+  type?: TypeRef;
+  fallback?: Expr;
+  loc: Loc;
 }
 
 export type LiteralValue = string | number | boolean | null;
@@ -20,7 +54,7 @@ export type Expr =
   | { k: "new"; callee: Expr; args: Arg[]; loc: Loc }
   | { k: "unary"; op: "!" | "-" | "+" | "~" | "typeof" | "await" | "delete"; arg: Expr; loc: Loc }
   | { k: "binary"; op: BinaryOp; left: Expr; right: Expr; loc: Loc }
-  | { k: "cond"; test: Expr; then: Expr; else: Expr; loc: Loc }
+  | { k: "cond"; test: Expr; then: Expr; else: Expr; cases?: MatchCases; loc: Loc }
   | { k: "assign"; op: AssignOp; target: Expr; value: Expr; loc: Loc }
   | { k: "update"; op: "++"; prefix: boolean; target: Expr; loc: Loc }
   | { k: "array"; items: ArrayItem[]; loc: Loc }
@@ -78,7 +112,7 @@ export interface VarDecl {
 export type Stmt =
   | { k: "expr"; expr: Expr; loc: Loc }
   | { k: "var"; decl: VarDecl; loc: Loc }
-  | { k: "if"; test: Expr; then: Stmt[]; else?: Stmt[]; loc: Loc }
+  | { k: "if"; test: Expr; then: Stmt[]; else?: Stmt[]; cases?: MatchCases; loc: Loc }
   | { k: "for"; names: string[]; iter: Expr; filter?: Expr; body: Stmt[]; loc: Loc }
   | { k: "while"; test: Expr; body: Stmt[]; loc: Loc }
   | { k: "try"; body: Stmt[]; param?: string; handler?: Stmt[]; finalizer?: Stmt[]; loc: Loc }
@@ -100,7 +134,9 @@ export type Node =
   | { k: "text"; expr: Expr; loc: Loc }
   | IfNode
   | ForNode
-  | { k: "slot"; name: string; fallback: Node[]; loc: Loc }
+  | TryNode
+  | AwaitNode
+  | { k: "slot"; name: string; fallback: Node[]; values?: { name: string; value: Expr }[]; loc: Loc }
   | { k: "stmt"; stmt: Stmt; loc: Loc }
   | { k: "var"; decl: VarDecl; loc: Loc };
 
@@ -110,6 +146,7 @@ export interface ElementNode {
   attrs: Attr[];
   children: Node[];
   slots: SlotFill[];
+  takes?: ImportSpecifier[];
   hasBody: boolean;
   /** Written as Html.Name: always the built-in element, even where a component of that name is in scope. */
   builtin?: boolean;
@@ -117,10 +154,19 @@ export interface ElementNode {
 }
 
 export interface SlotFill {
+  takes?: ImportSpecifier[];
   name: string;
   children: Node[];
   loc: Loc;
 }
+
+export interface Transition {
+  name: string;
+  builtin: boolean;
+  duration?: Expr;
+}
+
+export const TRANSITIONS: readonly string[] = ["move", "fade", "blur", "scale", "slide"];
 
 export interface IfBranch {
   test?: Expr;
@@ -128,12 +174,36 @@ export interface IfBranch {
   loc: Loc;
 }
 
+export interface CatchBranch {
+  name?: string;
+  retry?: string;
+  body: Node[];
+}
+
+export interface TryNode {
+  k: "try";
+  body: Node[];
+  handler: CatchBranch;
+  loc: Loc;
+}
+
+export interface AwaitNode {
+  k: "await";
+  value: Expr;
+  pending: Node[];
+  name?: string;
+  body: Node[];
+  handler?: CatchBranch;
+  loc: Loc;
+}
+
 export interface IfNode {
   k: "if";
   branches: IfBranch[];
+  cases?: MatchCases;
   persist: boolean;
   delay?: Expr;
-  transition?: string;
+  transition?: Transition;
   loc: Loc;
 }
 
@@ -145,6 +215,7 @@ export interface ForNode {
   filter?: Expr;
   body: Node[];
   empty?: Node[];
+  transition?: Transition;
   loc: Loc;
 }
 
@@ -169,6 +240,7 @@ export interface FunctionDecl {
   view?: Node[];
   async: boolean;
   loc: Loc;
+  end?: Loc;
 }
 
 export interface Lifecycle {
@@ -193,10 +265,13 @@ export interface ComponentDecl {
   scripts: ScriptBlock[];
   lifecycle: Lifecycle[];
   watchers: Watcher[];
+  provides: Provide[];
+  injects: Inject[];
   customTag?: string;
   exported: boolean;
   file: string;
   loc: Loc;
+  end?: Loc;
 }
 
 export type ImportKind = "sinth" | "style" | "module" | "script" | "font" | "json" | "library";
@@ -215,6 +290,9 @@ export interface ImportDecl {
   named: ImportSpecifier[];
   attrs: Record<string, string | boolean>;
   sideEffect: boolean;
+  lazy?: boolean;
+  fetched?: boolean;
+  type?: TypeRef;
   loc: Loc;
 }
 
@@ -226,6 +304,7 @@ export interface MetaEntry {
 
 export interface SinthFile {
   path: string;
+  id: string;
   source: string;
   isPage: boolean;
   /** Route parameters from `[name]` segments in the page's path, e.g. `pages/blog/[slug].sinth`. */
@@ -233,8 +312,14 @@ export interface SinthFile {
   /** The page has a `.server.ts` file next to it and is rendered for each request with its `data`. */
   server?: boolean;
   imports: ImportDecl[];
+  /** Names declared with 'private', which other files cannot import. */
+  hidden?: string[];
   meta: MetaEntry[];
   externs: { name: string; loc: Loc }[];
+  types: TypeDecl[];
+  typeRefs: { ref: TypeRef; loc: Loc }[];
+  provides: Provide[];
+  injects: Inject[];
   vars: VarDecl[];
   functions: FunctionDecl[];
   components: ComponentDecl[];
@@ -243,6 +328,7 @@ export interface SinthFile {
   lifecycle: Lifecycle[];
   watchers: Watcher[];
   body: Node[];
+  program?: Stmt[];
 }
 
 export const TYPE_NAMES: ReadonlySet<string> = new Set(["str", "num", "int", "bool", "obj", "ui", "any", "void", "fn"]);

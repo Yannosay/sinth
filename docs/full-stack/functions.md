@@ -5,7 +5,7 @@ description: API routes and server code in functions/, from development to your 
 
 # Server functions
 
-Files in `functions/` are server routes. They run in `sinth dev` and `sinth preview`, and unchanged on [your own server or container](../production/self-hosting.md), Cloudflare Pages and Workers, Vercel and Netlify. File names and handlers follow the conventions of [Cloudflare Pages Functions](https://developers.cloudflare.com/pages/functions/) on every host. They use the standard Fetch API (`Request`, `Response`, `URL`, `Headers`), so there is nothing Sinth-specific to learn.
+Files in `functions/` are server routes. They run in `sinth dev` and `sinth preview`, and unchanged on [your own server or container](../production/self-hosting.md), Cloudflare Pages and Workers, Vercel and Netlify. File names and handlers follow the conventions of [Cloudflare Pages Functions](https://developers.cloudflare.com/pages/functions/) on every host. They use the standard Fetch API (`Request`, `Response`, `URL`, `Headers`), and `@yannosay/sinth/server` adds the parts an API usually needs: [checked input and OpenAPI](api-routes.md), [sessions](sessions.md), [live data](live-data.md) and [rate limits](#rate-limits).
 
 ```
 my-site/
@@ -75,6 +75,8 @@ export const onRequestPatch = async ({ params, request }) => {
 };
 ```
 
+[`route()`](api-routes.md) does the checking and converting of input for you.
+
 In-memory data like this map resets when the server restarts. For persistent data, use a database binding such as Cloudflare D1 or KV through `env`, or any HTTP API.
 
 For sign-in, see [Sign-in and sessions](sessions.md). To push changes to open pages, see [Live data](live-data.md).
@@ -132,7 +134,6 @@ export const onRequestGet: PagesFunction<Env> = ({ env }) => new Response(env.AP
 - `sinth dev` bundles functions with esbuild on the first request and reloads them when a file changes. Errors are shown in the terminal and in the response.
 - `sinth preview` serves the production build together with `functions/`.
 - `sinth deploy` uploads `dist/`. On Cloudflare Pages, Wrangler compiles `functions/` into Pages Functions; on Cloudflare Workers, `sinth build` bundles them into `.sinth/deploy/worker.js`, which only runs for URLs a function can answer.
-
 - For Vercel and Netlify, `sinth build` bundles them into one function of that host.
 - For your own server, they are part of `server.mjs`. See [Self-hosting](../production/self-hosting.md).
 

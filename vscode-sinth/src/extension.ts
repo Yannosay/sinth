@@ -3,7 +3,7 @@ import * as cp from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { analyzeSource, enclosingCall, formatSinth, namespaceImports, ParamInfo, SymbolInfo } from "./analysis";
-import { COMMON_ATTRS, DIRECTIVES, ELEMENTS, EVENT_MODIFIERS, EVENTS, KEYWORD_DOCS, META_KEYS, SINTH_UI, SINTH_UI_FUNCTIONS, TYPES } from "./data";
+import { DIRECTIVES, ELEMENTS, EVENT_MODIFIERS, EVENTS, KEYWORD_DOCS, META_KEYS, SINTH_UI, SINTH_UI_FUNCTIONS, TYPES } from "./data";
 
 const SELECTOR: vscode.DocumentSelector = { language: "sinth" };
 const DOCS_URL = "https://sinth.yannosay.com/docs";
@@ -273,13 +273,6 @@ const completionProvider: vscode.CompletionItemProvider = {
         it.sortText = "3" + e;
         items.push(it);
       }
-      for (const a of COMMON_ATTRS) {
-        if (already.has(a)) continue;
-        const it = new vscode.CompletionItem(a, K.Field);
-        it.insertText = new vscode.SnippetString(`${a}: $0`);
-        it.sortText = "4" + a;
-        items.push(it);
-      }
       return items;
     }
 
@@ -434,10 +427,31 @@ const symbolProvider: vscode.DocumentSymbolProvider = {
   },
 };
 
+/** Formats with the compiler of the project, so the editor and `sinth fmt --check` agree. Undefined when it is missing, older than 6 or cannot read the file. */
+function compilerFormat(doc: vscode.TextDocument, text: string): Promise<string | undefined> {
+  const root = doc.uri.scheme === "file" ? projectRootFor(doc.uri.fsPath) : undefined;
+  const command = root ? compilerCommand(root) : undefined;
+  if (!root || !command) return Promise.resolve(undefined);
+  return new Promise(resolve => {
+    const child = cp.spawn(command.cmd, [...command.args, "fmt", "-"], {
+      cwd: root, shell: command.shell, env: { ...process.env, NO_COLOR: "1", SINTH_NO_UPDATE_CHECK: "1" }, windowsHide: true, timeout: 5000,
+    });
+    const chunks: Buffer[] = [];
+    child.stdout.on("data", chunk => chunks.push(chunk));
+    child.stdin.on("error", () => resolve(undefined));
+    child.on("error", () => resolve(undefined));
+    child.on("close", code => {
+      const formatted = Buffer.concat(chunks).toString("utf-8");
+      resolve(code === 0 && (formatted.trim() || !text.trim()) ? formatted : undefined);
+    });
+    child.stdin.end(text);
+  });
+}
+
 const formatter: vscode.DocumentFormattingEditProvider = {
-  provideDocumentFormattingEdits(doc, options) {
+  async provideDocumentFormattingEdits(doc, options) {
     const text = doc.getText();
-    const formatted = formatSinth(text, options.insertSpaces ? " ".repeat(options.tabSize) : "\t");
+    const formatted = await compilerFormat(doc, text) ?? formatSinth(text, options.insertSpaces ? " ".repeat(options.tabSize) : "\t");
     if (formatted === text) return [];
     return [vscode.TextEdit.replace(new vscode.Range(doc.positionAt(0), doc.positionAt(text.length)), formatted)];
   },
@@ -541,7 +555,7 @@ class Diagnostics {
         d.hint ? `${d.message}\n${d.hint}` : d.message,
         { error: vscode.DiagnosticSeverity.Error, warning: vscode.DiagnosticSeverity.Warning, hint: vscode.DiagnosticSeverity.Information }[d.severity],
       );
-      diag.code = { value: d.code, target: vscode.Uri.parse(DOCS_URL + "#34-error-reference") };
+      diag.code = { value: d.code, target: vscode.Uri.parse(DOCS_URL + "/reference/errors") };
       diag.source = "sinth";
       const key = vscode.Uri.file(d.loc.file).toString();
       byFile.set(key, [...(byFile.get(key) ?? []), diag]);

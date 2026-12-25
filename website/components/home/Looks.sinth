@@ -1,0 +1,75 @@
+import { Segmented } from "sinth:ui"
+import { Part } from "../Part.sinth"
+
+const obj[] LOOKS = [
+  { value: "clear", label: "Clear", text: "The standard look of new projects: thin, bright glass with round corners." }
+  { value: "facet", label: "Facet", text: "Glass only where something floats. Tables, forms and dialogs stay solid." }
+  { value: "frosted", label: "Frosted", text: "Thick, milky glass, dialogs included." }
+  { value: "plain", label: "Plain", text: "Solid surfaces, for tools where nothing should shine through." }
+]
+
+const obj[] COLORS = [
+  { name: "Blue, the default", value: "" }
+  { name: "Yellow", value: "#ffd400" }
+  { name: "Green", value: "#0a7d5a" }
+  { name: "Red", value: "#d62839" }
+  { name: "Black", value: "#1a1a1a" }
+]
+
+component Looks() {
+  var str look = "clear"
+  var str accent = ""
+  var str corners = "soft"
+  var str mode = "dark"
+  var obj frame = null
+  computed obj theme = {
+    ...(accent ? { accent: accent } : {})
+    ...(corners == "soft" ? {} : { radius: corners == "square" ? "0" : "14px" })
+    ...(mode == "light" ? { mode: "light" } : {})
+  }
+  computed str config = JSON.stringify({ ui: { look: look, ...(Object.keys(theme).length ? { theme: theme } : {}) } }, null, 1).replace(/\n\s*/g, " ").slice(2, -2)
+
+  function send() {
+    frame?.contentWindow?.postMessage({ look: look, dark: mode == "dark", theme: { ...theme } }, location.origin)
+  }
+
+  watch [look, theme, mode] { send() }
+
+  Part(id: "looks", title: "45 components, one color from you", file: "Looks.sinth") {
+    slot(name: "text") {
+      Paragraph {
+        "sinth:ui has forms, dialogs, tables, menus, date pickers and a command menu, all usable with a keyboard and a screen reader. Give it your color, and the compiler works out readable text, links and dark mode. "
+        Link(href: "/components") { "See every component" }
+      }
+    }
+    Div(class: "looks__controls") {
+      Segmented(label: "Look", value: look, options: LOOKS)
+      Segmented(label: "Corners", value: corners, options: [{ value: "square", label: "Square" }, { value: "soft", label: "Soft" }, { value: "round", label: "Round" }])
+      Segmented(label: "Mode", value: mode, options: [{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }])
+      Div(class: "looks__colors", role: "group", ariaLabel: "Your color") {
+        for color in COLORS {
+          Html.Button(type: "button", ariaLabel: color.name, ariaPressed: accent == color.value, style: { "--swatch": color.value or "#1756b8" }, onClick: accent = color.value)
+        }
+        Label {
+          "Your color"
+          Input(type: "color", value: accent or "#1756b8", onInput: accent = e.target.value)
+        }
+      }
+    }
+    IFrame(ref: frame, class: "looks__stage", src: "/demo/", title: "An app made with sinth:ui, to try the looks", loading: "lazy", onLoad: send())
+    Paragraph(class: "looks__line") { Code { config } }
+    Paragraph(ariaLive: "polite") { LOOKS.find((l) => l.value == look).text }
+  }
+
+  style {
+    .looks__controls { display: "flex"; flexWrap: "wrap"; alignItems: "center"; gap: "0.8rem 1.5rem"; marginBottom: "1.4rem" }
+    .looks__colors { display: "flex"; flexWrap: "wrap"; alignItems: "center"; gap: "0.3rem" }
+    .looks__colors button { width: "2.6rem"; height: "2.6rem"; padding: "0"; background: "var(--swatch) padding-box"; border: "0.5rem solid var(--bg)"; borderRadius: "50%"; boxShadow: "0 0 0 0 var(--fg)"; cursor: "pointer"; transition: "border-width 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out)"; &:hover { borderWidth: "0.35rem" } }
+    .looks__colors button[aria-pressed="true"] { borderWidth: "0.35rem"; boxShadow: "0 0 0 2px var(--fg)" }
+    .looks__colors label { display: "flex"; alignItems: "center"; gap: "0.6rem"; minHeight: "2.6rem"; marginLeft: "0.5rem"; padding: "0 0.5rem 0 0.9rem"; border: "1px solid var(--line-strong)"; borderRadius: "9px"; cursor: "pointer" }
+    .looks__colors input { width: "2rem"; height: "1.7rem"; padding: "0"; background: "none"; border: "0"; cursor: "pointer" }
+    .looks__colors button:focus-visible, .looks__colors label:focus-within { outline: "2px solid var(--accent)"; outlineOffset: "2px" }
+    .looks__stage { display: "block"; width: "100%"; height: "clamp(32rem, 66vh, 42rem)"; background: "#1b2629"; border: "0"; borderRadius: "14px"; boxShadow: "0 0 0 1px var(--line-strong)" }
+    .looks__line { margin: "1.4rem 0 0.4rem"; & code { fontFamily: "var(--font-mono)"; color: "var(--accent-bright)"; overflowWrap: "anywhere" } }
+  }
+}

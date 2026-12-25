@@ -10,6 +10,7 @@ description: All sinth.config.json options.
 ```json
 {
   "$schema": "./node_modules/@yannosay/sinth/schema/sinth.config.schema.json",
+  "edition": 6,
   "platform": "cloudflare",
   "srcDir": "app",
   "outDir": "dist",
@@ -24,8 +25,9 @@ description: All sinth.config.json options.
   "port": 3000,
   "host": "127.0.0.1",
   "previewPort": 4000,
-  "target": ["es2020", "chrome90", "firefox90", "safari15", "edge90"],
+  "target": ["es2021", "chrome91", "firefox90", "safari15", "edge91"],
   "router": true,
+  "pageTransition": "move",
   "security": { "headers": true, "hsts": false, "csp": true },
   "redirects": { "/old": "/new", "/blog/:slug": "/posts/:slug" },
   "headers": { "/api/*": { "Cache-Control": "no-store" } },
@@ -45,6 +47,7 @@ description: All sinth.config.json options.
 | Option | Default | Description |
 |---|---|---|
 | `platform` | `cloudflare` | Where the site is hosted: `cloudflare`, `cloudflare-workers`, `vercel`, `netlify`, `github-pages`, `node` or `static`. Decides the host-specific build output and what `sinth deploy` does (see [Deploying](../production/deploy.md)) |
+| `edition` | `5` | Whose defaults the project uses, `5` or `6`. New projects have `6` (see [Editions](../reference/stability.md#editions)) |
 | `srcDir` | `app` or `.` | Folder holding pages, components, libraries and assets. `app` when an `app/` folder exists and the root has no `pages/` folder or `.sinth` files, otherwise the project root (see [Project structure](../getting-started/project-structure.md#the-app-folder)) |
 | `outDir` | `dist` | Build output folder (relative to the project root) |
 | `pagesDir` | `pages` | Folder containing pages (relative to `srcDir`) |
@@ -57,8 +60,9 @@ description: All sinth.config.json options.
 | `sourcemap` | `true` in dev | Emit source maps |
 | `port` / `host` | `3000` / `127.0.0.1` | Dev server address |
 | `previewPort` | `4000` | Preview server port |
-| `target` | `es2020`, `chrome90`, `firefox90`, `safari15`, `edge90` | Oldest browsers the output is compiled for (esbuild targets for JS and CSS) |
+| `target` | `es2021`, `chrome91`, `firefox90`, `safari15`, `edge91` | Oldest browsers the output is compiled for (esbuild targets for JS and CSS) |
 | `router` | `true` | [Client-side navigation](../getting-started/pages-and-routing.md#client-side-navigation) between pages; `false` uses full page loads |
+| `pageTransition` | `"move"` in edition 6, else `"none"` | How the content changes when a visitor follows a link: `"move"`, `"blur"`, `"fade"` or `"none"` (see [Transitions](../language/transitions.md#between-pages)) |
 | `security.headers` | `true` | Security and caching headers (`_headers`, or the Vercel config on `platform: "vercel"`) |
 | `security.hsts` | `false` | Send `Strict-Transport-Security` for one year, including subdomains. Turn it on once the whole domain runs on HTTPS |
 | `security.csp` | `true` | `true` (generated), `false`, or a custom policy string |

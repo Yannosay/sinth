@@ -150,6 +150,20 @@ const COMPONENTS = {
   Panel: 'UI.Panel(title: "p") { "a" }',
   Navbar: 'UI.Navbar(brand: "b") { NavLink(href: "/") { "a" } }',
   Divider: 'UI.Divider(label: "l")\nUI.Divider()',
+  NumberField: 'UI.NumberField(label: "a", value: number, error: "e")',
+  Slider: 'UI.Slider(label: "a", value: number)',
+  Segmented: 'UI.Segmented(label: "a", value: text, options: ["a", "b"])',
+  Combobox: 'UI.Combobox(label: "a", value: text, options: ["a", "b"], hint: "h") Html.Button(id: "go", onClick: document.querySelector("[role=combobox]").click()) { "x" }',
+  TagInput: 'UI.TagInput(label: "a", value: text.split(""), disabled: true)',
+  FileUpload: 'UI.FileUpload(label: "a", files: [{ name: "a", size: 1 }])',
+  DatePicker: 'UI.DatePicker(label: "a", value: text) Html.Button(id: "go", onClick: document.querySelector(".ui-date__trigger").click()) { "x" }',
+  Popover: 'UI.Popover(label: "a", title: "t") { "x" } Html.Button(id: "go", onClick: document.querySelector(".ui-popover__trigger").click()) { "x" }',
+  CommandMenu: 'UI.CommandMenu(open: on, items: [{ label: "a", group: "g", hint: "h" }])',
+  Dialogs: 'UI.Dialogs() Html.Button(id: "go", onClick: UI.ask("a", { tone: "danger" })) { "x" }',
+  Steps: 'UI.Steps(steps: ["a", { title: "b", description: "d" }, "c"], current: 1)',
+  Timeline: 'UI.Timeline(items: [{ title: "a", time: "t", text: "x", tone: "success" }])',
+  Stat: 'UI.Stat(label: "a", value: 1, change: "2%", trend: "up", hint: "h")',
+  VirtualList: 'UI.VirtualList(items: range(0, 100))',
 };
 test("no component of sinth:ui causes accessibility warnings", () => {
   for (const [name, use] of Object.entries(COMPONENTS)) {
@@ -168,7 +182,7 @@ function rules(css) {
 }
 
 test("every component keeps all of its styles when it is the only one used", async () => {
-  const exported = [...fs.readFileSync(UI_LIBRARY, "utf-8").matchAll(/^component (\w+)/gm)].map(m => m[1]).filter(n => n !== "ToneIcon" && n !== "CloseButton");
+  const exported = [...fs.readFileSync(UI_LIBRARY, "utf-8").matchAll(/^component (\w+)/gm)].map(m => m[1]).filter(n => !["ToneIcon", "CloseButton", "FieldNote"].includes(n));
   assert.deepEqual(exported.filter(n => !COMPONENTS[n]), []);
   const full = project({ "pages/index.sinth": 'Main { "a" }' }).compile(UI_LIBRARY).css;
   const allClasses = [...new Set(full.match(/ui-[a-z0-9]+(?:-[a-z0-9]+)*/g))].join(" ");

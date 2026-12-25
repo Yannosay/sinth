@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/@yannosay/sinth?color=a855f7&label=npm&style=for-the-badge)](https://www.npmjs.com/package/@yannosay/sinth) [![downloads](https://img.shields.io/npm/dt/@yannosay/sinth?color=c084fc&label=downloads&style=for-the-badge)](https://www.npmjs.com/package/@yannosay/sinth) [![CI](https://img.shields.io/github/actions/workflow/status/Yannosay/sinth/ci.yml?branch=main&label=CI&style=for-the-badge)](https://github.com/Yannosay/sinth/actions) [![license](https://img.shields.io/npm/l/@yannosay/sinth?color=a78bfa&style=for-the-badge)](./LICENSE)
 
-Sinth is a language for building websites. A `.sinth` file holds a page's markup, state, functions and styles. The compiler checks the project, prerenders every page to HTML and bundles the interactive parts into plain JavaScript.
+Sinth is a compiled, type-checked language for websites, web apps and the programs around them. A `.sinth` file holds a page's markup, state, functions and styles. The compiler checks the whole project, renders every page to HTML and bundles the interactive parts into plain JavaScript. Router, component library, server, tests, formatter and deployment are part of it.
 
 ```sinth
 title = "Counter"
@@ -15,7 +15,7 @@ Main {
 }
 ```
 
-This page builds to a 0.5 kB HTML file and 3.5 kB of gzipped JavaScript (runtime and router included).
+A visitor downloads 0.3 kB of HTML and 2.3 kB of JavaScript for this page (gzipped, runtime included).
 
 [Playground](https://sinth.yannosay.com/playground) · [Documentation](https://sinth.yannosay.com/docs) · [Tutorial](https://sinth.yannosay.com/docs/getting-started/tutorial)
 
@@ -28,22 +28,26 @@ npm install
 npm run dev
 ```
 
-Requires Node.js 18.17 or newer.
+Requires Node.js 20.19 or newer. Coming from Sinth 5? See [From Sinth 5 to 6](https://sinth.yannosay.com/docs/reference/migration).
 
 ## Features
 
-- **Reactive state.** Assigning to a `var`, or changing an array or object in place, updates the page. After a change, Sinth checks the values the page shows and touches only the elements whose value is different.
-- **Compile-time checks.** Unknown names, wrong argument counts, missing component parameters and type mismatches the compiler can detect are errors with a code frame and a suggestion.
-- **Prerendered pages.** Every page is rendered to HTML at build time. Interactive pages then load their code: the runtime is 6 kB gzipped at most and only the parts a page uses are bundled.
-- **Routing.** Files in `pages/` are routes, `pages/blog/[slug].sinth` generates one page per item, and links between pages load without a full reload (2 kB gzipped; `"router": false` turns it off).
-- **API routes.** Files in `functions/` handle requests with the standard Fetch API in `sinth dev` and `sinth preview`, and run on your own server or in a container, and on Cloudflare, Vercel and Netlify.
+- **Reactive state.** Assigning to a `var`, or changing an array or object in place, updates the page. The compiler knows which part of the page uses which variable, so an update touches only those parts, however large the page is.
+- **Compile-time checks.** Unknown names, wrong arguments, misspelled fields, missing cases and type mismatches are errors with a code frame and a suggestion. Your own types (`type Status = "open" | "paid"`) are checked in functions, components, loops and imported data.
+- **Prerendered pages.** Every page is finished HTML. Pages without interactivity load no framework code, and interactive ones only the parts of the runtime they use.
+- **Loading, errors and motion in markup.** `await loadOrders() { "Loading" } then orders { ... } catch err, retry { ... }`, `try { ... } catch`, and `transition` for content, lists and page changes.
+- **Routing.** Files in `pages/` are routes, `pages/blog/[slug].sinth` generates one page per item, and links between pages load without a full reload, with a short move, ease and blur.
+- **API routes.** Files in `functions/` handle requests with the standard Fetch API. `route()` checks and converts the input, answers with clear errors and describes the API as OpenAPI. They run on your own server or in a container, and on Cloudflare, Vercel and Netlify.
+- **Data.** `import fetch rates from "https://..."` loads data while building and can keep it in your repository, so every build is the same.
 - **Live data.** On a self-hosted server, a route publishes to a `channel()` and every open page updates through `live()`. With several instances or on Cloudflare, `live()` reads from your database or a broker. `query()` from `sinth:data` handles loading states, retries, timeouts and stale answers.
 - **Self-hosting.** `"platform": "node"` builds one server file without dependencies and a Dockerfile, with compression, caching, JSON request logs, health checks and graceful shutdown. `sinth serve` runs the same server from the project.
-- **Components.** Parameters, two-way bindings, slots and scoped styles, plus `sinth:ui`, a built-in library of 31 accessible components (forms, modals, tabs, sortable tables, toasts, menus). Components can be exported as web components for use on other sites.
+- **Components.** Parameters, two-way bindings, slots and scoped styles, plus `sinth:ui`, a built-in library of 45 accessible components (forms, date and file fields, dialogs, tables, menus, a command palette, long lists) in four looks. Components can be exported as web components for use on other sites.
 - **Desktop apps.** `sinth desktop` packages the same project as a native app for Windows, macOS and Linux (Tauri 2, installers of a few MB), and `sinth:desktop` adds file dialogs, notifications and window control that fall back to web APIs in a browser.
 - **Checks for teams.** `sinth check` and `sinth build` report missing labels, alternative texts and other accessibility problems with file and line. A `policy` limits the licenses and hosts a site may use, `budgets` limit page sizes, and `sinth build --report` writes the evidence as JSON.
 - **Production config.** Environment variables through `sinth:env` (only `PUBLIC_` names reach the browser), and redirects and headers written once for every host.
-- **Tooling.** Hot reload that keeps state, npm packages, TypeScript and SCSS imports, security headers and a Content Security Policy without inline scripts, and builds for your own server or container, Cloudflare, Vercel, Netlify, GitHub Pages and any static host. Sources can live in the project root or in an `app/` folder.
+- **Programs and tests.** `sinth run report.sinth` runs a file on its own, with files, input and other programs through `sinth:system`. `sinth test` runs tests of functions and components.
+- **Stable.** What a project can use is recorded and tested before every release, and new defaults arrive as editions that you switch on. See [Stability](https://sinth.yannosay.com/docs/reference/stability).
+- **Tooling.** A formatter, a language server for every editor, a project check-up, error explanations and automatic upgrades. Hot reload that keeps state, npm packages, TypeScript and SCSS imports, security headers and a Content Security Policy without inline scripts, and builds for your own server or container, Cloudflare, Vercel, Netlify, GitHub Pages and any static host. Sources can live in the project root or in an `app/` folder.
 
 ## A component
 
@@ -95,13 +99,19 @@ component TodoList(str title = "Todos") {
 | `sinth preview` | Serve the build and `functions/` locally |
 | `sinth deploy` | Deploy to Cloudflare, Vercel or Netlify (your own server: see [Self-hosting](https://sinth.yannosay.com/docs/production/self-hosting)) |
 | `sinth check` | Check the project without building (`--json` for tools) |
+| `sinth test`, `sinth fmt` | Run tests, format the code |
+| `sinth doctor`, `sinth explain`, `sinth upgrade` | Look over the project, explain an error, move to a newer Sinth |
+| `sinth run`, `sinth repl` | Run a program, try things out |
 | `sinth new page/component` | Add files |
 | `sinth skill` | Teach your AI coding agent Sinth |
+
+`sinth help` lists all of them. See [The CLI](https://sinth.yannosay.com/docs/tooling/cli).
 
 ## Editors
 
 - VS Code: download `sinth-vscode-*.vsix` from the [latest release](https://github.com/Yannosay/sinth/releases/latest) and run **Extensions: Install from VSIX**.
-- [Sinth IDE](https://sinth.yannosay.com/download): a desktop editor for Sinth (Windows, macOS, Linux). Early development.
+- Neovim, Helix, Zed, Sublime Text and others: the language server `sinth lsp`. See [Editor support](https://sinth.yannosay.com/docs/tooling/editors).
+- [Sinth IDE](https://sinth.yannosay.com/download): a desktop editor made for Sinth (Windows, macOS, Linux).
 
 ## AI agents
 

@@ -18,7 +18,7 @@ const css = async ui => {
 
 test("the token list and default colors match the library", () => {
   const used = new Set([LIB, ...fs.readdirSync(LOOKS).map(f => fs.readFileSync(path.join(LOOKS, f), "utf-8"))].join("\n").match(/--ui-[\w-]+/g));
-  used.delete("--ui-tone");
+  for (const own of ["--ui-tone", "--ui-fill"]) used.delete(own);
   assert.deepEqual([...used].sort(), [...UI_TOKENS].sort());
   const [light, dark] = LIB.slice(LIB.indexOf("style global {")).split("\n  dark {");
   for (const [text, colors] of [[light, UI_COLORS.light], [dark.slice(0, dark.indexOf("\n  }")), UI_COLORS.dark]]) for (const [name, value] of Object.entries(colors)) assert.equal(tokens(text)[name], value, name);

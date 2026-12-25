@@ -1,0 +1,10 @@
+import * as native from "./native.js"
+
+function test(str name, fn body) { native.test(name, body) }
+function skip(str name, fn body) { native.skip(name) }
+function group(str name, fn body) { native.group(name, body) }
+function beforeEach(fn body) { native.beforeEach(body) }
+function afterEach(fn body) { native.afterEach(body) }
+function expect(any value) -> any { return native.expect(value) }
+function render(any component, obj props = {}) -> any { return native.render(component, props) }
+function spy(fn? body) -> any { return native.spy(body) }

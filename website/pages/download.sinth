@@ -1,0 +1,56 @@
+import { DownloadButton } from "../components/DownloadButton.sinth"
+import { Layout } from "../components/Layout.sinth"
+import { PageIntro } from "../components/PageIntro.sinth"
+import { IDE_RELEASES, ideDownloads, installerUrl } from "../lib/ide-download.ts"
+
+title = "Download Sinth IDE"
+descr = "Download Sinth IDE for Windows, macOS or Linux. The free desktop editor for Sinth, with guided setup, live preview and automatic updates."
+fav = "/favicon.png"
+ogImage = "https://sinth.yannosay.com/og/og-default.png"
+themeColor = "#181320"
+
+var str? system
+
+Layout(current: "download") {
+  Div(class: "download") {
+    PageIntro(title: "Download Sinth IDE") { "The desktop editor for Sinth. The first start walks you through the setup, then you create your first site." }
+    Div(class: "download__main") {
+      DownloadButton(system: system)
+      if system == "none" { Paragraph { "Sinth IDE runs on computers with Windows, macOS or Linux. Open this page there, or pick a file below." } }
+    }
+    Paragraph(class: "download__note") {
+      "Free and open source. It keeps itself up to date. "
+      Link(href: IDE_RELEASES + "/latest", target: "_blank", rel: "noopener") { "What is new" }
+    }
+    for item in ideDownloads {
+      Html.Section(class: { system: true, "system--yours": item.id == system }, ariaLabel: item.name) {
+        Div {
+          Heading(level: 2) { item.name }
+          Paragraph { item.needs }
+        }
+        Ul { for installer in item.installers { Li { Link(href: installerUrl(installer), ariaLabel: item.name + ": " + installer.label) { installer.label } } } }
+        Paragraph { item.firstStart }
+      }
+    }
+    Paragraph(class: "download__else") {
+      "You already have an editor? Use the "
+      Link(href: "/docs/tooling/editors") { "VS Code extension or the language server" }
+      ", or "
+      Link(href: "/docs/getting-started/installation") { "start from the command line" }
+      "."
+    }
+  }
+}
+
+style {
+  .download { maxWidth: "calc(var(--page) + 4rem)"; margin: "0 auto"; padding: "clamp(3rem, 7vw, 5.5rem) 2rem"; & a { color: "var(--accent-soft)" } }
+  .download__main { minHeight: "3rem"; marginTop: "1.75rem"; & a { color: "var(--ui-on-accent, var(--bg))" } & p { maxWidth: "42rem"; color: "var(--fg)" } }
+  .download__note { margin: "1rem 0 3.5rem"; color: "var(--fg-muted)" }
+  .system { display: "grid"; gridTemplateColumns: "16rem 16rem minmax(0, 1fr)"; gap: "0.9rem 2.5rem"; padding: "1.75rem 0"; borderTop: "1px solid var(--line)"; & h2 { fontSize: "1.25rem"; fontWeight: "650"; color: "var(--fg)" } & ul { listStyle: "none" } & li a { display: "inline-block"; padding: "0.2rem 0" } & div p { marginTop: "0.2rem"; color: "var(--fg-muted)" } }
+  .system--yours { borderTopColor: "var(--accent)" }
+  .download__else { paddingTop: "1.75rem"; borderTop: "1px solid var(--line)" }
+  @media (max-width: 899px) {
+    .download { paddingInline: "1.25rem" }
+    .system { gridTemplateColumns: "minmax(0, 1fr)" }
+  }
+}

@@ -5,7 +5,7 @@ description: The built-in component library.
 
 # The sinth:ui library
 
-`sinth:ui` ships with Sinth: 31 components and a `toast()` function for forms, overlays, data and layout, written in Sinth itself. Import single components, `import { Button, Field, Modal } from "sinth:ui"`, or all of them under one name, `import * as UI from "sinth:ui"`, and write `UI.Button`. The build is the same: only the components you use end up in it. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role and shares one set of sizes, so a page built only from `sinth:ui` looks finished without custom CSS.
+`sinth:ui` ships with Sinth: 45 components and the functions `toast()` and `ask()` for forms, overlays, data and layout, written in Sinth itself. Import single components, `import { Button, Field, Modal } from "sinth:ui"`, or all of them under one name, `import * as UI from "sinth:ui"`, and write `UI.Button`. The build is the same: only the components you use end up in it. Every component is keyboard accessible, follows the WAI-ARIA pattern for its role and shares one set of sizes, so a page built only from `sinth:ui` looks finished without custom CSS.
 
 The library is dark unless you [choose another mode](#your-own-design), and new projects start with the glass look [Clear](#looks). Colors, corners, spacing and fonts are yours to set.
 
@@ -154,6 +154,13 @@ Fine-tune a look with `--ui-glass-opacity`, `--ui-glass-blur`, `--ui-glass-satur
 | `Checkbox` | `label`, `bind checked`, `hint`, `disabled`, `required`, `name` |
 | `RadioGroup` | `label`, `bind value`, `options` (strings or `{ value, label, hint }`), `disabled`, `required`, `name` |
 | `Toggle` | `bind checked`, `label`, `disabled` |
+| `NumberField` | `label`, `bind value`, `min`, `max`, `step`, `hint`, `error`, `required`, `disabled`, `name`. Buttons step the value without rounding errors |
+| `Slider` | `label`, `bind value`, `min`, `max`, `step`, `format` (a function that writes the value), `disabled`, `name` |
+| `Segmented` | `label`, `bind value`, `options` (strings or `{ value, label }`), `disabled`, `name`: one choice out of a few, side by side |
+| `Combobox` | `label`, `bind value`, `options` (strings or `{ value, label }`), `placeholder`, `hint`, `error`, `required`, `disabled`, `name`, `empty` (text without a match). A select with search; ignores case and accents |
+| `TagInput` | `label`, `bind value` (a list of strings), `placeholder`, `hint`, `error`, `max` (number of tags), `disabled`, `name`. Enter or a comma adds, Backspace removes, pasted lists are split |
+| `DatePicker` | `label`, `bind value` (`"2027-01-31"`), `min`, `max`, `placeholder`, `hint`, `error`, `required`, `disabled`, `name`, `locale`. Arrow keys, Page Up and Page Down (with Shift by years), Home and End |
+| `FileUpload` | `label`, `bind files` (a list of files), `accept` (like `".pdf, image/*"`), `multiple`, `maxSize` (MB per file), `hint`, `error`, `disabled`, `name`. Click or drop. The server must check files again |
 
 `hint` and `error` are linked to the control with `aria-describedby`; `error` also sets `aria-invalid`.
 
@@ -163,9 +170,30 @@ Inside a `Form`, every field, select and toggle takes its own row with even spac
 
 | Component | Parameters |
 |---|---|
-| `Modal` | `bind open`, `title`, `width`, `dismissible` (default true), `placement` (`center`, or `end` for a side panel); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
+| `Modal` | `bind open`, `title`, `label` (name for screen readers without a `title`), `width`, `dismissible` (default true), `placement` (`center`, or `end` for a side panel); slot `footer`. Traps focus, restores it on close, locks page scroll, closes on Escape and backdrop click |
 | `Tabs` | `tabs` (labels), `bind selected` (index), `label` (name for screen readers); slot: one element per tab, in order. Arrow keys, Home and End |
 | `Accordion` | `title`, `open`; built on `<details>`, works without JavaScript |
+| `Popover` | `label`, `variant`, `align` (`start` `end`), `title`; the content gets `close`: `Popover(label: "Filter") with close { ... }` |
+| `CommandMenu` | `bind open`, `items` (`{ label, group, hint, keywords, href, action }`), `placeholder`, `shortcut` (the letter for Ctrl or Cmd, `"k"`; `""` for none), `empty`. Matching labels come before matching keywords; the first 100 results are shown |
+| `ask(message, options)` | function: asks a yes or no question and returns a promise of `true` or `false`. Options `title`, `confirm`, `cancel`, `tone` (`"danger"` puts the focus on Cancel). Needs one `Dialogs()` on the page |
+
+### Ask before something happens
+
+```sinth
+import { Button, Dialogs, ask, toast, Toaster } from "sinth:ui"
+
+async function remove() {
+  if await ask("The project and its pages are deleted.", { title: "Delete project?", confirm: "Delete", tone: "danger" }) {
+    toast("Deleted", "success")
+  }
+}
+
+Main {
+  Button(variant: "danger", onClick: remove()) { "Delete project" }
+  Dialogs()
+  Toaster()
+}
+```
 
 ## Data and navigation
 
@@ -173,11 +201,30 @@ Inside a `Form`, every field, select and toggle takes its own row with even spac
 |---|---|
 | `Table` | `columns` (`{ key, label, align: "end", format: (value, row) => text, sortable: false }`), `rows`, `caption`, `sortable`, `empty`, `striped` |
 | `Pagination` | `bind page` (1-based), `total`, `label` |
+| `VirtualList` | `items`, `rowHeight` (px), `height`, `label`, `extra` (rows kept above and below). Draws only the visible rows of a long list; the content gets `item` and `index` |
+| `Stat` | `label`, `value`, `change`, `trend` (`up` `down` `flat`), `hint` |
+| `Steps` | `steps` (strings or `{ title, description }`), `current` (index), `label` |
+| `Timeline` | `items` (`{ title, time, datetime, text, tone }`); the content gets `item` |
 | `Breadcrumbs` | `items` (`{ label, href }`, the last is the current page) |
 | `Navbar` | `brand`, `brandHref`; links as children, slot `brand` |
 | `Panel` | `title`; a surface for controls that float over a map, a picture or other content |
 | `Avatar` | `name`, `src`, `size`; initials without `src` |
 | `Kbd` | keyboard key, e.g. `Kbd { "Ctrl" }` |
+
+### Long lists
+
+```sinth
+import { VirtualList } from "sinth:ui"
+
+var obj[] people = range(1, 100001).map((n) => { return { id: n, name: "Person " + n } })
+
+VirtualList(items: people, rowHeight: 44, label: "People") with item, index {
+  Strong { index + 1 }
+  Span { item.name }
+}
+```
+
+All rows need the same height. Rows outside the visible part are not in the page, so the browser's own search does not find them; offer a search field for long lists.
 
 ## Layout
 
@@ -222,7 +269,7 @@ Content(width: "sm") {
 
 ## Size
 
-Components you do not use are left out, however you import them: their JavaScript is removed from each page, and their styles from the stylesheet of the site. A `Button` adds almost nothing over a plain button; a page that uses all 31 components, markup included, ships about 18 kB of gzipped JavaScript, Sinth's runtime included. With all of them the stylesheet is 5.5 kB gzipped, and up to 1 kB more with a look and a theme; a site that only uses `Button` gets 1.5 kB. It is built once as a shared, content-hashed file (`_sinth/lib-<hash>.css`), so a site downloads it once no matter how many pages use the library. Pages that do not import `sinth:ui` do not load it.
+Components you do not use are left out, however you import them: their JavaScript is removed from each page, and their styles from the stylesheet of the site. A `Button` adds almost nothing over a plain button; a page that uses all 45 components, markup included, ships about 25 kB of gzipped JavaScript, Sinth's runtime included. With all of them the stylesheet is 7 kB gzipped, and up to 1 kB more with a look and a theme; a site that only uses `Button` gets 1.6 kB. It is built once as a shared, content-hashed file (`_sinth/lib-<hash>.css`), so a site downloads it once no matter how many pages use the library. Pages that do not import `sinth:ui` do not load it.
 
 ## Using a plain element inside a component
 

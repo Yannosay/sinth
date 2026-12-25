@@ -2,13 +2,19 @@ import * as esbuild from "esbuild";
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
-import { Diagnostic, SinthError } from "../compiler/diagnostics";
+import { Diagnostic, Loc, SinthError } from "../compiler/diagnostics";
+import { SinthFile } from "../compiler/ast";
+import { compileProgram, ModuleOutput } from "../compiler/codegen";
+import { parseProgram, parseSinth } from "../compiler/parser";
 import { buildHead, escapeHtml, renderDocument } from "../compiler/html";
+import { withMap } from "../compiler/source-map";
 import { ERRORS_PATH } from "../server/browser-errors";
 import { headersFile, readsHeadersFile, securityHeaders, writePlatformOutput } from "../deploy/platforms";
 import { headerRulesFile, isPattern, redirectPage, redirectsFile } from "../deploy/redirects";
 import { staticDirPath } from "./config";
-import { CompiledPage, fontHref, PageInfo, Project, ERRORS_RUNTIME_PATH, PACKAGE_ROOT, ROUTER_PATH, RUNTIME_PATH, UI_LIBRARY_PATH } from "./project";
+import { sinthFiles } from "./files";
+import { CompiledPage, fontHref, PageInfo, Project, ERRORS_RUNTIME_PATH, PACKAGE_ROOT, PROGRAM_OPTIONS, ROUTER_PATH, TEST_FILE, RUNTIME_PATH, UI_LIBRARY_PATH } from "./project";
+import { checkAddress } from "./remote";
 import { BuildReport, enforcePolicy, externalHosts, gzipSize, sha256, shippedPackages } from "./report";
 import { PageRouteInput, pageRouteFiles, readPageRoutes, writePageRoutes } from "./page-routes";
 import { removeUnusedUiCss } from "./unused-css";
@@ -100,7 +106,11 @@ function serverFilePlugin(project: Project): esbuild.Plugin {
   };
 }
 
-function sinthPlugin(project: Project, entries: Map<string, string>, injectCss = false, libraryCss?: LibraryCss): esbuild.Plugin {
+function moduleSource({ js, map }: ModuleOutput): string {
+  return withMap(js, map);
+}
+
+export function sinthPlugin(project: Project, entries: Map<string, string>, injectCss = false, libraryCss?: LibraryCss, entryDir = project.root): esbuild.Plugin {
   const cssFiles = new Map<string, string>();
   return {
     name: "sinth",
@@ -113,7 +123,7 @@ function sinthPlugin(project: Project, entries: Map<string, string>, injectCss =
         return { contents: fs.readFileSync(file, "utf-8"), loader: "js", resolveDir: path.dirname(file) };
       });
       b.onResolve({ filter: /^sinth-entry:/ }, a => ({ path: a.path.slice("sinth-entry:".length), namespace: "sinth-entry" }));
-      b.onLoad({ filter: /.*/, namespace: "sinth-entry" }, a => ({ contents: entries.get(a.path) ?? "", loader: "js", resolveDir: project.root }));
+      b.onLoad({ filter: /.*/, namespace: "sinth-entry" }, a => ({ contents: entries.get(a.path) ?? "", loader: "js", resolveDir: entryDir }));
       b.onResolve({ filter: /^sinth-css:/ }, a => {
         const file = a.path.slice("sinth-css:".length);
         const id = cssModuleId(project, file);
@@ -136,7 +146,7 @@ function sinthPlugin(project: Project, entries: Map<string, string>, injectCss =
           loader: "js",
         }));
       }
-      b.onLoad({ filter: /\.sinth$/, namespace: "file" }, a => ({ contents: project.compile(a.path).js, loader: "js", resolveDir: path.dirname(a.path) }));
+      b.onLoad({ filter: /\.sinth$/, namespace: "file" }, a => ({ contents: moduleSource(project.compile(a.path)), loader: "js", resolveDir: path.dirname(a.path) }));
       // .sinth files outside the project (built-in libraries, linked packages) get a short id too.
       b.onResolve({ filter: /\.sinth$/ }, a => {
         if (a.namespace !== "file" && a.namespace !== "sinth-entry" && a.namespace !== "sinth-module") return undefined;
@@ -148,7 +158,7 @@ function sinthPlugin(project: Project, entries: Map<string, string>, injectCss =
       });
       b.onLoad({ filter: /.*/, namespace: "sinth-module" }, a => {
         const file = cssFiles.get(a.path) as string;
-        return { contents: project.compile(file).js, loader: "js", resolveDir: path.dirname(file) };
+        return { contents: moduleSource(project.compile(file)), loader: "js", resolveDir: path.dirname(file) };
       });
       b.onLoad({ filter: /\.s[ac]ss$/ }, a => {
         const scss = project.scss();
@@ -164,21 +174,11 @@ function sinthPlugin(project: Project, entries: Map<string, string>, injectCss =
 }
 
 function findCustomElementFiles(project: Project): string[] {
-  const out: string[] = [];
-  const skip = new Set(["node_modules", ".git", ".sinth", ".wrangler"]);
-  const walk = (dir: string): void => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (!skip.has(e.name) && full !== project.config.outDir) walk(full);
-      } else if (e.name.endsWith(".sinth")) {
-        const src = fs.readFileSync(full, "utf-8");
-        if (/\bcustom(-element)?\s+[A-Za-z]/.test(src) || /\bcomponent\s+[A-Z]\w*\s*(\([^)]*\))?\s*as\s*</.test(src)) out.push(full);
-      }
-    }
-  };
-  walk(project.root);
-  return out;
+  return sinthFiles(project.root, project.config.outDir).filter(file => {
+    if (TEST_FILE.test(file)) return false;
+    const src = fs.readFileSync(file, "utf-8");
+    return /\bcustom(-element)?\s+[A-Za-z]/.test(src) || /\bcomponent\s+[A-Z]\w*\s*(\([^)]*\))?\s*as\s*</.test(src);
+  });
 }
 
 /**
@@ -224,7 +224,7 @@ function entryKey(page: PageInfo): string {
   return key === "index" ? "index" : key.replace(/\/index$/, "/index");
 }
 
-function esbuildErrorToSinth(err: unknown, project: Project): SinthError {
+export function esbuildErrorToSinth(err: unknown, project: Project): SinthError {
   const failure = err as { errors?: esbuild.Message[] };
   const first = failure.errors?.[0];
   if (!first) return new SinthError("E0800", (err as Error).message ?? String(err));
@@ -327,10 +327,15 @@ function originOf(url: string): string {
   }
 }
 
-export async function buildProject(project: Project, options: BuildOptions): Promise<BuildOutput> {
-  const started = Date.now();
+const EDITABLE = /<(?:input|textarea|select|details)\b/i;
+
+function leadsToPages(compiled: CompiledPage[]): boolean {
+  const pages = compiled.filter(c => c.page.route !== "/404");
+  return pages.length > 1 || pages.some(c => c.instances.length > 1 || !!c.server);
+}
+
+function compilePages(project: Project): CompiledPage[] {
   const cfg = project.config;
-  project.invalidate();
   const pages = project.findPages();
   if (!pages.length && !findCustomElementFiles(project).length) {
     const rel = (p: string): string => path.relative(project.root, p).split(path.sep).join("/");
@@ -340,7 +345,15 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       ? `Every .sinth file in this folder is a page (files starting with '_' are skipped). Add markup to ${pagesRel}/index.sinth, for example: Main { Heading { "Hello" } }`
       : `Create ${pagesRel}/index.sinth with some markup, for example: Main { Heading { "Hello" } }`);
   }
-  const compiled = pages.map(p => project.compilePage(p));
+  return pages.map(p => project.compilePage(p));
+}
+
+export async function buildProject(project: Project, options: BuildOptions): Promise<BuildOutput> {
+  const started = Date.now();
+  const cfg = project.config;
+  project.invalidate();
+  const compiled = project.steady(() => compilePages(project));
+  const router = cfg.router && leadsToPages(compiled);
   const entries = new Map<string, string>();
   const entryPoints: Record<string, string> = {};
   for (const c of compiled) {
@@ -351,11 +364,14 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       const target = cfg.base + (cfg.errorReporting === true ? ERRORS_PATH : cfg.errorReporting).slice(1);
       lines.push(`import { reportErrors } from "sinth-errors";`, `reportErrors(${JSON.stringify(target)});`);
     }
-    if (cfg.router) lines.push(`import "sinth-router";`);
+    if (router && cfg.pageTransition !== "none") lines.push(`import { animatePages } from "sinth-router";`, `animatePages(${JSON.stringify(cfg.pageTransition)});`);
+    else if (router) lines.push(`import "sinth-router";`);
     if (c.interactive) {
+      for (const f of project.lazyFiles(c.graph)) if (project.compile(f).css) lines.push(`import ${JSON.stringify("sinth-css:" + f)};`);
       lines.push(`import * as page from ${JSON.stringify(c.page.file)};`);
-      lines.push(`import { boot } from "sinth-runtime";`);
-      lines.push(`boot({ render: page.render, state: page.state, restore: page.restore, dev: ${project.dev} });`);
+      const editable = !!c.server || c.instances.some(i => EDITABLE.test(i.prerendered));
+      lines.push(`import { boot${editable ? ", keepEdits" : ""} } from "sinth-runtime";`);
+      lines.push(`boot({ render: page.render, state: page.state, restore: page.restore, dev: ${project.dev}${editable ? ", keep: keepEdits" : ""} });`);
     } else {
       for (const f of c.graph) if (project.compile(f).css) lines.push(`import ${JSON.stringify("sinth-css:" + f)};`);
     }
@@ -404,7 +420,9 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
     const contents = made.kind === "text" ? Buffer.from(made.value) : made.kind === "bytes" ? Buffer.from(made.value, "base64") : Buffer.from(JSON.stringify(made.kind === "json" ? made.value : null, null, 2) + "\n");
     files.set(name, { path: path.join(cfg.outDir, name), contents });
   }
+  const pageCss = new Set(Object.values(result.metafile.outputs).flatMap(o => (o.entryPoint?.startsWith("sinth-entry:") && o.cssBundle ? [path.resolve(project.root, o.cssBundle)] : [])));
   for (const f of result.outputFiles) {
+    if (f.path.endsWith(".css") && !pageCss.has(path.resolve(f.path))) continue;
     files.set(path.relative(cfg.outDir, f.path).replace(/\\/g, "/"), { path: f.path, contents: f.contents });
   }
   const uiCss = libraryCss.get(cssModuleId(project, UI_LIBRARY_PATH));
@@ -448,7 +466,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       else styles.push(toUrl(cssOut));
     }
     const scripts = c.externalScripts.map(s => ({ src: s.src, module: false, attrs: s.attrs }));
-    const shipsJs = !!jsOut && (c.interactive || cfg.router);
+    const shipsJs = !!jsOut && (c.interactive || router);
     if (shipsJs && jsOut) scripts.push({ src: toUrl(jsOut), module: true, attrs: { "data-sinth-entry": true } });
     if (options.devClient) inlineHead.push(`<script type="module" src="${options.devClient}"></script>`);
     if (!shipsJs && jsOut) files.delete(path.relative(cfg.outDir, path.resolve(project.root, jsOut)).replace(/\\/g, "/"));
@@ -625,9 +643,79 @@ function dedupeWarnings(list: Diagnostic[]): Diagnostic[] {
   });
 }
 
+function isProgram(project: Project, file: string, problem?: SinthError): boolean {
+  if (problem && (problem.loc?.file !== file || !/^E01|^E0302/.test(problem.code))) return false;
+  if (problem?.code === "E0302" && !project.getFile(file).body.length) return false;
+  try {
+    return !!parseProgram(project.sourceOf(file), file).program?.length;
+  } catch {
+    return false;
+  }
+}
+
+function checkProgram(project: Project, file: string): Diagnostic[] {
+  const parsed = parseProgram(project.sourceOf(file), file);
+  const imports = project.resolveImports(parsed);
+  for (const i of imports) if (i.kind === "sinth") project.compile(i.specifier);
+  return compileProgram(parsed, imports, PROGRAM_OPTIONS).diagnostics.warnings;
+}
+
+export function findFetches(project: Project): Map<string, Loc> {
+  const found = new Map<string, Loc>();
+  for (const full of sinthFiles(project.root, project.config.outDir)) {
+    const source = fs.readFileSync(full, "utf-8");
+    if (!/\bimport\s+fetch\b/.test(source)) continue;
+    let file: SinthFile;
+    try {
+      file = parseSinth(source, full);
+    } catch {
+      file = parseProgram(source, full);
+    }
+    for (const d of file.imports) {
+      if (!d.fetched) continue;
+      checkAddress(d.source, d.loc);
+      if (!found.has(d.source)) found.set(d.source, d.loc);
+    }
+  }
+  return found;
+}
+
+function checkModule(project: Project, file: string): { warnings: Diagnostic[]; error?: SinthError } {
+  try {
+    if (TEST_FILE.test(file) || (project.getFile(file).body.length && isProgram(project, file))) return { warnings: checkProgram(project, file) };
+    return { warnings: project.getFile(file).isPage ? [] : project.compile(file).diagnostics.warnings };
+  } catch (err) {
+    if (!(err instanceof SinthError)) throw err;
+    if (!isProgram(project, file, err)) return { warnings: [], error: err };
+  }
+  try {
+    return { warnings: checkProgram(project, file) };
+  } catch (err) {
+    if (!(err instanceof SinthError)) throw err;
+    return { warnings: [], error: err };
+  }
+}
+
+export function checkFile(project: Project, file: string): Diagnostic[] {
+  const base = path.relative(project.config.pagesDir, file);
+  const inPages = !base.startsWith("..") && !path.isAbsolute(base);
+  try {
+    if (!TEST_FILE.test(file) && (inPages || project.getFile(file).isPage) && project.getFile(file).isPage) return dedupeWarnings(project.compilePage(project.pageInfo(file)).warnings);
+  } catch (err) {
+    if (!(err instanceof SinthError)) throw err;
+    return [err.diagnostic];
+  }
+  const { warnings, error } = checkModule(project, file);
+  return error ? [error.diagnostic, ...warnings] : dedupeWarnings(warnings);
+}
+
 export function checkProject(project: Project): { pages: PageInfo[]; warnings: Diagnostic[]; errors: SinthError[] } {
   project.invalidate();
-  const pages = project.findPages();
+  return project.steady(() => checkEverything(project));
+}
+
+function checkEverything(project: Project): { pages: PageInfo[]; warnings: Diagnostic[]; errors: SinthError[] } {
+  const pages = project.findPages(true);
   const errors: SinthError[] = [];
   const warnings: Diagnostic[] = [];
   const pageFiles = new Set(pages.map(p => p.file));
@@ -639,22 +727,11 @@ export function checkProject(project: Project): { pages: PageInfo[]; warnings: D
       else throw err;
     }
   }
-  const skip = new Set(["node_modules", ".git", ".sinth", ".wrangler"]);
-  const walk = (dir: string): void => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (!skip.has(e.name) && full !== project.config.outDir) walk(full);
-      } else if (e.name.endsWith(".sinth") && !pageFiles.has(full)) {
-        try {
-          if (!project.getFile(full).isPage) warnings.push(...project.compile(full).diagnostics.warnings);
-        } catch (err) {
-          if (!(err instanceof SinthError)) throw err;
-          if (!errors.some(x => x.message === err.message && x.loc?.file === err.loc?.file)) errors.push(err);
-        }
-      }
-    }
-  };
-  walk(project.root);
+  for (const file of sinthFiles(project.root, project.config.outDir)) {
+    if (pageFiles.has(file)) continue;
+    const result = checkModule(project, file);
+    warnings.push(...result.warnings);
+    if (result.error && !errors.some(x => x.message === result.error?.message && x.loc?.file === result.error.loc?.file)) errors.push(result.error);
+  }
   return { pages, warnings: dedupeWarnings(warnings), errors };
 }

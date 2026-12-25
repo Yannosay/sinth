@@ -13,3 +13,7 @@ export type { BuildOutput } from "./project/build";
 export type * from "./compiler/ast";
 export { compileFiles } from "./browser/compile";
 export type { CompileFilesOptions, CompileFilesResult, CompiledModule } from "./browser/compile";
+export { format } from "./tools/format";
+export type { FormatOptions } from "./tools/format";
+export { explain } from "./tools/codes";
+export type { CodeInfo } from "./tools/codes";

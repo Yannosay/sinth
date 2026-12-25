@@ -1,0 +1,65 @@
+import { Alert, ask, Badge, Button, EmptyState, Inline, Modal, ProgressBar, Skeleton, Spinner, toast, VStack } from "sinth:ui"
+
+component AlertExample() {
+  VStack {
+    Alert(tone: "success", title: "Payment received") { "The order ships today." }
+    Alert(tone: "warning") { "Two items are almost sold out." }
+  }
+}
+
+component BadgeExample() {
+  Inline {
+    for tone in ["neutral", "accent", "success", "warning", "danger"] { Badge(tone: tone) { tone } }
+  }
+}
+
+component ToasterExample() {
+  Button(variant: "secondary", onClick: toast("Saved", "success")) { "Show a notification" }
+}
+
+component ModalExample() {
+  var bool open = false
+
+  Button(variant: "secondary", onClick: open = true) { "Open the dialog" }
+  Modal(open: open, title: "Rename project") {
+    Paragraph { "The focus stays in here until you close it, with the button, Escape or a click next to it." }
+    slot(name: "footer") { Button(onClick: open = false) { "Done" } }
+  }
+}
+
+component DialogsExample() {
+  async function remove() {
+    if await ask("The project and its pages are deleted.", { title: "Delete project?", confirm: "Delete", tone: "danger" }) {
+      toast("Deleted", "success")
+    }
+  }
+
+  Button(variant: "danger", onClick: remove()) { "Delete project" }
+}
+
+component ProgressBarExample() {
+  var num done = 30
+
+  VStack {
+    ProgressBar(value: done, label: "Upload")
+    Button(size: "sm", variant: "secondary", onClick: done = done >= 100 ? 0 : done + 10) { "Ten percent more" }
+  }
+}
+
+component SpinnerExample() {
+  Spinner(size: "2rem")
+}
+
+component SkeletonExample() {
+  VStack {
+    Skeleton(width: "60%", height: "1.5rem")
+    Skeleton()
+    Skeleton(width: "85%")
+  }
+}
+
+component EmptyStateExample() {
+  EmptyState(title: "No orders yet", description: "The first one appears here on its own.") {
+    Button { "Create an order" }
+  }
+}

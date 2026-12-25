@@ -35,3 +35,23 @@ for user in users key user.id { UserRow(user: user) }
 ```
 
 In-place changes like `items.push(x)`, `items.splice(i, 1)` or `todo.done = true` update the UI automatically.
+
+`transition` before the braces animates rows that appear, leave and move: `for user in users key user.id transition(slide) { ... }`. See [Transitions](transitions.md).
+
+## Variables of a row
+
+Declarations inside the braces belong to one row:
+
+```sinth
+const lines = [{ name: "Tea", price: 3, amount: 2 }, { name: "Cake", price: 4, amount: 1 }]
+
+Main {
+  for line in lines {
+    var bool open = false
+    computed num total = line.price * line.amount
+    Paragraph { line.name + ": " + total }
+    Button(onClick: open = not open) { open ? "Less" : "More" }
+    if open { Small { f"{line.amount} at {line.price}" } }
+  }
+}
+```

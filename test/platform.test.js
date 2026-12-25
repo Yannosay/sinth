@@ -118,6 +118,14 @@ test("functions that do not return a Response report a clear error", async () =>
   await assert.rejects(host.handle(new Request("http://localhost/api/bad"), assets), /must return a Response/);
 });
 
+test("compiled code can be placed in a script element", () => {
+  const { compileFiles } = require("../dist/index");
+  const { modules } = compileFiles({ "/pages/index.sinth": "title = \"a\"\nvar str x = \"</script><b>\"\nMain { x + \"</SCRIPT>\" }" });
+  const code = modules.map(m => m.js).join("");
+  assert.ok(!/<\/script/i.test(code), code);
+  assert.match(code, /<\\\/script><b>/);
+});
+
 test("compileFiles compiles in-memory sources with imports and reports errors", () => {
   const { compileFiles } = require("../dist/index");
   const fs = require("fs");

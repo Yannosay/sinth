@@ -1,0 +1,22 @@
+import { Button } from "sinth:ui"
+import { Layout } from "../components/Layout.sinth"
+import { PageIntro } from "../components/PageIntro.sinth"
+
+title = "Page not found | Sinth"
+robots = "noindex"
+fav = "/favicon.png"
+themeColor = "#181320"
+
+Layout {
+  Div(class: "missing") {
+    PageIntro(title: "This page does not exist") { "The address may have a typo, or the page has moved. The search in the header looks through all of the documentation." }
+    Div {
+      Button(href: "/docs", size: "lg") { "Go to the documentation" }
+      Button(href: "/", size: "lg", variant: "secondary") { "Home" }
+    }
+  }
+}
+
+style {
+  .missing { maxWidth: "calc(var(--page) + 4rem)"; margin: "0 auto"; padding: "clamp(4rem, 12vh, 8rem) 2rem"; & > div { display: "flex"; flexWrap: "wrap"; gap: "0.7rem"; marginTop: "1.75rem" } }
+}

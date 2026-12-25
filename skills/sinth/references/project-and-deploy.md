@@ -22,7 +22,15 @@ Without a `pages/` folder, every `.sinth` file with markup in the source folder 
 ```
 npx sinth dev                 dev server with hot reload (http://localhost:3000)
 npx sinth check [--json]      type-check everything, no output files (--max-warnings 0 for CI)
-npx sinth build [--platform name]
+npx sinth test [filter]       run *.test.sinth files (--only text, --json)
+npx sinth fmt [--check]       format the code
+npx sinth explain E0302       what a code means, with an example
+npx sinth doctor [--json]     look over the whole project
+npx sinth upgrade [--write]   what a newer Sinth or edition changes
+npx sinth fetch [--check]     save the data of `import fetch` in the repository
+npx sinth openapi --out openapi.json
+npx sinth run tool.sinth      run a program
+npx sinth build [--platform name] [--report] [--locked]
 npx sinth preview             serve the production build locally
 npx sinth serve               production server for self-hosting (dist/ plus functions/)
 npx sinth routes [--json]     list pages, server routes and redirects
@@ -37,6 +45,7 @@ npx sinth skill               refresh this skill from the installed Sinth versio
 
 ```json
 {
+  "edition": 6,
   "platform": "cloudflare",
   "site": "https://example.com",
   "cloudflare": { "projectName": "my-site" }
@@ -53,6 +62,8 @@ Redirects and headers work the same in `sinth dev`, `sinth preview` and on every
 ```
 
 The dev and preview servers answer only to localhost and IP addresses; tunnels need `"allowedHosts": [".ngrok.app"]`.
+
+`edition` chooses the defaults (5 when missing; new projects have 6). Do not change it unless asked. `pageTransition` is `"move"`, `"blur"`, `"fade"` or `"none"`.
 
 Other options: `srcDir`, `outDir` (default `dist`), `pagesDir`, `publicDir`, `staticDirs`, `base`, `minify`, `router`, `security.headers`, `security.csp`, `security.hsts`, `server`, `budgets` (kB per page: `js`, `css`, `html`), `accessibility` (`"warn"`, `"error"`, `false`), `policy` (`licenses`, `licenseExceptions`, `hosts`), `ui.look` (`plain`, `facet`, `clear`, `frosted`), `errorReporting` (`true` on `platform: "node"`, or a route such as `"/api/errors"`). `sinth build --report` writes packages, licenses, hosts, sizes and checksums as JSON. Full list: https://sinth.yannosay.com/docs/tooling/configuration
 
@@ -86,6 +97,22 @@ export const onRequestGet = ({ request, env }) => {
 ```
 
 `[id].ts` gives `params.id`, `[[path]].ts` catches the rest as an array, `_middleware.ts` runs before routes below its folder and calls `next()`. Functions run in `sinth dev` and `sinth preview` too.
+
+Prefer `route()` for input. It checks and converts, answers 400 with every problem, and feeds `sinth openapi`:
+
+```ts
+// functions/api/todos.ts
+import { bool, HttpError, route, str } from "@yannosay/sinth/server";
+export const onRequestPost = route({
+  summary: "Add a to-do",
+  body: { text: str({ min: 1, max: 200, trim: true }), done: bool().default(false) },
+}, async ({ body, env }) => {
+  if (!env.DB_URL) throw new HttpError(503, "No database");
+  return { id: crypto.randomUUID(), ...body };
+});
+```
+
+Rules: `str num int bool oneOf list shape` with `.optional() .default(x) .describe(text)`; also `params` and `query`; Zod and other Standard Schema objects work. `cors({ origin: [...], credentials: true })` is a middleware for `_middleware.ts`.
 
 Self-hosting (`platform: "node"` or `sinth serve`): settings in `"server": { port, host, trustProxy, maxBodyMb, drainSeconds, external }`, overridden by `PORT`, `HOST`, `SINTH_TRUST_PROXY`, `SINTH_DRAIN_SECONDS` and `SINTH_LOG` (`json`, `text`, `off`). Health check at `/_sinth/health`. Prometheus metrics at `/_sinth/metrics` when `SINTH_METRICS_TOKEN` is set (bearer token). Sign-in: `cookieSession(request, env.SESSION_SECRET)` from `@yannosay/sinth/server` has `read()`, `save(data)` and `clear()`; the last two return a `Set-Cookie` value. `sameOrigin(request)` in `_middleware.ts` blocks cross-site changes. Native npm modules go into `server.external`. Set `trustProxy` only behind a proxy that sets `X-Forwarded-*`.
 

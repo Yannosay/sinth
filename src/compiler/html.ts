@@ -1,5 +1,6 @@
 import { MetaEntry } from "./ast";
 import { SinthError } from "./diagnostics";
+import { META_KEYS } from "./parser";
 
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -44,6 +45,8 @@ export interface HeadData {
   metaProps: [string, string][];
   /** Structured data, emitted as <script type="application/ld+json">. */
   jsonLd: string[];
+  /** Files the browser should load early, as resolved URLs. */
+  preload: string[];
 }
 
 const NAME_MAP: Record<string, string> = {
@@ -56,20 +59,37 @@ export interface MetaValue {
   value: unknown;
   known: boolean;
   loc: MetaEntry["loc"];
+  /** For an unknown value: a name that does not exist, and one that only has a value in the browser. */
+  missing?: string;
+  late?: string;
+}
+
+export function metaError(m: MetaValue): SinthError {
+  if (m.missing) {
+    return new SinthError("E0700", `Metadata '${m.key}' uses '${m.missing}', which does not exist here`, m.loc, META_KEYS.has(m.missing)
+      ? `'${m.missing}' is metadata, not a variable. Put the value in a const and use it in both places: const str text = "..."`
+      : "Declare it with const, or import it");
+  }
+  return new SinthError("E0700", m.late ? `Metadata '${m.key}' uses '${m.late}', which has no value while the page is built` : `Metadata '${m.key}' must be computable at build time`, m.loc, "Use literals, imported JSON, constants and route params. Values that need the browser (fetch, localStorage, user input) can't go in the page head");
 }
 
 export function buildHead(meta: MetaValue[], resolveAsset: (value: string) => string): HeadData {
   const head: HeadData = {
-    lang: "en", charset: "utf-8", viewport: "width=device-width, initial-scale=1", metaNames: [], metaProps: [], jsonLd: [],
+    lang: "en", charset: "utf-8", viewport: "width=device-width, initial-scale=1", metaNames: [], metaProps: [], jsonLd: [], preload: [],
   };
   for (const m of meta) {
-    if (!m.known) {
-      throw new SinthError("E0700", `Metadata '${m.key}' must be computable at build time`, m.loc, "Use literals, imported JSON, constants and route params. Values that need the browser (fetch, localStorage, user input) can't go in the page head");
-    }
+    if (!m.known) throw metaError(m);
     if (m.value === null || m.value === undefined || m.value === false) continue;
     if (m.key === "jsonLd") {
       if (typeof m.value !== "object") throw new SinthError("E0701", "Metadata 'jsonLd' must be an object or an array of objects", m.loc);
       head.jsonLd.push(JSON.stringify(m.value).replace(/</g, "\\u003c"));
+      continue;
+    }
+    if (m.key === "preload") {
+      for (const file of Array.isArray(m.value) ? m.value : [m.value]) {
+        if (typeof file !== "string" || !preloadType(file)) throw new SinthError("E0701", "Metadata 'preload' must be a path or a list of paths to fonts, images, styles or scripts", m.loc, 'Example: preload = "/fonts/Inter.woff2"');
+        head.preload.push(resolveAsset(file));
+      }
       continue;
     }
     if (typeof m.value === "object") throw new SinthError("E0701", `Metadata '${m.key}' must be a string, number or boolean`, m.loc);
@@ -108,8 +128,20 @@ export function buildHead(meta: MetaValue[], resolveAsset: (value: string) => st
   return head;
 }
 
+const extension = (href: string): string => /\.([a-z0-9]+)(?:[?#]|$)/i.exec(href)?.[1].toLowerCase() ?? "";
+
+const FONT_TYPES: Readonly<Record<string, string>> = { woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", otf: "font/otf" };
+
+function preloadType(href: string): string | undefined {
+  const ext = extension(href);
+  if (Object.hasOwn(FONT_TYPES, ext)) return `as="font" type="${FONT_TYPES[ext]}" crossorigin`;
+  if (/^(png|jpe?g|webp|avif|gif|svg)$/.test(ext)) return 'as="image"';
+  if (ext === "css") return 'as="style"';
+  return /^m?js$/.test(ext) ? 'as="script"' : undefined;
+}
+
 function faviconType(href: string): string | undefined {
-  const ext = href.split(/[?#]/)[0].split(".").pop()?.toLowerCase();
+  const ext = extension(href);
   switch (ext) {
     case "ico": return "image/x-icon";
     case "png": return "image/png";
@@ -145,6 +177,7 @@ export function renderDocument(head: HeadData, body: string, assets: DocumentAss
   if (head.appleTouchIcon) lines.push(`<link rel="apple-touch-icon" href="${escapeAttr(head.appleTouchIcon)}">`);
   if (head.manifest) lines.push(`<link rel="manifest" href="${escapeAttr(head.manifest)}">`);
   for (const data of head.jsonLd) lines.push(`<script type="application/ld+json">${data}</script>`);
+  for (const href of head.preload) lines.push(`<link rel="preload" href="${escapeAttr(href)}" ${preloadType(href)}>`);
   for (const href of assets.preloads) lines.push(`<link rel="modulepreload" href="${escapeAttr(href)}">`);
   for (const href of assets.styles) lines.push(`<link rel="stylesheet" href="${escapeAttr(href)}">`);
   for (const s of assets.scripts) {
