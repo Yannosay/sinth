@@ -48,6 +48,9 @@ export interface BudgetConfig {
 export type Platform = "cloudflare" | "cloudflare-workers" | "vercel" | "netlify" | "github-pages" | "node" | "static";
 export const PLATFORMS: Platform[] = ["cloudflare", "cloudflare-workers", "vercel", "netlify", "github-pages", "node", "static"];
 
+export type PageTransition = "none" | "move" | "blur" | "fade";
+export const PAGE_TRANSITIONS: PageTransition[] = ["none", "move", "blur", "fade"];
+
 export interface SinthConfig {
   platform: Platform;
   /** Folder holding pages, components, libraries and assets: the project root, or app/ (absolute after loading). */
@@ -66,6 +69,7 @@ export interface SinthConfig {
   previewPort: number;
   target: string[];
   router: boolean;
+  pageTransition: PageTransition;
   security: SecurityConfig;
   cloudflare: CloudflareConfig;
   /** Normalized from the config's object form (`{ "/old": "/new" }`). */
@@ -119,6 +123,7 @@ export const DEFAULT_CONFIG: SinthConfig = {
   previewPort: 4000,
   target: ["es2020", "chrome90", "firefox90", "safari15", "edge90"],
   router: true,
+  pageTransition: "none",
   security: { headers: true, hsts: false, csp: true },
   cloudflare: {},
   redirects: [],
@@ -134,7 +139,7 @@ export const DEFAULT_CONFIG: SinthConfig = {
 
 const KNOWN_KEYS = new Set([
   "platform", "srcDir", "outDir", "pagesDir", "publicDir", "staticDirs", "libraryPaths", "site", "base", "minify", "sourcemap", "port", "host",
-  "previewPort", "target", "router", "security", "cloudflare", "development", "production", "$schema", "redirects", "headers", "allowedHosts", "server", "budgets",
+  "previewPort", "target", "router", "pageTransition", "security", "cloudflare", "development", "production", "$schema", "redirects", "headers", "allowedHosts", "server", "budgets",
   "accessibility", "policy", "errorReporting", "ui",
   "sharedRuntime", "inlineJS", "inlineCSS",
 ]);
@@ -172,6 +177,7 @@ function validate(raw: Record<string, unknown>, file: string, warnings: string[]
   const positive = (v: unknown): boolean => typeof v === "number" && v > 0;
   check("security", 'an object with "headers", "hsts" (true or false) and "csp" (true, false or a policy)', v => known(v, { headers: x => typeof x === "boolean", hsts: x => typeof x === "boolean", csp: x => typeof x === "boolean" || typeof x === "string" }));
   check("server", 'an object with "port", "host", "trustProxy", "maxBodyMb", "drainSeconds" (0 to 300) and "external" (package names)', v => known(v, { port: isPort, host: str, trustProxy: x => typeof x === "boolean", maxBodyMb: positive, drainSeconds: x => typeof x === "number" && x >= 0 && x <= 300, external: strArr }));
+  check("pageTransition", `one of ${PAGE_TRANSITIONS.map(t => `"${t}"`).join(", ")}`, v => PAGE_TRANSITIONS.includes(v as PageTransition));
   check("budgets", 'an object with sizes in kB, like { "js": 60, "css": 30 }', v => known(v, { js: positive, css: positive, html: positive }));
   check("accessibility", '"warn", "error" or false', v => v === "warn" || v === "error" || v === false);
   check("ui", `an object with "look" (${UI_LOOKS.map(l => `"${l}"`).join(", ")}) and "theme"`, v => known(v, { look: x => UI_LOOKS.includes(x as UiLook), theme: () => true }));

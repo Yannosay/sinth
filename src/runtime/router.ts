@@ -21,6 +21,48 @@ const RELOAD_ATTR = "data-reload";
 const PREFETCH_DELAY = 65;
 const PRIVATE_LIFETIME = 10_000;
 
+const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+const PAGE_MOTION: Record<string, Keyframe> = {
+  move: { opacity: 0, transform: "translateY(10px)", filter: "blur(6px)" },
+  blur: { opacity: 0, filter: "blur(8px)" },
+  fade: { opacity: 0 },
+};
+const LEAVE_TIME = 110;
+const ENTER_TIME = 280;
+
+let pageMotion: Keyframe | undefined;
+let leaving: Animation | undefined;
+
+export function animatePages(name: string): void {
+  pageMotion = PAGE_MOTION[name];
+}
+
+function movingPart(): Element {
+  return document.querySelector("[data-transition]") ?? document.querySelector("main") ?? document.body;
+}
+
+function movesPages(): boolean {
+  return !!pageMotion && !document.hidden && typeof Element.prototype.animate === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+async function leavePage(): Promise<void> {
+  if (!pageMotion || !movesPages()) return;
+  const { transform: _moved, ...hidden } = pageMotion;
+  const animation = leaving = movingPart().animate([{}, hidden], { duration: LEAVE_TIME, easing: "ease-in", fill: "forwards" });
+  await Promise.race([animation.finished.catch(() => undefined), new Promise(resolve => setTimeout(resolve, LEAVE_TIME + 40))]);
+}
+
+function enterPage(startedAt = performance.now(), previous?: Element): { startedAt: number; part: Element } {
+  leaving?.cancel();
+  leaving = undefined;
+  const part = movingPart();
+  if (pageMotion && part !== previous && movesPages()) {
+    const animation = part.animate([pageMotion, {}], { duration: ENTER_TIME, easing: EASE });
+    animation.currentTime = performance.now() - startedAt;
+  }
+  return { startedAt, part };
+}
+
 const g = globalThis as unknown as RouterGlobal;
 const cache = new Map<string, Promise<Response | null>>();
 const executed = new Set<string>();
@@ -173,7 +215,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
     history.pushState({ sinth: true, scroll: 0 } satisfies HistoryState, "", url.href);
   }
   else if (res.redirected) history.replaceState(history.state, "", url.href);
-  await syncHead(doc);
+  await Promise.all([syncHead(doc), leavePage()]);
   if (id !== token) return;
   g.__sinth_app__?.dispose(false);
   g.__sinth_app__ = undefined;
@@ -183,6 +225,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
   document.body.replaceChildren(...Array.from(doc.body.childNodes).map(n => document.importNode(n, true)));
   shown = pageKey(url);
   scrollTo(url, restore);
+  const { startedAt, part } = enterPage();
   const entry = entryOf(doc);
   if (entry) {
     const src = executed.has(entry) ? `${entry}${entry.includes("?") ? "&" : "?"}v=${id}` : entry;
@@ -193,6 +236,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
       location.href = url.href;
       return;
     }
+    if (id === token) enterPage(startedAt, part);
   }
   window.dispatchEvent(new CustomEvent("sinth:navigate", { detail: { url: url.href } }));
 }

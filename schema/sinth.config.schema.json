@@ -24,6 +24,7 @@
         "previewPort": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 4000 },
         "target": { "type": "array", "items": { "type": "string" }, "description": "esbuild targets" },
         "router": { "type": "boolean", "default": true, "description": "Navigate between pages without full reloads" },
+        "pageTransition": { "enum": ["none", "move", "blur", "fade"], "default": "none", "description": "How the content of a page changes when a visitor follows a link: move is a short move, ease and blur. Needs the router" },
         "security": {
           "type": "object",
           "additionalProperties": false,
@@ -123,7 +124,7 @@
   "properties": {
     "$schema": { "type": "string" },
     "platform": {}, "srcDir": {}, "outDir": {}, "pagesDir": {}, "publicDir": {}, "staticDirs": {}, "libraryPaths": {}, "site": {}, "base": {},
-    "minify": {}, "sourcemap": {}, "port": {}, "host": {}, "previewPort": {}, "target": {}, "router": {}, "security": {},
+    "minify": {}, "sourcemap": {}, "port": {}, "host": {}, "previewPort": {}, "target": {}, "router": {}, "pageTransition": {}, "security": {},
     "redirects": {}, "headers": {}, "allowedHosts": {}, "server": {}, "budgets": {}, "accessibility": {}, "policy": {}, "errorReporting": {}, "ui": {},
     "cloudflare": {
       "type": "object",

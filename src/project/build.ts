@@ -351,7 +351,8 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       const target = cfg.base + (cfg.errorReporting === true ? ERRORS_PATH : cfg.errorReporting).slice(1);
       lines.push(`import { reportErrors } from "sinth-errors";`, `reportErrors(${JSON.stringify(target)});`);
     }
-    if (cfg.router) lines.push(`import "sinth-router";`);
+    if (cfg.router && cfg.pageTransition !== "none") lines.push(`import { animatePages } from "sinth-router";`, `animatePages(${JSON.stringify(cfg.pageTransition)});`);
+    else if (cfg.router) lines.push(`import "sinth-router";`);
     if (c.interactive) {
       lines.push(`import * as page from ${JSON.stringify(c.page.file)};`);
       lines.push(`import { boot } from "sinth-runtime";`);

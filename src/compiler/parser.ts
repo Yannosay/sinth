@@ -1,9 +1,9 @@
 import {
   Arg, ArrayItem, AssignOp, Attr, BinaryOp, ComponentDecl, ElementNode, Expr, ForNode, FunctionDecl, IfBranch, IfNode,
   ImportDecl, ImportKind, Lifecycle, MetaEntry, Node, ObjectProp, Param, ScriptBlock, SinthFile, SlotFill, Stmt,
-  StyleBlock, TYPE_NAMES, TypeRef, VarDecl, Watcher, BaseType,
+  StyleBlock, Transition, TRANSITIONS, TYPE_NAMES, TypeRef, VarDecl, Watcher, BaseType,
 } from "./ast";
-import { Loc, SinthError, registerSource } from "./diagnostics";
+import { Loc, SinthError, registerSource, suggest } from "./diagnostics";
 import { Token, tokenize } from "./lexer";
 
 export const META_KEYS: ReadonlySet<string> = new Set([
@@ -1000,15 +1000,22 @@ export class Parser {
         const v = this.parseExpr();
         this.expect(")");
         if (v.k === "lit" && v.value === true) node.persist = true;
-      } else if (this.isIdent("transition") && this.isPunct("(", 1)) {
-        this.next();
-        this.next();
-        const v = this.next();
-        if (v.kind !== "string") this.fail("transition(...) expects a string name like \"fade\"", v);
-        node.transition = v.value;
-        this.expect(")");
-      } else break;
+      } else if (this.isIdent("transition") && this.isPunct("(", 1)) node.transition = this.parseTransition();
+      else break;
     }
+  }
+
+  private parseTransition(): Transition {
+    this.next();
+    this.next();
+    const name = this.next();
+    if (name.kind !== "string" && (name.kind !== "ident" || !TRANSITIONS.includes(name.value))) {
+      const close = name.kind === "ident" ? suggest(name.value, [...TRANSITIONS]) : undefined;
+      this.fail(`transition(...) takes ${TRANSITIONS.join(", ")}, or the name of your own CSS classes in quotes`, name, close ? `Did you mean '${close}'?` : `Write transition(move), or transition("${name.value || "fade"}") for your own classes`);
+    }
+    const duration = this.eat(",") ? this.parseExpr() : undefined;
+    this.expect(")");
+    return { name: name.value, builtin: name.kind === "ident", duration };
   }
 
   private parseNodeBlock(owner: BodyOwner): Node[] {
@@ -1018,7 +1025,7 @@ export class Parser {
     return nodes;
   }
 
-  private parseLoopHead(): { names: string[]; iter: Expr; keyExpr?: Expr; filter?: Expr } {
+  private parseLoopHead(): { names: string[]; iter: Expr; keyExpr?: Expr; filter?: Expr; transition?: Transition } {
     const paren = this.isPunct("(") && this.loopHeadIsParenthesized();
     if (paren) this.next();
     const names: string[] = [];
@@ -1033,8 +1040,10 @@ export class Parser {
     if (paren) this.expect(")", "to close the loop header");
     let keyExpr: Expr | undefined;
     let filter: Expr | undefined;
+    let transition: Transition | undefined;
     for (;;) {
-      if (this.isIdent("key")) {
+      if (this.isIdent("transition") && this.isPunct("(", 1)) transition = this.parseTransition();
+      else if (this.isIdent("key")) {
         this.next();
         keyExpr = this.parseExpr();
       } else if (this.isIdent("if")) {
@@ -1042,7 +1051,7 @@ export class Parser {
         filter = this.parseExpr();
       } else break;
     }
-    return { names, iter, keyExpr, filter };
+    return { names, iter, keyExpr, filter, transition };
   }
 
   private loopHeadIsParenthesized(): boolean {
@@ -1143,6 +1152,7 @@ export class Parser {
         case "for": {
           this.next();
           const head = this.parseLoopHead();
+          if (head.transition) this.fail("transition(...) belongs to loops in markup, not to loops in code", t);
           return { k: "for", names: head.names, iter: head.iter, filter: head.filter, body: this.parseStmtBlock(), loc: t.loc };
         }
         case "while": {

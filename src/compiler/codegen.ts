@@ -1,6 +1,6 @@
 import {
   Arg, Attr, ComponentDecl, ElementNode, Expr, ForNode, FunctionDecl, IfNode, ImportDecl, Node, Param, SinthFile, Stmt,
-  TypeRef, VarDecl,
+  Transition, TypeRef, VarDecl,
 } from "./ast";
 import { DiagnosticBag, levenshtein, Loc, mangleName, SinthError, suggest } from "./diagnostics";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, SPECIAL_ELEMENTS, VOID_TAGS } from "./elements";
@@ -1189,9 +1189,14 @@ class ModuleCompiler {
     });
     const opts: string[] = [];
     if (node.persist) opts.push("persist: true");
-    if (node.delay) opts.push(`delay: () => ${this.expr(node.delay, ctx.scope)}`);
-    if (node.transition) opts.push(`transition: ${JSON.stringify(node.transition)}`);
+    if (node.delay && !node.transition) opts.push(`delay: () => ${this.expr(node.delay, ctx.scope)}`);
+    if (node.transition) opts.push(`motion: ${this.motion(node.transition, ctx.scope, node.delay)}`);
     return `$$.when(${parent}, [\n${indent(branches.join(",\n"))}\n]${opts.length ? `, ${deps}, { ${opts.join(", ")} }` : trailing(deps)});`;
+  }
+
+  private motion(t: Transition, scope: Scope, fallback?: Expr): string {
+    const time = t.duration ?? fallback;
+    return `$$.${t.builtin ? "motion" : "classes"}(${JSON.stringify(t.name)}${time ? `, () => ${this.effectExpr(time, scope).js}` : ""})`;
   }
 
   private genFor(node: ForNode, parent: string, ctx: RenderCtx, topLevel = false): string {
@@ -1216,7 +1221,7 @@ class ModuleCompiler {
     });
     const reads: Reads = { atoms: new Set([...list.reads.atoms, ...fns.reads.atoms].filter(atom => atom !== l && atom !== `$$.at(${l})`)), opaque: list.reads.opaque || fns.reads.opaque };
     const empty = node.empty ? `($$f) => {\n${indent(this.genNodes(node.empty, "$$f", ctx))}\n}` : "undefined";
-    const extra = [depsJs(reads), keyFn, filterFn, empty];
+    const extra = [depsJs(reads), keyFn, filterFn, empty, node.transition ? this.motion(node.transition, ctx.scope) : "undefined"];
     while (extra.length && (extra[extra.length - 1] === "undefined" || (extra.length === 1 && extra[0] === "0"))) extra.pop();
     return `$$.each(${parent}, () => ${list.js}, (${p}, ${l}) => {\n${indent(body)}\n}${extra.length ? ", " + extra.join(", ") : ""});`;
   }

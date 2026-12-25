@@ -122,6 +122,14 @@ export interface SlotFill {
   loc: Loc;
 }
 
+export interface Transition {
+  name: string;
+  builtin: boolean;
+  duration?: Expr;
+}
+
+export const TRANSITIONS: readonly string[] = ["move", "fade", "blur", "scale", "slide"];
+
 export interface IfBranch {
   test?: Expr;
   body: Node[];
@@ -133,7 +141,7 @@ export interface IfNode {
   branches: IfBranch[];
   persist: boolean;
   delay?: Expr;
-  transition?: string;
+  transition?: Transition;
   loc: Loc;
 }
 
@@ -145,6 +153,7 @@ export interface ForNode {
   filter?: Expr;
   body: Node[];
   empty?: Node[];
+  transition?: Transition;
   loc: Loc;
 }
 

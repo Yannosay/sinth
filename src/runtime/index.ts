@@ -735,7 +735,97 @@ function renderInto(owner: Owner, render: Render): DocumentFragment {
 interface IfOptions {
   persist?: boolean;
   delay?: Getter<number>;
-  transition?: string;
+  motion?: Motion;
+}
+
+interface Motion {
+  initial?: boolean;
+  enter(nodes: Node[]): void;
+  leave(nodes: Node[]): number;
+  follow?(nodes: Element[]): () => void;
+}
+
+const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+const HIDDEN: Record<string, Keyframe> = {
+  move: { opacity: 0, transform: "translateY(8px)", filter: "blur(6px)" },
+  fade: { opacity: 0 },
+  blur: { opacity: 0, filter: "blur(8px)" },
+  scale: { opacity: 0, transform: "scale(0.96)" },
+};
+
+function elementsOf(nodes: Node[]): HTMLElement[] {
+  return nodes.filter((n): n is HTMLElement => n instanceof Element);
+}
+
+function canAnimate(): boolean {
+  return typeof Element.prototype.animate === "function" && !document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function motion(name: string, time?: Getter): Motion {
+  const duration = (fallback: number): number => Math.max(0, Number(time?.() ?? fallback) || 0);
+  const collapsed: Keyframe = { opacity: 0, height: "0px", paddingTop: "0px", paddingBottom: "0px", marginTop: "0px", marginBottom: "0px", overflow: "hidden" };
+  const full = (el: HTMLElement): Keyframe => {
+    const { height, paddingTop, paddingBottom, marginTop, marginBottom } = getComputedStyle(el);
+    return { opacity: 1, height, paddingTop, paddingBottom, marginTop, marginBottom, overflow: "hidden" };
+  };
+  const play = (el: HTMLElement, leaving: boolean): void => {
+    const hidden = name === "slide" ? collapsed : HIDDEN[name];
+    const shown = name === "slide" ? full(el) : {};
+    el.animate(leaving ? [shown, hidden] : [hidden, shown], { duration: duration(leaving ? 160 : 240), easing: EASE, fill: leaving ? "forwards" : "none" });
+  };
+  return {
+    enter: nodes => {
+      if (canAnimate()) for (const el of elementsOf(nodes)) play(el, false);
+    },
+    leave: nodes => {
+      const els = elementsOf(nodes);
+      if (!els.length || !canAnimate()) return 0;
+      const boxes = els.map(el => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
+      els.forEach((el, i) => {
+        el.inert = true;
+        el.setAttribute("aria-hidden", "true");
+        if (name !== "slide" && boxes[i][2] !== undefined && !getComputedStyle(el).display.startsWith("table")) {
+          const [left, top, width, height] = boxes[i];
+          Object.assign(el.style, { position: "absolute", boxSizing: "border-box", margin: "0", left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+        }
+        play(el, true);
+      });
+      return duration(160) || 1;
+    },
+    follow: els => {
+      if (!canAnimate()) return () => undefined;
+      const before = els.map(el => el.getBoundingClientRect());
+      return () => {
+        els.forEach((el, i) => {
+          if (!el.isConnected) return;
+          const now = el.getBoundingClientRect();
+          const x = before[i].left - now.left;
+          const y = before[i].top - now.top;
+          const near = (r: DOMRect): boolean => r.bottom > -200 && r.top < innerHeight + 200;
+          if ((x || y) && (near(now) || near(before[i]))) el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: duration(240), easing: EASE });
+        });
+      };
+    },
+  };
+}
+
+export function classes(name: string, time?: Getter): Motion {
+  return {
+    initial: true,
+    enter: nodes => {
+      for (const el of elementsOf(nodes)) {
+        el.classList.add(`${name}-enter`);
+        requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove(`${name}-enter`)));
+      }
+    },
+    leave: nodes => {
+      for (const el of elementsOf(nodes)) {
+        el.classList.add(`${name}-leave`);
+        el.setAttribute("inert", "");
+      }
+      return Number(time?.()) || 200;
+    },
+  };
 }
 
 interface Branch {
@@ -757,20 +847,15 @@ export function when(parent: ParentNode, branches: [Getter | null, Render][], de
       cache.set(index, b);
       return;
     }
-    const delay = options.delay ? Number(options.delay()) : 0;
-    if (delay > 0 || options.transition) {
-      const leaving = Array.from(takeRange(start, end).childNodes);
-      for (const n of leaving) {
-        start.parentNode?.insertBefore(n, start);
-        if (n instanceof Element && options.transition) {
-          n.classList.add(`${options.transition}-leave`);
-          n.setAttribute("inert", "");
-        }
-      }
+    const leaving: Node[] = [];
+    for (let n = start.nextSibling; n && n !== end; n = n.nextSibling) leaving.push(n);
+    const time = options.motion ? options.motion.leave(leaving) : options.delay ? Number(options.delay()) : 0;
+    if (time > 0) {
+      for (const n of leaving) start.parentNode?.insertBefore(n, start);
       setTimeout(() => {
         for (const n of leaving) n.parentNode?.removeChild(n);
         disposeOwner(b.owner);
-      }, delay || 200);
+      }, time);
       return;
     }
     clearRange(start, end);
@@ -787,6 +872,7 @@ export function when(parent: ParentNode, branches: [Getter | null, Render][], de
       }
     }
     if (next === active) return;
+    const appearing = active !== -2;
     if (branch) remove(branch, active);
     active = next;
     branch = null;
@@ -794,7 +880,9 @@ export function when(parent: ParentNode, branches: [Getter | null, Render][], de
     const cached = cache.get(next);
     if (cached && cached.saved) {
       setPaused(cached.owner, false);
+      const nodes = Array.from(cached.saved.childNodes);
       end.parentNode?.insertBefore(cached.saved, end);
+      options.motion?.enter(nodes);
       cached.saved = null;
       cache.delete(next);
       branch = cached;
@@ -803,15 +891,9 @@ export function when(parent: ParentNode, branches: [Getter | null, Render][], de
     }
     const childOwner = createOwner(owner);
     const frag = renderInto(childOwner, branches[next][1]);
-    if (options.transition) {
-      for (const n of Array.from(frag.childNodes)) {
-        if (n instanceof Element) {
-          n.classList.add(`${options.transition}-enter`);
-          requestAnimationFrame(() => requestAnimationFrame(() => n.classList.remove(`${options.transition}-enter`)));
-        }
-      }
-    }
+    const nodes = options.motion && (appearing || options.motion.initial) ? Array.from(frag.childNodes) : [];
     end.parentNode?.insertBefore(frag, end);
+    if (nodes.length) options.motion?.enter(nodes);
     branch = { owner: childOwner, saved: null };
   }, deps);
 }
@@ -853,13 +935,28 @@ export function each(
   keyOf?: (ctx: LoopContext) => unknown,
   filter?: (ctx: LoopContext) => unknown,
   empty?: Render,
+  motion?: Motion,
 ): void {
   const [start, end] = makeRange(parent, "for");
+  const leaving = new Set<Node>();
+  const nodesOf = (row: Row): Node[] => {
+    const nodes: Node[] = [];
+    for (let n = row.start.nextSibling; n && n !== row.end; n = n.nextSibling) nodes.push(n);
+    return nodes;
+  };
+  const after = (node: Node): Node | null => {
+    let n = node.nextSibling;
+    while (n && leaving.has(n)) n = n.nextSibling;
+    return n;
+  };
+  let first = true;
   const owner = current;
   let rows = new Map<unknown, Row>();
   let empty$: { owner: Owner; start: Comment; end: Comment } | null = null;
 
   effect(() => {
+    const added: Node[] = [];
+    const settled = motion && !first ? motion.follow?.([...rows.values()].flatMap(row => elementsOf(nodesOf(row)))) : undefined;
     let entries = iterate(list());
     if (filter) entries = entries.filter(ctx => !!filter(ctx));
     const next = new Map<unknown, Row>();
@@ -897,23 +994,38 @@ export function each(
         }
         frag.appendChild(rowEnd);
         row = { ctx, owner: childOwner, start: rowStart, end: rowEnd };
+        if (motion && !first) added.push(...elementsOf(Array.from(frag.childNodes)));
         end.parentNode?.insertBefore(frag, end);
       }
       next.set(key, row);
       order.push(row);
     });
     for (const row of rows.values()) {
-      clearRange(row.start, row.end);
+      const nodes = motion ? nodesOf(row) : [];
+      const time = motion ? motion.leave(nodes) : 0;
+      if (time > 0) {
+        for (const n of nodes) leaving.add(n);
+        setPaused(row.owner, true);
+        setTimeout(() => {
+          for (const n of nodes) {
+            leaving.delete(n);
+            n.parentNode?.removeChild(n);
+          }
+          disposeOwner(row.owner);
+        }, time);
+      } else {
+        clearRange(row.start, row.end);
+        disposeOwner(row.owner);
+      }
       row.start.remove();
       row.end.remove();
-      disposeOwner(row.owner);
     }
     rows = next;
     const host = end.parentNode;
     if (host) {
       let prev: Node = start;
       for (const row of order) {
-        if (prev.nextSibling !== row.start) {
+        if (after(prev) !== row.start) {
           const frag = document.createDocumentFragment();
           let n: Node | null = row.start;
           while (n) {
@@ -945,6 +1057,9 @@ export function each(
         empty$ = null;
       }
     }
+    settled?.();
+    if (added.length) motion?.enter(added);
+    first = false;
   }, deps);
 }
 
