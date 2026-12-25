@@ -12,7 +12,7 @@
     --ui-glass-fill: rgb(255 255 255 / 0.1);
   }
 }
-.ui-navbar, .ui-panel, .ui-dropdown__menu, .ui-toast {
+.ui-navbar, .ui-panel, .ui-dropdown__menu, .ui-combobox__list, .ui-date__panel, .ui-popover__panel, .ui-toast {
   --ui-muted: var(--ui-text);
   --ui-surface: var(--ui-glass-fill);
   --ui-surface-2: var(--ui-glass-fill);
@@ -21,23 +21,23 @@
 .ui-panel { isolation: isolate; background: none; border-color: transparent; box-shadow: none; }
 .ui-navbar::before, .ui-panel::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .ui-panel::before { inset: -1px; }
-.ui-navbar::before, .ui-panel::before, .ui-dropdown__menu, .ui-toast {
+.ui-navbar::before, .ui-panel::before, .ui-dropdown__menu, .ui-combobox__list, .ui-date__panel, .ui-popover__panel, .ui-toast {
   background: color-mix(in srgb, var(--ui-glass) var(--ui-glass-opacity), transparent);
   -webkit-backdrop-filter: blur(var(--ui-glass-blur)) saturate(var(--ui-glass-saturate));
   backdrop-filter: blur(var(--ui-glass-blur)) saturate(var(--ui-glass-saturate));
 }
-.ui-panel::before, .ui-dropdown__menu, .ui-toast {
+.ui-panel::before, .ui-dropdown__menu, .ui-combobox__list, .ui-date__panel, .ui-popover__panel, .ui-toast {
   border: 0;
   border-radius: var(--ui-glass-radius);
   box-shadow: inset 0 1px 0 var(--ui-glass-line), inset 1px 0 0 color-mix(in srgb, var(--ui-glass-line) 55%, transparent), inset -1px 0 0 color-mix(in srgb, var(--ui-glass-line) 35%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--ui-glass-line) 25%, transparent), 0 0 0 1px var(--ui-glass-rim), 0 14px 34px -14px rgb(0 0 0 / 0.42);
 }
 .ui-panel { border-radius: var(--ui-glass-radius); }
-.ui-dropdown__menu, .ui-toast { border-radius: var(--ui-glass-radius-sm); }
+.ui-dropdown__menu, .ui-combobox__list, .ui-date__panel, .ui-popover__panel, .ui-toast { border-radius: var(--ui-glass-radius-sm); }
 .ui-navbar::before { box-shadow: inset 0 -1px 0 var(--ui-glass-rim); }
 .ui-navbar .ui-btn--secondary, .ui-panel .ui-btn--secondary { background: var(--ui-glass-fill); border-color: transparent; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-glass-line) 60%, transparent); }
 .ui-navbar .ui-btn--secondary:hover, .ui-panel .ui-btn--secondary:hover { background: color-mix(in srgb, var(--ui-text) 14%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
-  .ui-dropdown__menu { animation: ui-glass-open 0.2s var(--ui-ease); transform-origin: top left; }
-  .ui-dropdown__menu--end { transform-origin: top right; }
+  .ui-dropdown__menu, .ui-combobox__list, .ui-date__panel, .ui-popover__panel { animation: ui-glass-open 0.2s var(--ui-ease); transform-origin: top left; }
+  .ui-dropdown__menu--end, .ui-popover__panel--end { transform-origin: top right; }
 }
 @keyframes ui-glass-open { from { transform: scale(0.94); opacity: 0; } }

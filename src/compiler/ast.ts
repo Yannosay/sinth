@@ -136,7 +136,7 @@ export type Node =
   | ForNode
   | TryNode
   | AwaitNode
-  | { k: "slot"; name: string; fallback: Node[]; loc: Loc }
+  | { k: "slot"; name: string; fallback: Node[]; values?: { name: string; value: Expr }[]; loc: Loc }
   | { k: "stmt"; stmt: Stmt; loc: Loc }
   | { k: "var"; decl: VarDecl; loc: Loc };
 
@@ -146,6 +146,7 @@ export interface ElementNode {
   attrs: Attr[];
   children: Node[];
   slots: SlotFill[];
+  takes?: ImportSpecifier[];
   hasBody: boolean;
   /** Written as Html.Name: always the built-in element, even where a component of that name is in scope. */
   builtin?: boolean;
@@ -153,6 +154,7 @@ export interface ElementNode {
 }
 
 export interface SlotFill {
+  takes?: ImportSpecifier[];
   name: string;
   children: Node[];
   loc: Loc;

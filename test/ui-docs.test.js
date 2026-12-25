@@ -8,7 +8,7 @@ const { compileFiles } = require("../dist/index");
 const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf-8").replace(/\r/g, "");
 const LIBRARY = read("lib/ui/index.sinth");
 const PAGES = ["docs/components/sinth-ui.md", "skills/sinth/references/ui.md"];
-const INTERNAL = ["ToneIcon", "CloseButton"];
+const INTERNAL = ["ToneIcon", "CloseButton", "FieldNote"];
 const components = [...LIBRARY.matchAll(/^component (\w+)\(([^\n]*)\) \{/gm)].filter(m => !INTERNAL.includes(m[1]))
   .map(([, name, list]) => ({ name, params: [...list.matchAll(/(?:^|, )(?:bind |\w+(?:\[\])?\?? )(\w+)/g)].map(m => m[1]) }));
 
@@ -22,7 +22,7 @@ test("the documentation of sinth:ui names every component and parameter", () => 
       for (const param of params) assert.match(row, new RegExp(`\\b${param}\\b`), `${param} of ${name} in ${page}`);
     }
   }
-  assert.match(read(PAGES[0]), new RegExp(`${components.length} components and a`));
+  assert.match(read(PAGES[0]), new RegExp(`${components.length} components and the functions`));
   assert.match(read(PAGES[0]), new RegExp(`all ${components.length} components`));
 });
 

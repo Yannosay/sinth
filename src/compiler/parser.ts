@@ -1,6 +1,6 @@
 import {
   Arg, ArrayItem, AssignOp, Attr, AwaitNode, BinaryOp, CatchBranch, ComponentDecl, ElementNode, Expr, ForNode, FunctionDecl, IfBranch, IfNode,
-  ImportDecl, ImportKind, Inject, Lifecycle, MatchCases, MetaEntry, Node, ObjectProp, Param, Provide, ScriptBlock, SinthFile, SlotFill, Stmt,
+  ImportDecl, ImportKind, ImportSpecifier, Inject, Lifecycle, MatchCases, MetaEntry, Node, ObjectProp, Param, Provide, ScriptBlock, SinthFile, SlotFill, Stmt,
   StyleBlock, Transition, TRANSITIONS, TryNode, TYPE_NAMES, TypeDecl, TypeRef, VarDecl, Watcher, BaseType,
 } from "./ast";
 import { Loc, SinthError, registerSource, suggest } from "./diagnostics";
@@ -947,11 +947,21 @@ export class Parser {
     const t = this.next();
     let name = "default";
     let fallback: Node[] = [];
+    const values: { name: string; value: Expr }[] = [];
+    const give = (key: Token, value: Expr): void => {
+      if (values.some(v => v.name === key.value)) this.fail(`'${key.value}' is given twice`, key);
+      values.push({ name: key.value, value });
+    };
     if (this.isPunct("(") && this.adjacent()) {
       this.next();
       while (!this.isPunct(")")) {
-        const key = this.expectIdent("'name' or 'fallback'");
-        this.expect(":");
+        const key = this.expectIdent("'name', 'fallback' or a value for the content");
+        if (!this.isPunct(":")) {
+          give(key, { k: "id", name: key.value, loc: key.loc });
+          if (!this.eat(",")) break;
+          continue;
+        }
+        this.next();
         if (key.value === "name") {
           const v = this.next();
           if (v.kind !== "string") this.fail("Slot names must be string literals", v);
@@ -959,7 +969,7 @@ export class Parser {
         } else if (key.value === "fallback") {
           const e = this.parseExpr();
           fallback = [{ k: "text", expr: e, loc: e.loc }];
-        } else this.fail(`Unknown slot option '${key.value}'`, key);
+        } else give(key, this.parseExpr());
         if (!this.eat(",")) break;
       }
       this.expect(")");
@@ -969,7 +979,7 @@ export class Parser {
       fallback = this.parseNodesUntilClose(owner, false);
       this.expect("}");
     }
-    return { k: "slot", name, fallback, loc: t.loc };
+    return { k: "slot", name, fallback, ...(values.length ? { values } : {}), loc: t.loc };
   }
 
   private parseElement(owner: BodyOwner): ElementNode {
@@ -985,6 +995,7 @@ export class Parser {
       el.builtin = true;
     }
     if (this.isPunct("(") && this.sameLine()) el.attrs = this.parseAttrs();
+    if (this.startsTakes()) el.takes = this.parseTakes();
     if (this.isPunct("{")) {
       this.next();
       el.hasBody = true;
@@ -1014,10 +1025,26 @@ export class Parser {
       if (!this.eat(",")) break;
     }
     this.expect(")");
+    const takes = this.startsTakes() ? this.parseTakes() : undefined;
     this.expect("{", "to open the slot content");
     const children = this.parseNodesUntilClose(owner, false);
     this.expect("}");
-    return { name, children, loc: t.loc };
+    return { name, children, ...(takes ? { takes } : {}), loc: t.loc };
+  }
+
+  private startsTakes(): boolean {
+    return this.isIdent("with") && this.sameLine() && this.peek(1).kind === "ident" && !this.peek(1).newlineBefore && (this.isPunct("{", 2) || this.isPunct(",", 2) || (this.isIdent("as", 2) && this.peek(3).kind === "ident"));
+  }
+
+  private parseTakes(): ImportSpecifier[] {
+    this.next();
+    const out: ImportSpecifier[] = [];
+    do {
+      const t = this.expectIdent("the name of a value the component gives");
+      out.push({ name: t.value, alias: this.eatIdent("as") ? this.expectIdent("an alias").value : t.value, loc: t.loc });
+    } while (this.eat(","));
+    if (!this.isPunct("{")) this.fail(`Expected '{' after 'with', found ${this.describe(this.tok)}`);
+    return out;
   }
 
   private parseAttrName(): { full: string; loc: Loc } {

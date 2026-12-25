@@ -1,4 +1,4 @@
-import { Attr, ComponentDecl, ElementNode, Expr, FunctionDecl, Inject, MetaEntry, Node, Provide, SinthFile, Stmt, VarDecl } from "./ast";
+import { Attr, ComponentDecl, ElementNode, Expr, FunctionDecl, ImportSpecifier, Inject, MetaEntry, Node, Provide, SinthFile, Stmt, VarDecl } from "./ast";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, URL_ATTRS, VOID_TAGS } from "./elements";
 import { checkAccessibility, DYNAMIC_MARK, HANDLER_MARK, LOC_MARK, removeMarks, UNKNOWN_CONTENT } from "./accessibility";
 import { Diagnostic, Loc, mangleName } from "./diagnostics";
@@ -52,12 +52,14 @@ interface ComponentRef {
   file: SinthFile;
 }
 
+type SlotFillRender = (values: Record<string, Value>) => string;
+
 interface RenderScope {
   env: Env;
   file: SinthFile;
   scopeClass?: string;
   compName?: string;
-  slots?: Record<string, (() => string) | undefined>;
+  slots?: Record<string, SlotFillRender | undefined>;
 }
 
 export class Prerenderer {
@@ -560,7 +562,7 @@ export class Prerenderer {
         return this.renderNodes(node.pending, { ...scope, env: new Env(scope.env) });
       case "slot": {
         const fill = scope.slots?.[node.name];
-        return fill ? fill() : this.renderNodes(node.fallback, scope);
+        return fill ? fill(Object.fromEntries((node.values ?? []).map(v => [v.name, this.eval(v.value, scope.env, scope.file)]))) : this.renderNodes(node.fallback, scope);
       }
       case "stmt":
         try {
@@ -700,9 +702,15 @@ export class Prerenderer {
       for (const i of decl.injects) env.define(i.name, this.inject(i, env, ref.file));
       for (const v of decl.vars) this.declare(v, env, ref.file);
       if (decl.scripts.length) this.complete = false;
-      const slots: Record<string, (() => string) | undefined> = {};
-      if (node.children.length) slots.default = () => this.renderNodes(node.children, scope);
-      for (const sf of node.slots) slots[sf.name] = () => this.renderNodes(sf.children, scope);
+      const slots: Record<string, SlotFillRender | undefined> = {};
+      const fill = (children: Node[], takes: ImportSpecifier[] | undefined): SlotFillRender => values => {
+        if (!takes) return this.renderNodes(children, scope);
+        const own = new Env(scope.env);
+        for (const t of takes) own.define(t.alias, values[t.name]);
+        return this.renderNodes(children, { ...scope, env: own });
+      };
+      if (node.children.length) slots.default = fill(node.children, node.takes);
+      for (const sf of node.slots) slots[sf.name] = fill(sf.children, sf.takes);
       env.define("$slot", slots);
       const scopeClass = `s-${hashString(ref.file.path.replace(/\\/g, "/") + "#" + decl.name).slice(0, 7)}`;
       const inner: RenderScope = { env, file: ref.file, scopeClass, slots, compName: decl.name };

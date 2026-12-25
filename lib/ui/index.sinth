@@ -228,7 +228,7 @@ component Toggle(bind checked, str? label, bool disabled = false) {
 -- A modal dialog: traps focus while open, restores it on close, locks page scrolling and closes
 -- with Escape or a backdrop click (dismissible: false keeps it open until the code closes it).
 -- placement "end" slides it in as a panel at the side of the page.
-component Modal(bind open, str? title, str width = "32rem", bool dismissible = true, str placement = "center") {
+component Modal(bind open, str? title, str? label, str width = "32rem", bool dismissible = true, str placement = "center") {
   var obj dialog = null
   var obj opener = null
   var bool locked = false
@@ -287,7 +287,7 @@ component Modal(bind open, str? title, str width = "32rem", bool dismissible = t
 
   if open transition("ui-fade") {
     Div(class: ["ui-modal", "ui-modal--" + placement], onMouseDown.self: close(e), onKeyDown.esc: close(e), onKeyDown.tab: trapFocus(e)) {
-      Div(class: "ui-modal__dialog", ref: dialog, role: "dialog", ariaModal: "true", ariaLabelledby: title ? titleId : null, tabindex: "-1", style: { maxWidth: width }) {
+      Div(class: "ui-modal__dialog", ref: dialog, role: "dialog", ariaModal: "true", ariaLabelledby: title ? titleId : null, ariaLabel: title ? null : label, tabindex: "-1", style: { maxWidth: width }) {
         if title or dismissible {
           Header(class: "ui-modal__header") {
             if title {
@@ -606,6 +606,649 @@ component Divider(str? label) {
     }
   } else {
     Hr(class: "ui-divider")
+  }
+}
+
+component FieldNote(str id, str? hint, str? error) {
+  Span(class: error ? "ui-field__error" : "ui-field__hint", id: id) { error ?? hint }
+}
+
+component NumberField(str label, bind value, num? min, num? max, num step = 1, str? hint, str? error, bool required = false, bool disabled = false, str? name) {
+  const str id = uiId("number")
+
+  function change(num direction) {
+    const digits = Math.max(...[step, value ?? 0, min ?? 0].map((n) => (String(n).split(".")[1] ?? "").length))
+    const next = value == null or value === "" ? (min ?? 0) : Number(value) + direction * step
+    value = Number(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next)).toFixed(digits))
+  }
+
+  Div(class: ["ui-field", error ? "ui-field--invalid" : ""]) {
+    Label(class: "ui-field__label", for: id) {
+      label
+      if required {
+        Span(class: "ui-field__required", ariaHidden: "true") { " *" }
+      }
+    }
+    Div(class: "ui-number") {
+      Html.Button(type: "button", class: "ui-number__step", tabindex: "-1", ariaLabel: "Decrease " + label, disabled: disabled or (min != null and value != null and value <= min), onClick: change(-1)) {
+        Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "14", height: "14", ariaHidden: "true") { Path(d: "M3.5 8h9") }
+      }
+      Input(class: "ui-field__control ui-number__input", type: "number", id: id, model: value, min: min, max: max, step: step, required: required, disabled: disabled, name: name, ariaInvalid: error ? "true" : null, ariaDescribedby: error or hint ? id + "-note" : null)
+      Html.Button(type: "button", class: "ui-number__step", tabindex: "-1", ariaLabel: "Increase " + label, disabled: disabled or (max != null and value != null and value >= max), onClick: change(1)) {
+        Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "14", height: "14", ariaHidden: "true") { Path(d: "M3.5 8h9M8 3.5v9") }
+      }
+    }
+    if error or hint {
+      FieldNote(id: id + "-note", hint: hint, error: error)
+    }
+  }
+}
+
+component Slider(str label, bind value, num min = 0, num max = 100, num step = 1, fn? format, bool disabled = false, str? name) {
+  Label(class: "ui-field ui-slider") {
+    Span(class: "ui-slider__top") {
+      Span(class: "ui-field__label") { label }
+      Span(class: "ui-slider__value", ariaHidden: "true") { format ? format(value) : value }
+    }
+    Input(class: "ui-slider__input", type: "range", model: value, min: min, max: max, step: step, disabled: disabled, name: name, ariaValuetext: format ? format(value) : null, style: { "--ui-fill": Math.min(100, Math.max(0, (value - min) / ((max - min) or 1) * 100)) + "%" })
+  }
+}
+
+component Segmented(str label, bind value, any[] options, bool disabled = false, str? name) {
+  const str group = name ?? uiId("segmented")
+  Div(class: "ui-segmented", role: "radiogroup", ariaLabel: label) {
+    for opt in options {
+      Label(class: "ui-segmented__item") {
+        Input(type: "radio", class: "ui-segmented__input", name: group, disabled: disabled, value: typeof opt == "object" ? opt.value : opt,
+              checked: value == (typeof opt == "object" ? opt.value : opt), onChange: value = typeof opt == "object" ? opt.value : opt)
+        Span(class: "ui-segmented__label") { typeof opt == "object" ? opt.label : opt }
+      }
+    }
+  }
+}
+
+function optionValue(any option) -> any { return typeof option == "object" ? option.value : option }
+function optionLabel(any option) -> str { return String(typeof option == "object" ? option.label : option) }
+function plainText(any text) -> str { return String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() }
+
+component Combobox(str label, bind value, any[] options, str placeholder = "", str? hint, str? error, bool required = false, bool disabled = false, str? name, str empty = "No matches") {
+  const str id = uiId("combobox")
+  var bool open = false
+  var bool typed = false
+  var str query = ""
+  var num active = 0
+  var obj root = null
+  computed str chosen = optionLabel(options.find((o) => optionValue(o) == value) ?? "")
+  computed any[] found = typed and query.trim() ? options.filter((o) => plainText(optionLabel(o)).includes(plainText(query.trim()))) : options
+
+  function show() {
+    if open or disabled { return }
+    open = true
+    typed = false
+    active = Math.max(0, options.findIndex((o) => optionValue(o) == value))
+    keepVisible()
+  }
+
+  function keepVisible() {
+    setTimeout(() => root?.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest" }), 0)
+  }
+
+  function pick(any option) {
+    value = optionValue(option)
+    open = false
+    typed = false
+  }
+
+  function move(obj e, num to) {
+    e.preventDefault()
+    if not open {
+      show()
+      return
+    }
+    if found.length { active = (to + found.length) % found.length }
+    keepVisible()
+  }
+
+  function press(obj e) {
+    if e.key == "Enter" and open {
+      e.preventDefault()
+      if found[active] != undefined { pick(found[active]) }
+    } elif e.key == "Escape" and open {
+      e.stopPropagation()
+      open = false
+      typed = false
+    }
+  }
+
+  function leave() {
+    if typed and query.trim() == "" and not required { value = "" }
+    open = false
+    typed = false
+  }
+
+  Div(class: ["ui-field", "ui-combobox", error ? "ui-field--invalid" : ""], ref: root) {
+    Label(class: "ui-field__label", for: id) {
+      label
+      if required {
+        Span(class: "ui-field__required", ariaHidden: "true") { " *" }
+      }
+    }
+    Div(class: "ui-combobox__box") {
+      Input(class: "ui-field__control ui-combobox__input", id: id, type: "text", role: "combobox", autocomplete: "off", spellcheck: "false", placeholder: placeholder, required: required, disabled: disabled,
+            value: typed ? query : chosen, ariaExpanded: open ? "true" : "false", ariaControls: id + "-list", ariaAutocomplete: "list", ariaActivedescendant: open and found.length ? id + "-" + active : null,
+            ariaInvalid: error ? "true" : null, ariaDescribedby: error or hint ? id + "-note" : null,
+            onInput: { query = e.target.value; typed = true; open = true; active = 0 }, onClick: show(), onBlur: leave(), onKeyDown.down: move(e, active + 1), onKeyDown.up: move(e, active - 1), onKeyDown: press(e))
+      if name {
+        Input(type: "hidden", name: name, value: value ?? "")
+      }
+      if open {
+        Ul(class: "ui-combobox__list", role: "listbox", id: id + "-list", ariaLabel: label, onMouseDown.prevent: active = active) {
+          for option, i in found {
+            Li(class: ["ui-combobox__option", i == active ? "ui-combobox__option--active" : ""], role: "option", id: id + "-" + i, ariaSelected: i == active ? "true" : "false", onClick: pick(option), onMouseMove: active = i) {
+              Span { optionLabel(option) }
+              if optionValue(option) == value {
+                Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "14", height: "14", ariaHidden: "true") { Path(d: "M3.5 8.5l3 3 6-7") }
+              }
+            }
+          } else {
+            Li(class: "ui-combobox__empty", role: "option", ariaDisabled: "true", ariaSelected: "false") { empty }
+          }
+        }
+      }
+      Svg(class: "ui-icon ui-combobox__arrow", viewBox: "0 0 16 16", width: "16", height: "16", ariaHidden: "true") { Path(d: "M4.5 6.5L8 10l3.5-3.5") }
+    }
+    if error or hint {
+      FieldNote(id: id + "-note", hint: hint, error: error)
+    }
+  }
+}
+
+component TagInput(str label, bind value, str placeholder = "", str? hint, str? error, num? max, bool disabled = false, str? name) {
+  const str id = uiId("tags")
+  var str draft = ""
+  computed bool full = max != null and value.length >= max
+
+  function add(str text) {
+    var str[] next = value.slice()
+    for part in text.split(/[,;\n]/) {
+      const tag = part.trim()
+      if tag and not next.includes(tag) and (max == null or next.length < max) { next.push(tag) }
+    }
+    if next.length != value.length { value = next }
+    draft = ""
+  }
+
+  function press(obj e) {
+    if (e.key == "Enter" or e.key == ",") and draft.trim() and not e.isComposing {
+      e.preventDefault()
+      add(draft)
+    } elif e.key == "Backspace" and draft == "" and value.length {
+      value = value.slice(0, -1)
+    }
+  }
+
+  function paste(obj e) {
+    const text = e.clipboardData?.getData("text") ?? ""
+    if /[,;\n]/.test(text) {
+      e.preventDefault()
+      add(draft + text)
+    }
+  }
+
+  function drop(str tag) {
+    value = value.filter((t) => t != tag)
+    document.getElementById(id)?.focus()
+  }
+
+  Div(class: ["ui-field", error ? "ui-field--invalid" : ""]) {
+    Label(class: "ui-field__label", for: id) { label }
+    Div(class: ["ui-field__control", "ui-tags", disabled ? "ui-tags--disabled" : ""]) {
+      for tag in value key tag {
+        Span(class: "ui-tag") {
+          Span(class: "ui-tag__text") { tag }
+          Html.Button(type: "button", class: "ui-tag__remove", ariaLabel: "Remove " + tag, disabled: disabled, onClick: drop(tag)) {
+            Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "12", height: "12", ariaHidden: "true") { Path(d: "M4 4l8 8M12 4l-8 8") }
+          }
+          if name {
+            Input(type: "hidden", name: name, value: tag)
+          }
+        }
+      }
+      Input(class: "ui-tags__input", id: id, type: "text", model: draft, placeholder: value.length ? "" : placeholder, disabled: disabled or full, ariaInvalid: error ? "true" : null, ariaDescribedby: error or hint ? id + "-note" : null,
+            onKeyDown: press(e), onPaste: paste(e), onBlur: { if draft.trim() { add(draft) } })
+    }
+    if error or hint {
+      FieldNote(id: id + "-note", hint: hint, error: error)
+    }
+  }
+}
+
+function fileSize(num bytes) -> str {
+  return bytes < 1000 ? bytes + " B" : bytes < 1000000 ? Math.round(bytes / 1000) + " kB" : (bytes / 1000000).toFixed(1) + " MB"
+}
+
+function fileAccepted(obj file, str? accept) -> bool {
+  if not accept { return true }
+  return accept.split(",").some((part) => {
+    const rule = part.trim().toLowerCase()
+    if rule.startsWith(".") { return file.name.toLowerCase().endsWith(rule) }
+    return rule.endsWith("/*") ? file.type.startsWith(rule.slice(0, -1)) : file.type == rule
+  })
+}
+
+component FileUpload(str label, bind files, str? accept, bool multiple = false, num? maxSize, str? hint, str? error, bool disabled = false, str? name) {
+  const str id = uiId("files")
+  var bool over = false
+  var str problem = ""
+
+  function add(any list) {
+    problem = ""
+    const given = Array.from(list ?? [])
+    const good = given.filter((file) => {
+      if not fileAccepted(file, accept) {
+        problem = file.name + " is not one of the accepted types"
+        return false
+      }
+      if maxSize != null and file.size > maxSize * 1000000 {
+        problem = file.name + " is larger than " + maxSize + " MB"
+        return false
+      }
+      return true
+    })
+    if good.length { files = multiple ? [...files, ...good.filter((g) => not files.some((f) => f.name == g.name and f.size == g.size and f.lastModified == g.lastModified))] : good.slice(0, 1) }
+  }
+
+  Div(class: ["ui-field", error or problem ? "ui-field--invalid" : ""]) {
+    Span(class: "ui-field__label", id: id + "-label") { label }
+    Label(class: ["ui-upload", over ? "ui-upload--over" : "", disabled ? "ui-upload--disabled" : ""], onDragOver.prevent: over = not disabled, onDragLeave: over = false,
+          onDrop.prevent: { over = false; if not disabled { add(e.dataTransfer?.files) } }) {
+      Input(class: "ui-upload__input", type: "file", accept: accept, multiple: multiple, disabled: disabled, name: name, ariaLabelledby: id + "-label", ariaDescribedby: id + "-note", onChange: { add(e.target.files); if not name { e.target.value = "" } })
+      Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "20", height: "20", ariaHidden: "true") { Path(d: "M8 10.5v-8M4.8 5.4L8 2.2l3.2 3.2M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2") }
+      Span { multiple ? "Drop files here or choose them" : "Drop a file here or choose one" }
+    }
+    Span(class: error or problem ? "ui-field__error" : "ui-field__hint", id: id + "-note", role: error or problem ? "alert" : null) { error ?? (problem or hint or "") }
+    if files.length {
+      Ul(class: "ui-files") {
+        for file in files {
+          Li(class: "ui-files__item") {
+            Span(class: "ui-files__name") { file.name }
+            Span(class: "ui-files__size") { fileSize(file.size ?? 0) }
+            CloseButton(label: "Remove " + file.name, onClick: files = files.filter((f) => f != file))
+          }
+        }
+      }
+    }
+  }
+}
+
+function isoDate(num year, num month, num day) -> str {
+  return new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10)
+}
+
+function addDays(str date, num days) -> str {
+  const [year, month, day] = date.split("-").map(Number)
+  return isoDate(year, month - 1, day + days)
+}
+
+function addMonths(str date, num months) -> str {
+  const [year, month, day] = date.split("-").map(Number)
+  const last = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate()
+  return isoDate(year, month - 1 + months, Math.min(day, last))
+}
+
+function firstWeekday(str? locale) -> num {
+  try {
+    const info = new Intl.Locale(locale ?? navigator.language)
+    return ((info.getWeekInfo?.() ?? info.weekInfo)?.firstDay ?? 1) % 7
+  } catch {
+    return 1
+  }
+}
+
+component DatePicker(str label, bind value, str? min, str? max, str placeholder = "Choose a date", str? hint, str? error, bool required = false, bool disabled = false, str? name, str? locale) {
+  const str id = uiId("date")
+  var bool open = false
+  var str focused = ""
+  var obj root = null
+  computed str month = focused.slice(0, 7)
+  computed num firstDay = open ? firstWeekday(locale) : 1
+  computed str[] days = open ? monthDays(month, firstDay) : []
+
+  function monthDays(str of, num first) -> str[] {
+    const start = of + "-01"
+    const before = (new Date(start + "T00:00:00Z").getUTCDay() - first + 7) % 7
+    return range(0, 42).map((i) => addDays(start, i - before))
+  }
+
+  function written(str date, obj options) -> str {
+    return new Intl.DateTimeFormat(locale ?? undefined, { ...options, timeZone: "UTC" }).format(new Date(date + "T00:00:00Z"))
+  }
+
+  function today() -> str {
+    const now = new Date()
+    return isoDate(now.getFullYear(), now.getMonth(), now.getDate())
+  }
+
+  function allowed(str date) -> bool {
+    return (not min or date >= min) and (not max or date <= max)
+  }
+
+  function show() {
+    const start = value or today()
+    focused = min and start < min ? min : max and start > max ? max : start
+    open = true
+    focusDay()
+  }
+
+  function focusDay() {
+    setTimeout(() => root?.querySelector(".ui-date__day[tabindex='0']")?.focus(), 0)
+  }
+
+  function go(obj e, str date) {
+    e.preventDefault()
+    e.stopPropagation()
+    focused = min and date < min ? min : max and date > max ? max : date
+    focusDay()
+  }
+
+  function press(obj e) {
+    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
+    if steps[e.key] {
+      go(e, addDays(focused, steps[e.key]))
+    } elif e.key == "PageUp" or e.key == "PageDown" {
+      go(e, addMonths(focused, (e.key == "PageUp" ? -1 : 1) * (e.shiftKey ? 12 : 1)))
+    } elif e.key == "Home" or e.key == "End" {
+      const day = (new Date(focused + "T00:00:00Z").getUTCDay() - firstDay + 7) % 7
+      go(e, addDays(focused, e.key == "Home" ? -day : 6 - day))
+    }
+  }
+
+  function close(bool back = true) {
+    if not open { return }
+    open = false
+    if back { root?.querySelector(".ui-date__trigger")?.focus() }
+  }
+
+  function pick(str date) {
+    if not allowed(date) { return }
+    value = date
+    close()
+  }
+
+  onMount {
+    const away = (e) => {
+      if open and root and not root.contains(e.target) { open = false }
+    }
+    document.addEventListener("pointerdown", away)
+    return () => document.removeEventListener("pointerdown", away)
+  }
+
+  Div(class: ["ui-field", "ui-date", error ? "ui-field--invalid" : ""], ref: root, onKeyDown.esc: { if open { e.stopPropagation(); close() } }) {
+    Span(class: "ui-field__label", id: id + "-label") {
+      label
+      if required {
+        Span(class: "ui-field__required", ariaHidden: "true") { " *" }
+      }
+    }
+    Div(class: "ui-date__box") {
+      Html.Button(type: "button", class: "ui-field__control ui-date__trigger", id: id, disabled: disabled, ariaHaspopup: "dialog", ariaExpanded: open ? "true" : "false", ariaLabelledby: id + "-label " + id, ariaDescribedby: error or hint ? id + "-note" : null, onClick: { if open { close() } else { show() } }) {
+        Span(class: value ? "" : "ui-date__empty") { value ? written(value, { dateStyle: "medium" }) : placeholder }
+        Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "16", height: "16", ariaHidden: "true") { Path(d: "M2.5 6.5h11M5 1.8v2.4M11 1.8v2.4M3.5 3h9a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z") }
+      }
+      if name {
+        Input(type: "hidden", name: name, value: value ?? "")
+      }
+      if open {
+        Div(class: "ui-date__panel", role: "dialog", ariaLabel: label) {
+          Div(class: "ui-date__head") {
+            Html.Button(type: "button", class: "ui-close", ariaLabel: "Previous month", disabled: !!min and month <= min.slice(0, 7), onClick: focused = addMonths(focused, -1)) {
+              Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "16", height: "16", ariaHidden: "true") { Path(d: "M10 4l-4 4 4 4") }
+            }
+            Strong(ariaLive: "polite") { written(month + "-01", { month: "long", year: "numeric" }) }
+            Html.Button(type: "button", class: "ui-close", ariaLabel: "Next month", disabled: !!max and month >= max.slice(0, 7), onClick: focused = addMonths(focused, 1)) {
+              Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "16", height: "16", ariaHidden: "true") { Path(d: "M6 4l4 4-4 4") }
+            }
+          }
+          Div(class: "ui-date__grid", role: "group", ariaLabel: written(month + "-01", { month: "long", year: "numeric" }), onKeyDown: press(e)) {
+            for day in days.slice(0, 7) {
+              Span(class: "ui-date__weekday", ariaHidden: "true") { written(day, { weekday: "short" }) }
+            }
+            for day in days key day {
+              Html.Button(type: "button", class: ["ui-date__day", day.slice(0, 7) == month ? "" : "ui-date__day--other", day == today() ? "ui-date__day--today" : ""], tabindex: day == focused ? "0" : "-1",
+                          ariaPressed: day == value ? "true" : "false", ariaLabel: written(day, { dateStyle: "full" }), disabled: not allowed(day), onClick: pick(day)) { Number(day.slice(8)) }
+            }
+          }
+        }
+      }
+    }
+    if error or hint {
+      FieldNote(id: id + "-note", hint: hint, error: error)
+    }
+  }
+}
+
+component Popover(str label, str variant = "secondary", str align = "start", str? title) {
+  const str id = uiId("popover")
+  var bool open = false
+  var obj root = null
+
+  function toggle() {
+    open = not open
+    if open { setTimeout(() => (root?.querySelector(".ui-popover__panel [autofocus]") ?? root?.querySelector(".ui-popover__panel"))?.focus(), 0) }
+  }
+
+  function close(obj e) {
+    if not open { return }
+    e.stopPropagation()
+    open = false
+    root?.querySelector(".ui-popover__trigger")?.focus()
+  }
+
+  onMount {
+    const away = (e) => {
+      if open and root and not root.contains(e.target) { open = false }
+    }
+    document.addEventListener("pointerdown", away)
+    return () => document.removeEventListener("pointerdown", away)
+  }
+
+  Div(class: "ui-popover", ref: root, onKeyDown.esc: close(e)) {
+    Html.Button(type: "button", class: ["ui-btn", "ui-btn--" + variant, "ui-btn--md", "ui-popover__trigger"], ariaHaspopup: "dialog", ariaExpanded: open ? "true" : "false", ariaControls: open ? id : null, onClick: toggle()) { label }
+    if open {
+      Div(class: ["ui-popover__panel", "ui-popover__panel--" + align], id: id, role: "dialog", ariaLabel: title ?? label, tabindex: "-1") {
+        if title {
+          Strong(class: "ui-popover__title") { title }
+        }
+        $slot(close: () => { open = false; root?.querySelector(".ui-popover__trigger")?.focus() })
+      }
+    }
+  }
+}
+
+component CommandMenu(bind open, obj[] items, str placeholder = "Search", str shortcut = "k", str empty = "Nothing found") {
+  const str id = uiId("command")
+  var str query = ""
+  var num active = 0
+  var obj root = null
+  computed obj[] found = items.filter((item) => plainText(query).split(/\s+/).every((word) => plainText([item.label, item.group, item.hint, item.keywords].filter(Boolean).join(" ")).includes(word)))
+
+  watch open {
+    query = ""
+    active = 0
+  }
+
+  onMount {
+    const key = (e) => {
+      if shortcut and (e.ctrlKey or e.metaKey) and not e.shiftKey and not e.altKey and e.key.toLowerCase() == shortcut.toLowerCase() {
+        e.preventDefault()
+        open = not open
+      }
+    }
+    document.addEventListener("keydown", key)
+    return () => document.removeEventListener("keydown", key)
+  }
+
+  function choose(obj? item) {
+    if not item { return }
+    open = false
+    if item.action { item.action(item) }
+    if item.href { location.href = item.href }
+  }
+
+  function move(obj e, num to) {
+    e.preventDefault()
+    if found.length { active = (to + found.length) % found.length }
+    setTimeout(() => root?.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest" }), 0)
+  }
+
+  Modal(open: open, class: "ui-command", label: placeholder, width: "36rem") {
+    Div(ref: root) {
+      Input(class: "ui-command__input", type: "text", role: "combobox", autofocus: true, autocomplete: "off", spellcheck: "false", value: query, placeholder: placeholder, ariaLabel: placeholder, ariaExpanded: "true", ariaControls: id, ariaAutocomplete: "list",
+            ariaActivedescendant: found.length ? id + "-" + active : null, onInput: { query = e.target.value; active = 0 }, onKeyDown.down: move(e, active + 1), onKeyDown.up: move(e, active - 1), onKeyDown.enter.prevent: choose(found[active]))
+      Div(class: "ui-command__list", role: "listbox", id: id, ariaLabel: placeholder) {
+        for item, i in found {
+          if item.group and (i == 0 or found[i - 1].group != item.group) {
+            Div(class: "ui-command__group", role: "presentation") { item.group }
+          }
+          Div(class: ["ui-command__item", i == active ? "ui-command__item--active" : ""], role: "option", id: id + "-" + i, ariaSelected: i == active ? "true" : "false", onClick: choose(item), onMouseMove: active = i) {
+            Span { item.label }
+            if item.hint {
+              Span(class: "ui-command__hint") { item.hint }
+            }
+          }
+        } else {
+          Paragraph(class: "ui-command__empty", role: "status") { empty }
+        }
+      }
+    }
+  }
+}
+
+var obj[] questions = []
+
+function ask(str message, obj options = {}) -> any {
+  return new Promise((resolve) => {
+    questions.push({ id: uiId("ask"), message: message, title: options.title ?? "Are you sure?", confirm: options.confirm ?? "OK", cancel: options.cancel ?? "Cancel", tone: options.tone ?? "primary", resolve: resolve })
+  })
+}
+
+component Dialogs() {
+  var bool open = false
+  var obj? current = null
+
+  function next() {
+    if open or not questions.length { return }
+    current = questions[0]
+    open = true
+  }
+
+  function answer(bool yes) {
+    const asked = current
+    current = null
+    open = false
+    if asked {
+      questions = questions.filter((q) => q.id != asked.id)
+      asked.resolve(yes)
+    }
+    setTimeout(next, 0)
+  }
+
+  watch questions.length { next() }
+  watch open { if not open and current { answer(false) } }
+  onMount { next() }
+
+  Modal(open: open, title: current?.title ?? "", width: "26rem") {
+    Paragraph { current?.message ?? "" }
+    slot(name: "footer") {
+      Button(variant: "secondary", autofocus: current?.tone == "danger", onClick: answer(false)) { current?.cancel ?? "Cancel" }
+      Button(variant: current?.tone ?? "primary", autofocus: current?.tone != "danger", onClick: answer(true)) { current?.confirm ?? "OK" }
+    }
+  }
+}
+
+component Steps(any[] steps, num current = 0, str label = "Progress") {
+  Ol(class: "ui-steps", ariaLabel: label) {
+    for step, i in steps {
+      Li(class: ["ui-steps__item", i < current ? "ui-steps__item--done" : i == current ? "ui-steps__item--now" : ""], ariaCurrent: i == current ? "step" : null) {
+        Span(class: "ui-steps__mark", ariaHidden: "true") {
+          if i < current {
+            Svg(class: "ui-icon", viewBox: "0 0 16 16", width: "12", height: "12") { Path(d: "M3.5 8.5l3 3 6-7") }
+          } else {
+            i + 1
+          }
+        }
+        Span(class: "ui-steps__text") {
+          Span(class: "ui-steps__title") { typeof step == "object" ? step.title : step }
+          if typeof step == "object" and step.description {
+            Span(class: "ui-steps__description") { step.description }
+          }
+        }
+      }
+    }
+  }
+}
+
+component Timeline(obj[] items) {
+  Ol(class: "ui-timeline") {
+    for item in items {
+      Li(class: ["ui-timeline__item", "ui-tone--" + (item.tone ?? "neutral")]) {
+        Div(class: "ui-timeline__head") {
+          Strong { item.title }
+          if item.time {
+            Time(class: "ui-timeline__time", datetime: item.datetime) { item.time }
+          }
+        }
+        if item.text {
+          Paragraph(class: "ui-timeline__text") { item.text }
+        }
+        $slot(item: item)
+      }
+    }
+  }
+}
+
+component Stat(str label, any value, str? change, str trend = "flat", str? hint) {
+  Div(class: "ui-stat") {
+    Span(class: "ui-stat__label") { label }
+    Span(class: "ui-stat__value") { value }
+    if change or hint {
+      Span(class: "ui-stat__foot") {
+        if change {
+          Span(class: ["ui-stat__change", "ui-stat__change--" + trend]) { (trend == "up" ? "▲ " : trend == "down" ? "▼ " : "") + change }
+        }
+        if hint {
+          Span { hint }
+        }
+      }
+    }
+  }
+}
+
+component VirtualList(any[] items, num rowHeight = 40, str height = "24rem", str label = "List", num extra = 6) {
+  var num top = 0
+  var num room = 600
+  var obj box = null
+  computed num first = Math.max(0, Math.min(Math.floor(top / rowHeight) - extra, items.length - 1))
+  computed num last = Math.min(items.length, Math.ceil((top + room) / rowHeight) + extra)
+  computed obj[] rows = range(first, last).map((i) => { return { index: i, item: items[i] } })
+
+  onMount {
+    const measure = () => { if box and box.clientHeight { room = box.clientHeight } }
+    measure()
+    if not window.ResizeObserver { return }
+    const watcher = new ResizeObserver(measure)
+    watcher.observe(box)
+    return () => watcher.disconnect()
+  }
+
+  Div(class: "ui-virtual", ref: box, role: "list", ariaLabel: label, tabindex: "0", style: { height: height }, onScroll: top = e.currentTarget.scrollTop) {
+    Div(class: "ui-virtual__space", role: "presentation", style: { height: items.length * rowHeight + "px" }) {
+      for row in rows key row.index {
+        Div(class: "ui-virtual__row", role: "listitem", ariaSetsize: items.length, ariaPosinset: row.index + 1, style: { height: rowHeight + "px", transform: "translateY(" + row.index * rowHeight + "px)" }) {
+          $slot(item: row.item, index: row.index) { row.item }
+        }
+      }
+    }
   }
 }
 
@@ -1107,12 +1750,133 @@ style global {
   .ui-divider { border: "0"; borderTop: "var(--ui-border-width) solid var(--ui-border)"; margin: "1.75rem 0" }
   .ui-divider--label { display: "flex"; alignItems: "center"; gap: "0.75rem"; color: "var(--ui-muted)"; fontSize: "0.875rem"; borderTop: "0"; &::before, &::after { content: "''"; flex: "1"; borderTop: "var(--ui-border-width) solid var(--ui-border)" } }
 
+  .ui-number { display: "flex"; alignItems: "stretch"; gap: "0.35rem" }
+  .ui-number__input { flex: "1"; minWidth: "0"; textAlign: "center"; fontVariantNumeric: "tabular-nums"; appearance: "textfield"; &::-webkit-inner-spin-button, &::-webkit-outer-spin-button { appearance: "none"; margin: "0" } }
+  .ui-number__step {
+    display: "inline-flex"; alignItems: "center"; justifyContent: "center"; width: "var(--ui-control)"; height: "var(--ui-control)"; flexShrink: "0"; padding: "0"; color: "var(--ui-text)"; background: "var(--ui-surface)"
+    border: "var(--ui-border-width) solid var(--ui-border)"; borderRadius: "var(--ui-field-radius, var(--ui-radius))"; cursor: "pointer"
+    &:hover:not(:disabled) { background: "var(--ui-surface-2)" }
+    &:disabled { opacity: "0.45"; cursor: "not-allowed" }
+  }
+
+  .ui-slider__top { display: "flex"; justifyContent: "space-between"; gap: "1rem" }
+  .ui-slider__value { color: "var(--ui-muted)"; fontVariantNumeric: "tabular-nums" }
+  .ui-slider__input {
+    --ui-fill: "50%"
+    appearance: "none"; width: "100%"; height: "1.5rem"; margin: "0"; background: "none"; cursor: "pointer"
+    &::-webkit-slider-runnable-track { height: "0.375rem"; borderRadius: "99px"; background: "linear-gradient(to right, var(--ui-accent) var(--ui-fill), var(--ui-surface-2) var(--ui-fill))" }
+    &::-moz-range-track { height: "0.375rem"; borderRadius: "99px"; background: "var(--ui-surface-2)" }
+    &::-moz-range-progress { height: "0.375rem"; borderRadius: "99px"; background: "var(--ui-accent)" }
+    &::-webkit-slider-thumb { appearance: "none"; width: "1.125rem"; height: "1.125rem"; marginTop: "-0.375rem"; background: "#ffffff"; border: "2px solid var(--ui-accent-strong, var(--ui-accent))"; borderRadius: "50%"; boxShadow: "var(--ui-shadow)" }
+    &::-moz-range-thumb { width: "1.125rem"; height: "1.125rem"; boxSizing: "border-box"; background: "#ffffff"; border: "2px solid var(--ui-accent-strong, var(--ui-accent))"; borderRadius: "50%" }
+    &:disabled { opacity: "0.5"; cursor: "not-allowed" }
+  }
+
+  .ui-segmented { display: "flex"; width: "fit-content"; maxWidth: "100%"; overflowX: "auto"; padding: "0.2rem"; gap: "0.15rem"; background: "var(--ui-surface-2)"; borderRadius: "calc(var(--ui-radius) + 0.2rem)" }
+  .ui-segmented__item { position: "relative"; cursor: "pointer" }
+  .ui-segmented__input { position: "absolute"; inset: "0"; width: "100%"; height: "100%"; margin: "0"; opacity: "0"; cursor: "inherit" }
+  .ui-segmented__label { display: "flex"; alignItems: "center"; height: "calc(var(--ui-control) - 0.4rem)"; padding: "0 calc(0.8rem * var(--ui-space))"; color: "var(--ui-muted)"; fontSize: "var(--ui-text-size)"; fontWeight: "var(--ui-weight)"; whiteSpace: "nowrap"; borderRadius: "var(--ui-radius)"; transition: "background-color 0.16s, color 0.16s" }
+  .ui-segmented__input:checked + .ui-segmented__label { color: "var(--ui-text)"; background: "var(--ui-bg)"; boxShadow: "var(--ui-shadow)" }
+  .ui-segmented__input:focus-visible + .ui-segmented__label { outline: "2px solid var(--ui-accent-strong, var(--ui-accent))"; outlineOffset: "-2px" }
+  .ui-segmented__input:disabled + .ui-segmented__label { opacity: "0.5"; cursor: "not-allowed" }
+
+  .ui-combobox__box, .ui-date__box, .ui-popover { position: "relative" }
+  .ui-combobox__input { paddingRight: "2.25rem" }
+  .ui-combobox__arrow { position: "absolute"; top: "calc(var(--ui-control) / 2 - 0.5rem)"; right: "0.65rem"; color: "var(--ui-muted)"; pointerEvents: "none" }
+  .ui-popover { display: "inline-block" }
+  .ui-combobox__list, .ui-date__panel, .ui-popover__panel {
+    position: "absolute"; zIndex: "60"; top: "calc(100% + 0.35rem)"; left: "0"; margin: "0"; color: "var(--ui-text)"; background: "var(--ui-elevated)"
+    border: "var(--ui-border-width) solid var(--ui-border)"; borderRadius: "var(--ui-radius-lg)"; boxShadow: "var(--ui-shadow-lg)"
+  }
+  .ui-combobox__list { right: "0"; maxHeight: "16rem"; overflowY: "auto"; padding: "0.3rem"; listStyle: "none" }
+  .ui-combobox__option { display: "flex"; alignItems: "center"; justifyContent: "space-between"; gap: "0.75rem"; padding: "calc(0.45rem * var(--ui-space)) 0.6rem"; borderRadius: "var(--ui-radius)"; cursor: "pointer" }
+  .ui-combobox__option--active, .ui-command__item--active { background: "var(--ui-surface-2)" }
+  .ui-combobox__empty { padding: "0.5rem 0.6rem"; color: "var(--ui-muted)" }
+
+  .ui-tags { display: "flex"; flexWrap: "wrap"; alignItems: "center"; gap: "0.35rem"; height: "auto"; minHeight: "var(--ui-control)"; paddingBlock: "0.3rem"; cursor: "text"; &:focus-within { outline: "2px solid var(--ui-accent-strong, var(--ui-accent))"; outlineOffset: "-1px" } }
+  .ui-tags--disabled { opacity: "0.5" }
+  .ui-tags__input { flex: "1"; minWidth: "6rem"; padding: "0"; color: "inherit"; font: "inherit"; background: "none"; border: "0"; outline: "none" }
+  .ui-tag { display: "inline-flex"; alignItems: "center"; maxWidth: "100%"; padding: "0.1rem 0.2rem 0.1rem 0.5rem"; fontSize: "0.875rem"; background: "var(--ui-surface-2)"; borderRadius: "var(--ui-radius)" }
+  .ui-tag__text { overflow: "hidden"; textOverflow: "ellipsis"; whiteSpace: "nowrap" }
+  .ui-tag__remove { display: "inline-flex"; alignItems: "center"; justifyContent: "center"; width: "1.5rem"; height: "1.5rem"; padding: "0"; color: "var(--ui-muted)"; background: "none"; border: "0"; borderRadius: "var(--ui-radius)"; cursor: "pointer"; &:hover { color: "var(--ui-text)" } }
+
+  .ui-upload { position: "relative"; display: "flex"; flexDirection: "column"; alignItems: "center"; gap: "0.4rem"; padding: "calc(1.5rem * var(--ui-space)) 1rem"; textAlign: "center"; color: "var(--ui-muted)"; border: "1px dashed var(--ui-border-strong)"; borderRadius: "var(--ui-radius-lg)"; cursor: "pointer"; transition: "background-color 0.16s, border-color 0.16s"; &:hover, &:focus-within { color: "var(--ui-text)"; borderColor: "var(--ui-accent-strong, var(--ui-accent))" } }
+  .ui-upload--over { color: "var(--ui-text)"; background: "var(--ui-surface-2)"; borderColor: "var(--ui-accent-strong, var(--ui-accent))"; borderStyle: "solid" }
+  .ui-upload--disabled { opacity: "0.5"; pointerEvents: "none" }
+  .ui-upload__input { position: "absolute"; inset: "0"; width: "100%"; height: "100%"; opacity: "0"; cursor: "inherit" }
+  .ui-files { display: "flex"; flexDirection: "column"; gap: "0.35rem"; margin: "0"; padding: "0"; listStyle: "none" }
+  .ui-files__item { display: "flex"; alignItems: "center"; gap: "0.75rem"; padding: "0.25rem 0.25rem 0.25rem 0.75rem"; background: "var(--ui-surface)"; borderRadius: "var(--ui-radius)" }
+  .ui-files__name { flex: "1"; minWidth: "0"; overflow: "hidden"; textOverflow: "ellipsis"; whiteSpace: "nowrap" }
+  .ui-files__size { color: "var(--ui-muted)"; fontSize: "0.85rem"; fontVariantNumeric: "tabular-nums" }
+
+  .ui-date__trigger { display: "flex"; alignItems: "center"; justifyContent: "space-between"; gap: "0.75rem"; textAlign: "start"; cursor: "pointer" }
+  .ui-date__empty { color: "var(--ui-muted)" }
+  .ui-date__panel { width: "19rem"; maxWidth: "calc(100vw - 2rem)"; padding: "0.75rem" }
+  .ui-date__head { display: "flex"; alignItems: "center"; justifyContent: "space-between"; marginBottom: "0.5rem"; & .ui-close { margin: "0" } }
+  .ui-date__grid { display: "grid"; gridTemplateColumns: "repeat(7, 1fr)"; gap: "0.1rem" }
+  .ui-date__weekday { padding: "0.25rem 0"; textAlign: "center"; color: "var(--ui-muted)"; fontSize: "0.75rem" }
+  .ui-date__day {
+    aspectRatio: "1"; padding: "0"; color: "var(--ui-text)"; font: "inherit"; fontSize: "0.875rem"; fontVariantNumeric: "tabular-nums"; background: "none"; border: "0"; borderRadius: "var(--ui-radius)"; cursor: "pointer"
+    &:hover:not(:disabled) { background: "var(--ui-surface-2)" }
+    &:disabled { opacity: "0.35"; cursor: "not-allowed" }
+    &[aria-pressed="true"] { color: "var(--ui-accent-text)"; background: "var(--ui-accent)" }
+  }
+  .ui-date__day--other { color: "var(--ui-muted)" }
+  .ui-date__day--today { fontWeight: "700"; textDecoration: "underline"; textUnderlineOffset: "0.25em" }
+
+  .ui-popover__panel { width: "max-content"; minWidth: "14rem"; maxWidth: "min(24rem, calc(100vw - 2rem))"; padding: "calc(1rem * var(--ui-space))"; & > :last-child { marginBottom: "0" } }
+  .ui-popover__panel--end { left: "auto"; right: "0" }
+  .ui-popover__title { display: "block"; marginBottom: "0.5rem" }
+
+  .ui-command { alignItems: "flex-start"; paddingTop: "min(12vh, 7rem)" }
+  .ui-command .ui-modal__dialog { position: "relative" }
+  .ui-command .ui-modal__header { position: "absolute"; top: "0.2rem"; right: "0.2rem"; padding: "0" }
+  .ui-command .ui-modal__body { padding: "0" }
+  .ui-command__input { width: "100%"; padding: "1rem 3.25rem 1rem 1.1rem"; color: "var(--ui-text)"; font: "inherit"; fontSize: "1.0625rem"; background: "none"; border: "0"; borderBottom: "var(--ui-border-width) solid var(--ui-border)"; outline: "none" }
+  .ui-command__list { maxHeight: "min(22rem, 50vh)"; overflowY: "auto"; padding: "0.4rem" }
+  .ui-command__group { padding: "0.6rem 0.7rem 0.25rem"; color: "var(--ui-muted)"; fontSize: "0.8125rem"; fontWeight: "var(--ui-weight)" }
+  .ui-command__item { display: "flex"; alignItems: "center"; justifyContent: "space-between"; gap: "1rem"; padding: "calc(0.55rem * var(--ui-space)) 0.7rem"; borderRadius: "var(--ui-radius)"; cursor: "pointer" }
+  .ui-command__hint { color: "var(--ui-muted)"; fontSize: "0.85rem" }
+  .ui-command__empty { margin: "0"; padding: "1.25rem"; textAlign: "center"; color: "var(--ui-muted)" }
+
+  .ui-steps { display: "flex"; flexWrap: "wrap"; gap: "0.75rem 1.5rem"; margin: "0"; padding: "0"; listStyle: "none" }
+  .ui-steps__item { display: "flex"; alignItems: "flex-start"; gap: "0.6rem"; color: "var(--ui-muted)" }
+  .ui-steps__mark { display: "inline-flex"; alignItems: "center"; justifyContent: "center"; width: "1.6rem"; height: "1.6rem"; flexShrink: "0"; fontSize: "0.8125rem"; fontWeight: "var(--ui-weight)"; border: "1.5px solid var(--ui-border-strong)"; borderRadius: "50%" }
+  .ui-steps__item--done .ui-steps__mark { color: "var(--ui-accent-text)"; background: "var(--ui-accent)"; borderColor: "var(--ui-accent)" }
+  .ui-steps__item--now { color: "var(--ui-text)"; & .ui-steps__mark { color: "var(--ui-accent-strong, var(--ui-accent))"; borderColor: "var(--ui-accent-strong, var(--ui-accent))" } }
+  .ui-steps__text { display: "flex"; flexDirection: "column" }
+  .ui-steps__title { fontWeight: "var(--ui-weight)" }
+  .ui-steps__description { color: "var(--ui-muted)"; fontSize: "0.85rem" }
+
+  .ui-timeline { margin: "0"; padding: "0"; listStyle: "none" }
+  .ui-timeline__item { position: "relative"; padding: "0 0 1.4rem 1.6rem"
+    &::before { content: "''"; position: "absolute"; left: "0"; top: "0.42rem"; width: "0.7rem"; height: "0.7rem"; background: "var(--ui-tone)"; borderRadius: "50%" }
+    &::after { content: "''"; position: "absolute"; left: "calc(0.35rem - 0.5px)"; top: "1.4rem"; bottom: "-0.15rem"; width: "1px"; background: "var(--ui-border)" }
+    &:last-child { paddingBottom: "0" }
+    &:last-child::after { display: "none" }
+  }
+  .ui-timeline__head { display: "flex"; flexWrap: "wrap"; alignItems: "baseline"; gap: "0.1rem 0.75rem" }
+  .ui-timeline__time { color: "var(--ui-muted)"; fontSize: "0.85rem" }
+  .ui-timeline__text { margin: "0.2rem 0 0" }
+
+  .ui-stat { display: "flex"; flexDirection: "column"; gap: "0.2rem" }
+  .ui-stat__label { color: "var(--ui-muted)"; fontSize: "0.9rem" }
+  .ui-stat__value { fontSize: "1.75rem"; fontWeight: "var(--ui-heading-weight)"; lineHeight: "1.15"; fontVariantNumeric: "tabular-nums"; letterSpacing: "-0.02em" }
+  .ui-stat__foot { display: "flex"; flexWrap: "wrap"; gap: "0 0.5rem"; color: "var(--ui-muted)"; fontSize: "0.85rem" }
+  .ui-stat__change { fontWeight: "var(--ui-weight)" }
+  .ui-stat__change--up { color: "var(--ui-success)" }
+  .ui-stat__change--down { color: "var(--ui-danger)" }
+
+  .ui-virtual { position: "relative"; overflowY: "auto"; contain: "strict"; border: "var(--ui-border-width) solid var(--ui-border)"; borderRadius: "var(--ui-radius-lg)" }
+  .ui-virtual__space { position: "relative" }
+  .ui-virtual__row { position: "absolute"; top: "0"; left: "0"; right: "0"; display: "flex"; alignItems: "center"; gap: "0.75rem"; padding: "0 0.9rem"; overflow: "hidden"; borderBottom: "var(--ui-border-width) solid var(--ui-border)" }
+
   @media (forced-colors: active) {
-    .ui-toggle__thumb, .ui-choice__input:checked, .ui-progress__bar, .ui-badge::before { forcedColorAdjust: "none" }
+    .ui-toggle__thumb, .ui-choice__input:checked, .ui-progress__bar, .ui-badge::before, .ui-segmented__input:checked + .ui-segmented__label, .ui-date__day[aria-pressed="true"], .ui-steps__item--done .ui-steps__mark, .ui-timeline__item::before { forcedColorAdjust: "none" }
   }
   reducedMotion {
     .ui-spinner { animationDuration: "2s" }
     .ui-skeleton, .ui-progress--indeterminate .ui-progress__bar, .ui-toast { animation: "none" }
-    .ui-modal, .ui-modal__dialog, .ui-progress__bar, .ui-toggle__thumb, .ui-toggle__track, .ui-tooltip__bubble, .ui-accordion__summary::before { transition: "none" }
+    .ui-modal, .ui-modal__dialog, .ui-progress__bar, .ui-toggle__thumb, .ui-toggle__track, .ui-tooltip__bubble, .ui-accordion__summary::before, .ui-segmented__label, .ui-upload { transition: "none" }
   }
 }

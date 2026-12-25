@@ -1,5 +1,5 @@
 import {
-  Arg, Attr, AwaitNode, CatchBranch, ComponentDecl, ElementNode, Expr, ForNode, FunctionDecl, IfNode, ImportDecl, Inject, MatchCases,
+  Arg, Attr, AwaitNode, CatchBranch, ComponentDecl, ElementNode, Expr, ForNode, FunctionDecl, IfNode, ImportDecl, ImportSpecifier, Inject, MatchCases,
   Node, Param, Provide, SinthFile, Stmt, Transition, TryNode, TypeDecl, TypeRef, VarDecl,
 } from "./ast";
 import { DiagnosticBag, levenshtein, Loc, mangleName, SinthError, suggest } from "./diagnostics";
@@ -18,6 +18,25 @@ export interface ComponentSig {
   name: string;
   params: Param[];
   customTag?: string;
+  slots?: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+function slotValues(body: Node[]): Map<string, Set<string>> {
+  const found = new Map<string, Set<string>>();
+  const visit = (part: unknown): void => {
+    if (Array.isArray(part)) part.forEach(visit);
+    else if (typeof part === "object" && part !== null) {
+      const node = part as Extract<Node, { k: "slot" }>;
+      if (node.k === "slot" && typeof node.name === "string") {
+        const names = found.get(node.name) ?? new Set<string>();
+        found.set(node.name, names);
+        for (const v of node.values ?? []) names.add(v.name);
+      }
+      for (const [key, value] of Object.entries(part)) if (key !== "loc" && key !== "type") visit(value);
+    }
+  };
+  visit(body);
+  return found;
 }
 
 export interface FunctionSig {
@@ -205,7 +224,7 @@ function sameKind(a: TypeRef, b: TypeRef): boolean {
 export function collectExports(file: SinthFile): ModuleExports {
   const exports: ModuleExports = { components: new Map(), functions: new Map(), vars: new Map(), types: new Map(file.types.map(t => [t.name, t])) };
   for (const c of file.components) {
-    if (c.exported) exports.components.set(c.name, { name: c.name, params: c.params, customTag: c.customTag });
+    if (c.exported) exports.components.set(c.name, { name: c.name, params: c.params, customTag: c.customTag, slots: slotValues(c.body) });
   }
   for (const f of file.functions) {
     exports.functions.set(f.name, functionSig(f));
@@ -404,7 +423,7 @@ class ModuleCompiler {
     for (const ext of file.externs) this.moduleScope.define(ext.name, { kind: "global", js: ext.name });
     for (const p of file.params ?? []) this.moduleScope.define(p, { kind: "const", js: p, type: T("str") });
     if (file.server) this.moduleScope.define("data", { kind: "const", js: "data", type: T("any") });
-    for (const c of file.components) this.defineComponent(this.moduleScope, c.name, c.name, { name: c.name, params: c.params, customTag: c.customTag }, `${file.path}#${c.name}`, c.loc);
+    for (const c of file.components) this.defineComponent(this.moduleScope, c.name, c.name, { name: c.name, params: c.params, customTag: c.customTag, slots: slotValues(c.body) }, `${file.path}#${c.name}`, c.loc);
     for (const f of file.functions) {
       this.moduleScope.define(f.name, { kind: "function", js: f.name, fn: functionSig(f), deps: `$$d_${f.name}`, loc: f.loc });
     }
@@ -506,7 +525,7 @@ class ModuleCompiler {
     for (const s of file.program ?? []) if (s.k === "var") names.add(s.decl.name);
     if (known) for (const [name, binding] of known) if (!names.has(name) && !this.moduleScope.has(name)) this.moduleScope.define(name, binding);
     for (const [name, js] of PROGRAM_GLOBALS) if (!names.has(name) && !this.moduleScope.has(name)) this.moduleScope.define(name, { kind: "const", js });
-    for (const c of file.components) this.defineComponent(this.moduleScope, c.name, c.name, { name: c.name, params: c.params }, `${file.path}#${c.name}`, c.loc);
+    for (const c of file.components) this.defineComponent(this.moduleScope, c.name, c.name, { name: c.name, params: c.params, slots: slotValues(c.body) }, `${file.path}#${c.name}`, c.loc);
     const keep = (name: string, js = `$$known.${name}`): void => {
       const b = this.moduleScope.lookup(name);
       if (!known || !b) return;
@@ -855,8 +874,9 @@ class ModuleCompiler {
     const rootHook = (roots: string[]): string => {
       const out: string[] = [];
       if (roots[0]) out.push(`if ($$a) $$a(${roots[0]});`);
-      if (varEntries.length && roots.length) {
-        out.push(this.cssVars(roots.join(", "), varEntries, scope));
+      const present = roots.filter(Boolean);
+      if (varEntries.length && present.length) {
+        out.push(this.cssVars(present.join(", "), varEntries, scope));
       }
       return out.join("\n");
     };
@@ -958,7 +978,9 @@ class ModuleCompiler {
       case "slot": {
         if (!ctx.slotsVar) this.fail("E0310", "'$slot' can only be used inside a component", node.loc);
         const fb = node.fallback.length ? `, ($$f) => {\n${indent(this.genNodes(node.fallback, "$$f", ctx))}\n}` : "";
-        return `$$.slot(${parent}, ${ctx.slotsVar}, ${JSON.stringify(node.name)}${fb});`;
+        const given = (node.values ?? []).map(v => ({ name: JSON.stringify(v.name), ...this.givenValue(v.value, ctx.scope) }));
+        const values = given.length ? `${fb ? "" : ", undefined"}, { ${given.map(v => `get ${v.name}() { return ${v.js}; }`).join(", ")}, $$d: { ${given.map(v => `${v.name}: ${v.deps}`).join(", ")} } }` : "";
+        return `$$.slot(${parent}, ${ctx.slotsVar}, ${JSON.stringify(node.name)}${fb}${values});`;
       }
       case "stmt":
             return this.stmt(node.stmt, ctx.scope);
@@ -1123,6 +1145,7 @@ class ModuleCompiler {
       this.fail("E0301", `Unknown component '${node.name}'`, node.loc, s ? `Did you mean '${s}'?` : "Import it, e.g. import { " + node.name + " } from \"./components/" + node.name + ".sinth\"");
     }
     this.hintLibraryName(node);
+    if (node.takes) this.fail("E0317", `'${node.name}' is an element and gives no values`, node.takes[0].loc, "'with' takes values from a component that writes $slot(name: value)");
     if (node.slots.length) this.fail("E0311", "slot(...) fills can only be used inside components that declare $slot", node.slots[0].loc);
     if (!this.isStaticNode(node, ctx)) this.checkVoidChildren(node, ctx, true);
 
@@ -1284,6 +1307,15 @@ class ModuleCompiler {
     return `${containsAwait(stmts) ? "async " : ""}(e) => {\n${indent(body)}\n}`;
   }
 
+  private isFunctionValue(value: Expr, scope: Scope): boolean {
+    return value.k === "arrow" || (value.k === "id" && this.isSinthFunction(scope.lookup(value.name)));
+  }
+
+  private givenValue(value: Expr, scope: Scope): { js: string; deps: string } {
+    const { js, deps } = this.effectExpr(value, scope);
+    return { js, deps: this.isFunctionValue(value, scope) ? "1" : deps };
+  }
+
   private genComponentUse(node: ElementNode, b: Binding, parent: string, ctx: RenderCtx, roots?: string[]): string {
     const sig = b.comp as ComponentSig;
     if (b.ref) this.uses.add(b.ref);
@@ -1314,9 +1346,8 @@ class ModuleCompiler {
       }
       const value: Expr = a.value ?? { k: "lit", value: true, loc: a.loc };
       if (param.type) this.checkAssignable(param.type, value, scope, a.loc, `parameter '${param.name}' of '${node.name}'`);
-      const { js, deps } = this.effectExpr(value, scope);
-      const isFunction = value.k === "arrow" || (value.k === "id" && this.isSinthFunction(scope.lookup(value.name)));
-      if (isFunction || deps !== "1") propDeps.push(`${JSON.stringify(param.name)}: ${isFunction ? "1" : deps}`);
+      const { js, deps } = this.givenValue(value, scope);
+      if (deps !== "1" || this.isFunctionValue(value, scope)) propDeps.push(`${JSON.stringify(param.name)}: ${deps}`);
       if (param.bindable && (value.k === "id" || value.k === "member" || value.k === "index")) {
         const write = this.body(null, () => this.write(value, "=", "$$v", scope, a.loc));
         props.push(`get ${JSON.stringify(param.name)}() { return ${js}; }, set ${JSON.stringify(param.name)}($$v) { ${write}; }`);
@@ -1330,8 +1361,22 @@ class ModuleCompiler {
       }
     }
     const slotEntries: string[] = [];
-    if (node.children.length) slotEntries.push(`default: ($$f) => {\n${indent(this.genNodes(node.children, "$$f", { ...ctx, svg: false }))}\n}`);
-    for (const sf of node.slots) slotEntries.push(`${JSON.stringify(sf.name)}: ($$f) => {\n${indent(this.genNodes(sf.children, "$$f", ctx))}\n}`);
+    const fill = (name: string, children: Node[], takes: ImportSpecifier[] | undefined, inner: RenderCtx): void => {
+      const box = takes ? this.id("q") : "";
+      const own = takes ? new Scope(inner.scope, "loop") : inner.scope;
+      const known = sig.slots?.get(name);
+      for (const t of takes ?? []) {
+        if (sig.slots && !known?.has(t.name)) {
+          const near = suggest(t.name, known ?? []);
+          this.fail("E0317", `'${node.name}' gives no '${t.name}' to ${name === "default" ? "its content" : `the slot '${name}'`}`, t.loc, near ? `Did you mean '${near}'?` : known?.size ? `It gives: ${[...known].join(", ")}` : `In the component, write $slot(${name === "default" ? "" : `name: "${name}", `}${t.name}: ...)`);
+        }
+        this.checkDuplicate(own, t.alias, t.loc);
+        own.define(t.alias, { kind: "loop", js: `${box}.${t.name}`, deps: `$$.d(${box}, ${JSON.stringify(t.name)})`, loc: t.loc });
+      }
+      slotEntries.push(`${name === "default" ? name : JSON.stringify(name)}: ($$f${box && `, ${box}`}) => {\n${indent(this.genNodes(children, "$$f", { ...inner, scope: own }))}\n}`);
+    };
+    if (node.children.length) fill("default", node.children, node.takes, { ...ctx, svg: false });
+    for (const sf of node.slots) fill(sf.name, sf.children, sf.takes, ctx);
     let ft = "";
     if (fallthrough.length) {
       const fv = "$$t";
@@ -1348,18 +1393,15 @@ class ModuleCompiler {
       for (const a of fallthrough) if (a.value === null && !a.handler) lines.push(`${fv}.setAttribute(${JSON.stringify(attrNameToHtml(a.name))}, ${JSON.stringify(attrText(attrNameToHtml(a.name), true) ?? "")});`);
       ft = `, (${fv}) => {\n${indent(lines.join("\n"))}\n}`;
     }
-    if (b.lazy && roots && ctx.rootHook) {
+    if (roots) {
       const root = this.id("t");
-      const hook = ctx.rootHook([root]);
-      if (hook) ft = `, (${root}) => {\n${indent([ft && `(${ft.slice(2)})(${root});`, hook].filter(Boolean).join("\n"))}\n}`;
+      const hook = ctx.rootHook?.(roots.length ? ["", root] : [root]);
+      if (hook && !ft && hook === `if ($$a) $$a(${root});`) ft = ", $$a";
+      else if (hook) ft = `, (${root}) => {\n${indent([ft && `(${ft.slice(2)})(${root});`, hook].filter(Boolean).join("\n"))}\n}`;
+      roots.push("");
     }
     if (sig.params.length && !node.attrs.some(a => a.name === "...")) props.push(`$$d: {${propDeps.length ? ` ${propDeps.join(", ")} ` : ""}}`);
     const call = `$$.component(${parent}, ${b.js}, { ${props.join(", ")} }, { ${slotEntries.join(", ")} }${ft});`;
-    if (roots && !b.lazy) {
-      const v = this.id("c");
-      roots.push(v);
-      return `const ${v} = ${call}`;
-    }
     return call;
   }
 

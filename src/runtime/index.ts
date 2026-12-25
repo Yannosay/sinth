@@ -48,7 +48,7 @@ export interface Props {
   [name: string]: unknown;
 }
 
-export type Slots = Record<string, Render | undefined>;
+export type Slots = Record<string, ((parent: ParentNode, values?: Props) => void) | undefined>;
 export type Component = (parent: ParentNode, props: Props, slots: Slots, fallthrough?: (el: Element) => void) => void;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -68,6 +68,7 @@ let devMode = false;
 let handling = 0;
 let scheduled = false;
 let updating = false;
+let uncached = false;
 let evaluating = false;
 let walking = false;
 let everything = false;
@@ -321,6 +322,16 @@ export function own<T>(value: T): T {
 }
 
 export function fresh<T>(get: () => T): T {
+  const outer = uncached;
+  uncached = true;
+  try {
+    return get();
+  } finally {
+    uncached = outer;
+  }
+}
+
+function detached<T>(get: () => T): T {
   const outer = evaluating;
   evaluating = false;
   try {
@@ -351,7 +362,7 @@ export function computed<T>(get: () => T, deps: Deps): (direct?: 1) => T {
   let version = -1;
   let value: T;
   return direct => {
-    if (direct || !evaluating) return get();
+    if (direct || !evaluating || uncached) return get();
     if (sources === undefined) sources = sourcesOf(deps);
     if (!sources) return get();
     let v = 0;
@@ -1128,9 +1139,9 @@ export function lazy(load: () => Promise<unknown>, name: string): Component {
   };
 }
 
-export function slot(parent: ParentNode, slots: Slots, name: string, fallback?: Render): void {
+export function slot(parent: ParentNode, slots: Slots, name: string, fallback?: Render, values?: Props): void {
   const fill = slots[name];
-  if (fill) fill(parent);
+  if (fill) fill(parent, values);
   else if (fallback) fallback(parent);
 }
 
@@ -1218,7 +1229,7 @@ export function wait(
     });
     let result: unknown;
     try {
-      result = fresh(load);
+      result = detached(load);
     } catch (err) {
       reject(err);
       return;
@@ -1323,7 +1334,7 @@ export function watch(get: Getter, fn: (value: unknown, previous: unknown) => un
     const prev = lastValue;
     last = snap;
     lastValue = value;
-    settle(fresh(() => fn(value, prev)));
+    settle(detached(() => fn(value, prev)));
   }, deps);
 }
 

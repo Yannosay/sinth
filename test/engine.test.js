@@ -117,3 +117,19 @@ Main { Box Box(open: n > 5) }`);
   assert.equal(free.textContent, "yes");
   assert.equal(fixed.textContent, "no");
 });
+
+test("a computed that calls foreign code can be passed on without endless updates", async t => {
+  const warnings = [];
+  t.mock.method(console, "warn", m => warnings.push(String(m)));
+  const { $, flush } = await run(`var num n = 1
+computed num day = foreign(n)
+computed num[] days = list(day)
+function foreign(num x) -> num { const info = new Intl.Locale("de") return (info.getWeekInfo?.() ?? { firstDay: 1 }).firstDay * 0 + x }
+function list(num from) -> num[] { return range(from, from + 3) }
+Main { P { days.join() } Button(onClick: n += 1) { "x" } }`);
+  assert.equal($("p").textContent, "1,2,3");
+  $("button").click();
+  await flush();
+  assert.equal($("p").textContent, "2,3,4");
+  assert.deepEqual(warnings, []);
+});
