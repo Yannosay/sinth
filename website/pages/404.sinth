@@ -1,22 +1,37 @@
 import { Button } from "sinth:ui"
+import { CodeBlock } from "../components/Code.sinth"
+import { CopyButton } from "../components/Copy.sinth"
 import { Layout } from "../components/Layout.sinth"
-import { PageIntro } from "../components/PageIntro.sinth"
+import code from "../content/not-found.ts?build"
 
 title = "Page not found | Sinth"
 robots = "noindex"
 fav = "/favicon.png"
 themeColor = "#181320"
 
+function goBack() {
+  if history.length > 1 { history.back() } else { sinth.navigate("/") }
+}
+
 Layout {
   Div(class: "missing") {
-    PageIntro(title: "This page does not exist") { "The address may have a typo, or the page has moved. The search in the header looks through all of the documentation." }
-    Div {
-      Button(href: "/docs", size: "lg") { "Go to the documentation" }
+    Heading(level: 1, class: "visually-hidden") { "404 - Page not found" }
+    Div(class: "missing__code") {
+      CodeBlock(html: code.html, label: "The error as Sinth code")
+      Div(class: "missing__copy") { CopyButton(text: code.text, name: "Copy the code") }
+    }
+    Paragraph { "The address may have a typo, or the page has moved." }
+    Div(class: "missing__actions") {
+      Button(size: "lg", onClick: goBack()) { "Go back" }
+      Button(href: "/docs", size: "lg", variant: "secondary") { "Documentation" }
       Button(href: "/", size: "lg", variant: "secondary") { "Home" }
     }
   }
 }
 
 style {
-  .missing { maxWidth: "calc(var(--page) + 4rem)"; margin: "0 auto"; padding: "clamp(4rem, 12vh, 8rem) 2rem"; & > div { display: "flex"; flexWrap: "wrap"; gap: "0.7rem"; marginTop: "1.75rem" } }
+  .missing { display: "flex"; flexDirection: "column"; justifyContent: "center"; gap: "1.75rem"; maxWidth: "38rem"; minHeight: "min(70vh, 44rem)"; margin: "0 auto"; padding: "4rem 1.25rem" }
+  .missing__code { position: "relative"; overflow: "hidden"; border: "1px solid var(--line)"; borderRadius: "14px"; & pre { padding: "1.6rem 1.75rem"; fontSize: "clamp(0.92rem, 3.6vw, 1.15rem)" } }
+  .missing__copy { position: "absolute"; top: "0.7rem"; right: "0.7rem" }
+  .missing__actions { display: "flex"; flexWrap: "wrap"; gap: "0.7rem" }
 }
