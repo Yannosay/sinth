@@ -354,6 +354,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
     if (cfg.router && cfg.pageTransition !== "none") lines.push(`import { animatePages } from "sinth-router";`, `animatePages(${JSON.stringify(cfg.pageTransition)});`);
     else if (cfg.router) lines.push(`import "sinth-router";`);
     if (c.interactive) {
+      for (const f of project.lazyFiles(c.graph)) if (project.compile(f).css) lines.push(`import ${JSON.stringify("sinth-css:" + f)};`);
       lines.push(`import * as page from ${JSON.stringify(c.page.file)};`);
       lines.push(`import { boot } from "sinth-runtime";`);
       lines.push(`boot({ render: page.render, state: page.state, restore: page.restore, dev: ${project.dev} });`);
@@ -405,7 +406,9 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
     const contents = made.kind === "text" ? Buffer.from(made.value) : made.kind === "bytes" ? Buffer.from(made.value, "base64") : Buffer.from(JSON.stringify(made.kind === "json" ? made.value : null, null, 2) + "\n");
     files.set(name, { path: path.join(cfg.outDir, name), contents });
   }
+  const pageCss = new Set(Object.values(result.metafile.outputs).flatMap(o => (o.entryPoint?.startsWith("sinth-entry:") && o.cssBundle ? [path.resolve(project.root, o.cssBundle)] : [])));
   for (const f of result.outputFiles) {
+    if (f.path.endsWith(".css") && !pageCss.has(path.resolve(f.path))) continue;
     files.set(path.relative(cfg.outDir, f.path).replace(/\\/g, "/"), { path: f.path, contents: f.contents });
   }
   const uiCss = libraryCss.get(cssModuleId(project, UI_LIBRARY_PATH));

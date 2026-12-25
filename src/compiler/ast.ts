@@ -6,6 +6,40 @@ export interface TypeRef {
   base: BaseType;
   array: number;
   nullable: boolean;
+  name?: string;
+}
+
+export interface TypeField {
+  name: string;
+  type: TypeRef;
+  loc: Loc;
+}
+
+export interface TypeDecl {
+  name: string;
+  fields?: TypeField[];
+  values?: (string | number)[];
+  loc: Loc;
+}
+
+export interface MatchCases {
+  subject: Expr;
+  values: Expr[];
+  complete: boolean;
+  loc: Loc;
+}
+
+export interface Provide {
+  name: string;
+  value: Expr;
+  loc: Loc;
+}
+
+export interface Inject {
+  name: string;
+  type?: TypeRef;
+  fallback?: Expr;
+  loc: Loc;
 }
 
 export type LiteralValue = string | number | boolean | null;
@@ -20,7 +54,7 @@ export type Expr =
   | { k: "new"; callee: Expr; args: Arg[]; loc: Loc }
   | { k: "unary"; op: "!" | "-" | "+" | "~" | "typeof" | "await" | "delete"; arg: Expr; loc: Loc }
   | { k: "binary"; op: BinaryOp; left: Expr; right: Expr; loc: Loc }
-  | { k: "cond"; test: Expr; then: Expr; else: Expr; loc: Loc }
+  | { k: "cond"; test: Expr; then: Expr; else: Expr; cases?: MatchCases; loc: Loc }
   | { k: "assign"; op: AssignOp; target: Expr; value: Expr; loc: Loc }
   | { k: "update"; op: "++"; prefix: boolean; target: Expr; loc: Loc }
   | { k: "array"; items: ArrayItem[]; loc: Loc }
@@ -78,7 +112,7 @@ export interface VarDecl {
 export type Stmt =
   | { k: "expr"; expr: Expr; loc: Loc }
   | { k: "var"; decl: VarDecl; loc: Loc }
-  | { k: "if"; test: Expr; then: Stmt[]; else?: Stmt[]; loc: Loc }
+  | { k: "if"; test: Expr; then: Stmt[]; else?: Stmt[]; cases?: MatchCases; loc: Loc }
   | { k: "for"; names: string[]; iter: Expr; filter?: Expr; body: Stmt[]; loc: Loc }
   | { k: "while"; test: Expr; body: Stmt[]; loc: Loc }
   | { k: "try"; body: Stmt[]; param?: string; handler?: Stmt[]; finalizer?: Stmt[]; loc: Loc }
@@ -100,6 +134,8 @@ export type Node =
   | { k: "text"; expr: Expr; loc: Loc }
   | IfNode
   | ForNode
+  | TryNode
+  | AwaitNode
   | { k: "slot"; name: string; fallback: Node[]; loc: Loc }
   | { k: "stmt"; stmt: Stmt; loc: Loc }
   | { k: "var"; decl: VarDecl; loc: Loc };
@@ -136,9 +172,33 @@ export interface IfBranch {
   loc: Loc;
 }
 
+export interface CatchBranch {
+  name?: string;
+  retry?: string;
+  body: Node[];
+}
+
+export interface TryNode {
+  k: "try";
+  body: Node[];
+  handler: CatchBranch;
+  loc: Loc;
+}
+
+export interface AwaitNode {
+  k: "await";
+  value: Expr;
+  pending: Node[];
+  name?: string;
+  body: Node[];
+  handler?: CatchBranch;
+  loc: Loc;
+}
+
 export interface IfNode {
   k: "if";
   branches: IfBranch[];
+  cases?: MatchCases;
   persist: boolean;
   delay?: Expr;
   transition?: Transition;
@@ -202,6 +262,8 @@ export interface ComponentDecl {
   scripts: ScriptBlock[];
   lifecycle: Lifecycle[];
   watchers: Watcher[];
+  provides: Provide[];
+  injects: Inject[];
   customTag?: string;
   exported: boolean;
   file: string;
@@ -224,6 +286,7 @@ export interface ImportDecl {
   named: ImportSpecifier[];
   attrs: Record<string, string | boolean>;
   sideEffect: boolean;
+  lazy?: boolean;
   loc: Loc;
 }
 
@@ -244,6 +307,10 @@ export interface SinthFile {
   imports: ImportDecl[];
   meta: MetaEntry[];
   externs: { name: string; loc: Loc }[];
+  types: TypeDecl[];
+  typeRefs: { ref: TypeRef; loc: Loc }[];
+  provides: Provide[];
+  injects: Inject[];
   vars: VarDecl[];
   functions: FunctionDecl[];
   components: ComponentDecl[];

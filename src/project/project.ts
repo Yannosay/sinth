@@ -452,6 +452,12 @@ export class Project {
     return order;
   }
 
+  lazyFiles(graph: string[]): string[] {
+    const files = new Set<string>();
+    for (const f of graph) for (const imp of this.resolveImports(this.getFile(f))) if (imp.decl.lazy && imp.kind === "sinth") for (const later of this.moduleGraph(imp.specifier)) files.add(later);
+    return [...files];
+  }
+
   compilePage(page: PageInfo): CompiledPage {
     let module = this.compile(page.file);
     const graph = this.moduleGraph(page.file);

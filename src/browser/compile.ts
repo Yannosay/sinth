@@ -170,7 +170,7 @@ export function compileFiles(files: Record<string, string>, options: CompileFile
     const file = getFile(id);
     const imports = resolveImports(file);
     for (const imp of imports) if (imp.kind === "sinth") compile(imp.specifier, [...stack, id]);
-    const out = compileModule(file, imports, { runtime: "sinth-runtime", dev: !!options.dev, persistPrefix: "sinth:" + id.replace(/^\//, "").replace(/\.sinth$/, "") });
+    const out = compileModule(file, imports, { runtime: "sinth-runtime", dev: !!options.dev, lazy: false, persistPrefix: "sinth:" + id.replace(/^\//, "").replace(/\.sinth$/, "") });
     compiled.set(id, out);
     order.push(id);
     return out;

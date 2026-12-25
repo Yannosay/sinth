@@ -29,6 +29,12 @@ interface Owner {
   disposed: boolean;
   paused: boolean;
   caught?: (err: unknown) => void;
+  provided?: Map<string, Provided>;
+}
+
+interface Provided {
+  get: Getter;
+  deps: Deps;
 }
 
 export interface LoopContext extends Source {
@@ -53,6 +59,7 @@ const BLOCKED_URL = /^(javascript:|vbscript:|data:(?!image\/(png|gif|jpe?g|webp|
 const URL_NOISE = /[\u0000- \u007f]/g;
 
 const MAX_PASSES = 50;
+const MAX_LAZY_ROUNDS = 10;
 let rootOwner: Owner = createOwner(null);
 const moduleOwner: Owner = createOwner(null);
 let current: Owner = rootOwner;
@@ -1090,10 +1097,167 @@ export function component(parent: ParentNode, comp: Component, props: Props, slo
   return n as Element | null;
 }
 
+let arriving: Promise<unknown>[] | undefined;
+let discarding = false;
+
+export function lazy(load: () => Promise<unknown>, name: string): Component {
+  let ready: Component | undefined;
+  let pending: Promise<Component> | undefined;
+  const get = (): Promise<Component> => pending ??= load().then(
+    module => (ready = (module as Record<string, Component>)[name]),
+    (err: unknown) => {
+      pending = undefined;
+      throw err;
+    },
+  );
+  return (parent, props, slots, fallthrough) => {
+    if (ready) {
+      ready(parent, props, slots, fallthrough);
+      return;
+    }
+    const [, end] = makeRange(parent, "lazy");
+    const owner = current;
+    const loading = get();
+    arriving?.push(loading);
+    loading.then(comp => {
+      if (owner.disposed) return;
+      end.parentNode?.insertBefore(renderInto(owner, frag => comp(frag, props, slots, fallthrough)), end);
+    }).catch((err: unknown) => {
+      if (!owner.disposed) fail(err, owner);
+    });
+  };
+}
+
 export function slot(parent: ParentNode, slots: Slots, name: string, fallback?: Render): void {
   const fill = slots[name];
   if (fill) fill(parent);
   else if (fallback) fallback(parent);
+}
+
+export function provide(name: string, get: Getter, deps: Deps = 0): void {
+  (current.provided ??= new Map<string, Provided>()).set(name, { get, deps });
+}
+
+export function inject(name: string, fallback?: Getter, deps: Deps = 0): Provided {
+  for (let owner: Owner | null = current; owner; owner = owner.parent) {
+    const found = owner.provided?.get(name);
+    if (found) return found;
+  }
+  if (fallback) return { get: fallback, deps };
+  throw new Error(`'${name}' is not provided by any component or page above. Add: provide ${name} = ..., or give it a default: inject ${name} = ...`);
+}
+
+type CatchRender = (parent: ParentNode, box: LoopContext, retry: () => void) => void;
+
+interface Region {
+  show(render: Render, caught?: (err: unknown) => void): void;
+}
+
+function region(parent: ParentNode, label: string): Region {
+  const [start, end] = makeRange(parent, label);
+  const host = current;
+  let shown: Owner | null = null;
+  const show = (render: Render, caught?: (err: unknown) => void): void => {
+    if (host.disposed) return;
+    if (shown) disposeOwner(shown);
+    clearRange(start, end);
+    const owner = shown = createOwner(host);
+    let rendering = true;
+    let problem: { err: unknown } | undefined;
+    if (caught) {
+      owner.caught = err => {
+        if (devMode) console.warn("[sinth] Caught by a catch block:", err);
+        if (rendering) problem ??= { err };
+        else if (shown === owner) caught(err);
+      };
+    }
+    let frag: DocumentFragment | undefined;
+    try {
+      frag = renderInto(owner, render);
+    } catch (err) {
+      fail(err, owner);
+    }
+    rendering = false;
+    if (problem && caught) caught(problem.err);
+    else if (frag && shown === owner) end.parentNode?.insertBefore(frag, end);
+  };
+  return { show };
+}
+
+export function attempt(parent: ParentNode, body: Render, handler: CatchRender): void {
+  const { show } = region(parent, "try");
+  const start = (): void => show(body, err => show(frag => handler(frag, entry(err, 0, 0), start)));
+  start();
+}
+
+export function wait(
+  parent: ParentNode,
+  inputs: () => unknown[],
+  load: Getter,
+  deps: Deps,
+  pending: Render | null,
+  done: (parent: ParentNode, box: LoopContext) => void,
+  failed: CatchRender | null,
+): void {
+  const { show } = region(parent, "await");
+  const owner = current;
+  let latest = 0;
+  let last: unknown[] | undefined;
+  const start = (): void => {
+    const id = ++latest;
+    const settled = (render: () => void): void => {
+      if (id === latest && !owner.disposed) render();
+    };
+    const succeed = (value: unknown): void => settled(() => show(frag => done(frag, entry(value, 0, 0))));
+    const reject = (err: unknown): void => settled(() => {
+      if (failed) show(frag => failed(frag, entry(err, 0, 0), start));
+      else {
+        show(() => undefined);
+        fail(err, owner);
+      }
+    });
+    let result: unknown;
+    try {
+      result = fresh(load);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    if (result === null || typeof (result as Promise<unknown> | undefined)?.then !== "function") {
+      succeed(result);
+      return;
+    }
+    show(pending ?? (() => undefined));
+    (result as Promise<unknown>).then(succeed, reject);
+  };
+  effect(() => {
+    const next = inputs();
+    if (last && last.length === next.length && next.every((value, i) => Object.is(value, last?.[i]))) return;
+    last = next;
+    start();
+  }, deps);
+}
+
+export function portal(parent: ParentNode, to: Getter | null, render: Render): void {
+  parent.appendChild(document.createComment(devMode ? "portal" : ""));
+  const owner = createOwner(current);
+  const start = document.createComment("");
+  const end = document.createComment("");
+  const frag = renderInto(owner, render);
+  frag.prepend(start);
+  frag.append(end);
+  owner.cleanups.push(() => {
+    clearRange(start, end);
+    start.remove();
+    end.remove();
+  });
+  queueMicrotask(() => {
+    if (owner.disposed) return;
+    const wanted = to?.();
+    const target = typeof wanted === "string" ? document.querySelector(wanted) : wanted;
+    if (to && !(target instanceof Element)) console.error(`[sinth] Portal found no element for ${String(wanted)}; its content was added to the end of the page`);
+    (target instanceof Element ? target : document.body).appendChild(frag);
+  });
 }
 
 export function onMount(fn: () => unknown): void {
@@ -1122,7 +1286,9 @@ export function onMount(fn: () => unknown): void {
 }
 
 export function onDestroy(fn: Cleanup): void {
-  current.cleanups.push(fn);
+  current.cleanups.push(() => {
+    if (!discarding) fn();
+  });
 }
 
 function collections(_key: string, value: unknown): unknown {
@@ -1389,12 +1555,36 @@ export function boot(page: PageModule): void {
   g.sinthRender = update;
   g.sinth = { update, schedule };
   const start = (): void => {
-    let app = undefined as unknown as MountedApp;
-    keepingEdits(document.body, () => { app = mount(document.body, page.render); });
+    let left = false;
+    let app: Owner | undefined;
+    const show = (rounds: number): void => {
+      if (left) return;
+      const waiting: Promise<unknown>[] = [];
+      arriving = rounds > 0 ? waiting : undefined;
+      const owner = createOwner(rootOwner);
+      let frag: DocumentFragment;
+      try {
+        frag = renderInto(owner, page.render);
+      } finally {
+        arriving = undefined;
+      }
+      if (!waiting.length) {
+        app = owner;
+        keepingEdits(document.body, () => document.body.replaceChildren(frag));
+        return;
+      }
+      discarding = true;
+      disposeOwner(owner);
+      discarding = false;
+      Promise.all(waiting).then(() => show(rounds - 1), () => show(0));
+    };
+    show(MAX_LAZY_ROUNDS);
     g.__sinth_app__ = {
       dispose: (keepState = true) => {
+        left = true;
         if (keepState && page.state) g.__sinth_hmr_state__ = page.state();
-        app.dispose();
+        if (app) disposeOwner(app);
+        document.body.replaceChildren();
         rootOwner = createOwner(null);
         current = rootOwner;
       },

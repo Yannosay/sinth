@@ -1,6 +1,6 @@
 import {
-  Arg, Attr, ComponentDecl, ElementNode, Expr, ForNode, FunctionDecl, IfNode, ImportDecl, Node, Param, SinthFile, Stmt,
-  Transition, TypeRef, VarDecl,
+  Arg, Attr, AwaitNode, CatchBranch, ComponentDecl, ElementNode, Expr, ForNode, FunctionDecl, IfNode, ImportDecl, Inject, MatchCases,
+  Node, Param, Provide, SinthFile, Stmt, Transition, TryNode, TypeDecl, TypeRef, VarDecl,
 } from "./ast";
 import { DiagnosticBag, levenshtein, Loc, mangleName, SinthError, suggest } from "./diagnostics";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, SPECIAL_ELEMENTS, VOID_TAGS } from "./elements";
@@ -11,6 +11,7 @@ import { tokenize } from "./lexer";
 import { analyzeScript } from "./script-analysis";
 import { compileStyle, ScssCompiler } from "./style";
 import { escapeAttr, escapeHtml, hashString } from "./html";
+import { definition, fieldOf, fits, itemType, linkTypes, listType, maybe, plainTypeName, present, startValue, typeName } from "./types";
 
 export interface ComponentSig {
   name: string;
@@ -39,6 +40,7 @@ export interface ModuleExports {
   components: Map<string, ComponentSig>;
   functions: Map<string, FunctionSig>;
   vars: Map<string, VarSig>;
+  types: Map<string, TypeDecl>;
   defaultComponent?: string;
 }
 
@@ -55,6 +57,7 @@ export interface CodegenOptions {
   dev: boolean;
   scss?: ScssCompiler;
   persistPrefix: string;
+  lazy?: boolean;
   /** JavaScript for page constants whose value is known at build time, replacing their expression. */
   pageData?: ReadonlyMap<string, string>;
 }
@@ -76,7 +79,7 @@ export interface ModuleOutput {
   diagnostics: DiagnosticBag;
 }
 
-type BindingKind = "local" | "loop" | "param" | "state" | "computed" | "const" | "function" | "component" | "global" | "import" | "namespace";
+type BindingKind = "local" | "loop" | "param" | "state" | "computed" | "const" | "function" | "component" | "global" | "import" | "namespace" | "type";
 
 interface Binding {
   kind: BindingKind;
@@ -98,6 +101,7 @@ interface Binding {
   foreign?: boolean;
   formatter?: boolean;
   collection?: boolean;
+  lazy?: boolean;
 }
 
 interface Reads {
@@ -176,10 +180,6 @@ class Scope {
 
 const T = (base: TypeRef["base"], array = 0): TypeRef => ({ base, array, nullable: false });
 
-function typeName(t: TypeRef): string {
-  return t.base + "[]".repeat(t.array) + (t.nullable ? "?" : "");
-}
-
 function jsonType(value: unknown): TypeRef {
   if (Array.isArray(value)) return T(value.every(item => item !== null && typeof item === "object" && !Array.isArray(item)) ? "obj" : "any", 1);
   return T(typeof value === "string" ? "str" : "obj");
@@ -188,7 +188,8 @@ function jsonType(value: unknown): TypeRef {
 function sameKind(a: TypeRef, b: TypeRef): boolean {
   const norm = (t: TypeRef): string => (t.base === "int" ? "num" : t.base);
   if (a.base === "any" || b.base === "any") return true;
-  if (a.array !== b.array) return a.base === "obj" && a.array === 0 && b.array > 0;
+  if (a.array !== b.array) return a.base === "obj" && !a.name && a.array === 0 && b.array > 0;
+  if (!fits(a, b, sameKind)) return false;
   if (norm(a) === norm(b)) return true;
   if (a.base === "obj" && b.base === "obj") return true;
   if (a.base === "fn" || b.base === "fn") return a.base === b.base;
@@ -196,7 +197,7 @@ function sameKind(a: TypeRef, b: TypeRef): boolean {
 }
 
 export function collectExports(file: SinthFile): ModuleExports {
-  const exports: ModuleExports = { components: new Map(), functions: new Map(), vars: new Map() };
+  const exports: ModuleExports = { components: new Map(), functions: new Map(), vars: new Map(), types: new Map(file.types.map(t => [t.name, t])) };
   for (const c of file.components) {
     if (c.exported) exports.components.set(c.name, { name: c.name, params: c.params, customTag: c.customTag });
   }
@@ -236,6 +237,69 @@ function eventName(attr: string): string {
   return EVENT_NAME_MAP[raw] ?? raw;
 }
 
+const ITEM_CALLBACKS = new Set(["map", "filter", "find", "findLast", "findIndex", "findLastIndex", "some", "every", "forEach", "flatMap"]);
+const SAME_LIST = new Set(["filter", "slice", "sort", "toSorted", "reverse", "toReversed", "concat", "with", "toSpliced", "splice"]);
+const ONE_ITEM = new Set(["find", "findLast", "at", "pop", "shift"]);
+
+function usesTypes(ex: ModuleExports): boolean {
+  if (ex.types.size) return true;
+  const params = [...ex.components.values(), ...ex.functions.values()].flatMap(c => c.params.map(p => p.type));
+  return [...params, ...[...ex.functions.values()].map(f => f.returnType), ...[...ex.vars.values()].map(v => v.type)].some(t => t?.name);
+}
+
+function awaitInputs(e: Expr, out: Expr[], reactive: (name: string) => boolean): void {
+  switch (e.k) {
+    case "id":
+      if (reactive(e.name)) out.push(e);
+      return;
+    case "member":
+    case "index": {
+      const root = sourceRoot(e);
+      if (root && reactive(root) && !containsCall(e)) out.push(e);
+      else {
+        awaitInputs(e.object, out, reactive);
+        if (e.k === "index") awaitInputs(e.index, out, reactive);
+      }
+      return;
+    }
+    case "call":
+      if (e.callee.k === "member") awaitInputs(e.callee.object, out, reactive);
+      else if (e.callee.k !== "id") awaitInputs(e.callee, out, reactive);
+      for (const a of e.args) awaitInputs(a.value, out, reactive);
+      return;
+    case "new":
+      for (const a of e.args) awaitInputs(a.value, out, reactive);
+      return;
+    case "unary":
+      awaitInputs(e.arg, out, reactive);
+      return;
+    case "binary":
+      awaitInputs(e.left, out, reactive);
+      awaitInputs(e.right, out, reactive);
+      return;
+    case "cond":
+      for (const part of [e.test, e.then, e.else]) awaitInputs(part, out, reactive);
+      return;
+    case "tpl":
+      for (const part of e.parts) if (typeof part !== "string") awaitInputs(part, out, reactive);
+      return;
+    case "array":
+      for (const item of e.items) awaitInputs(item.value, out, reactive);
+      return;
+    case "object":
+      for (const p of e.props) awaitInputs(p.value, out, reactive);
+      return;
+    default:
+      return;
+  }
+}
+
+function containsCall(e: Expr): boolean {
+  if (e.k === "call" || e.k === "new") return true;
+  if (e.k === "member") return containsCall(e.object);
+  return e.k === "index" && (containsCall(e.object) || containsCall(e.index));
+}
+
 const SIZE_ATTR_TAGS = new Set(["img", "video", "canvas", "iframe", "svg", "embed", "object", "source", "input", "rect", "image", "td", "th", "col", "table"]);
 const DIRECTIVE_ATTRS = new Set(["model", "bind", "ref", "hide", "show", "html", "delay", "key", "..."]);
 const PROP_ATTRS = new Set(["value", "checked", "selected", "indeterminate", "muted", "volume", "currentTime"]);
@@ -269,9 +333,14 @@ class ModuleCompiler {
   private facts: LocalFacts | null = null;
   private risky = 0;
   private inHandler = false;
+  private readonly typed: boolean;
+  private readonly callbackTypes = new WeakMap<Expr, (TypeRef | undefined)[]>();
 
   constructor(private readonly file: SinthFile, private readonly imports: ResolvedImport[], private readonly opts: CodegenOptions) {
     this.exportsInfo = collectExports(file);
+    const sources = imports.flatMap(({ decl: d, exports: ex }) => (ex ? [{ named: d.named, namespace: d.namespace, all: d.sideEffect || (!d.named.length && !d.defaultName && !d.namespace), types: ex.types }] : []));
+    linkTypes(file, sources);
+    this.typed = file.types.length > 0 || file.typeRefs.length > 0 || imports.some(i => i.exports && usesTypes(i.exports));
     this.fileHash = hashString(file.path.replace(/\\/g, "/")).slice(0, 6);
   }
 
@@ -341,6 +410,9 @@ class ModuleCompiler {
     const stateKeys = new Map<string, string>();
     for (const p of file.params ?? []) body.push(`const ${p} = $$.param(${JSON.stringify(p)});`);
     if (file.server) body.push(`const data = $$.data("data");`);
+    const provided = file.provides[0] ?? file.injects[0];
+    if (provided && !file.isPage) this.fail("E0205", "'provide' and 'inject' belong to a page or component", provided.loc, "Shared state for every page goes into a variable of this file instead");
+    if (file.injects.length) this.fail("E0205", "A page has nothing above it to inject from", file.injects[0].loc, "Use 'provide' in the page and 'inject' in a component inside it");
     for (const v of file.vars) {
       this.checkDuplicate(this.moduleScope, v.name, v.loc);
       const code = this.genVarDecl(v, this.moduleScope, "module");
@@ -382,6 +454,7 @@ class ModuleCompiler {
       const ctx: RenderCtx = { scope: new Scope(this.moduleScope, "function"), svg: false };
       const renderBody: string[] = [];
       for (const v of stateVars) if (v.persist) renderBody.push(this.genPersist("persist", this.persistKey(v.name), v.name));
+      renderBody.push(...this.genProvides(file.provides, ctx.scope));
       renderBody.push(...this.genLifecycle(file.lifecycle, file.watchers, ctx.scope));
       renderBody.push(this.genNodes(file.body, "$$root", ctx));
       body.push(`export function render($$root) {\n${indent(pruneUnused(renderBody.filter(Boolean).join("\n")))}\n}`);
@@ -397,7 +470,7 @@ class ModuleCompiler {
 
     for (const c of file.components) {
       if (!c.customTag) continue;
-      const params = c.params.map(p => `[${JSON.stringify(p.name)}, ${JSON.stringify(p.type ? typeName(p.type) : "str")}]`).join(", ");
+      const params = c.params.map(p => `[${JSON.stringify(p.name)}, ${JSON.stringify(p.type ? plainTypeName(p.type) : "str")}]`).join(", ");
       body.push(`$$.defineElement(${JSON.stringify(c.customTag)}, ${c.name}, [${params}]);`);
       this.interactive = true;
     }
@@ -435,6 +508,11 @@ class ModuleCompiler {
     for (const imp of this.imports) {
       const d = imp.decl;
       const spec = JSON.stringify(imp.specifier);
+      if (d.lazy && imp.kind !== "sinth") this.fail("E0613", "'import lazy' loads Sinth components", d.loc, `Load other modules when you need them: const module = await import(${JSON.stringify(d.source)})`);
+      if (d.lazy && imp.exports && this.opts.lazy !== false) {
+        this.declareLazy(d, imp.exports, imp.specifier);
+        continue;
+      }
       switch (imp.kind) {
         case "style":
           if (!/^(https?:)?\/\//.test(imp.specifier)) this.importLines.push(`import ${spec};`);
@@ -500,6 +578,22 @@ class ModuleCompiler {
     }
   }
 
+  private declareLazy(d: ImportDecl, ex: ModuleExports, specifier: string): void {
+    this.interactive = true;
+    if (d.defaultName && !ex.defaultComponent) this.fail("E0604", `'${d.source}' has no default component`, d.loc, "Use: import lazy { Name } from \"...\"");
+    const wanted = [...d.named, ...(d.defaultName ? [{ name: ex.defaultComponent as string, alias: d.defaultName, loc: d.loc }] : [])];
+    for (const { name, alias, loc } of wanted) {
+      const comp = ex.components.get(name);
+      if (!comp) {
+        const close = suggest(name, [...ex.components.keys()]);
+        this.fail("E0613", ex.functions.has(name) || ex.vars.has(name) || ex.types.has(name) ? `'${name}' is not a component, so it cannot be loaded later` : `'${d.source}' has no component named '${name}'`, loc, close ? `Did you mean '${close}'?` : "Import functions, variables and types without 'lazy'");
+      }
+      const js = `$$z_${alias}`;
+      this.importLines.push(`const ${js} = $$.lazy(() => import(${JSON.stringify(specifier)}), ${JSON.stringify(name)});`);
+      this.moduleScope.define(alias, { kind: "component", js, comp, ref: `${specifier}#${name}`, loc, lazy: true });
+    }
+  }
+
   private findLibraryNames(): void {
     const library = this.imports.filter(i => i.decl.source === "sinth:ui" && i.exports);
     const named = new Set(library.flatMap(i => i.decl.named.map(s => s.name)));
@@ -521,12 +615,13 @@ class ModuleCompiler {
     const fn = ex.functions.get(name);
     if (fn) return { kind: "function", js: `${ns}.${name}`, fn, deps: `${ns}.$$d_${name}` };
     const v = ex.vars.get(name);
+    if (!v && ex.types.has(name)) return { kind: "type", js: name };
     if (v) {
       const binding = { js: `${ns}.$$vars.${name}`, type: v.type, foreign: v.foreign, collection: v.collection };
       if (v.kind === "var") return { ...binding, kind: "state", source: `${ns}.$$c_${name}` };
       return { ...binding, kind: v.kind, arrow: v.arrow, deps: v.kind === "computed" || v.arrow ? `${ns}.$$d_${name}` : undefined };
     }
-    const all = [...ex.components.keys(), ...ex.functions.keys(), ...ex.vars.keys()];
+    const all = [...ex.components.keys(), ...ex.functions.keys(), ...ex.vars.keys(), ...ex.types.keys()];
     const s = suggest(name, all);
     return this.fail("E0602", `'${source}' has no export named '${name}'`, loc, s ? `Did you mean '${prefix}${s}'?` : all.length ? `Available: ${all.join(", ")}` : undefined);
   }
@@ -654,9 +749,9 @@ class ModuleCompiler {
     return `${prefix}const $$d_${f.name} = () => ${deps};\n${js}`;
   }
 
-  private genParams(params: Param[], scope: Scope): string {
-    return params.map(p => {
-      scope.define(p.name, { kind: "local", js: p.name, type: p.type, captured: this.facts ? this.facts.captured.has(p.name) : true });
+  private genParams(params: Param[], scope: Scope, types: (TypeRef | undefined)[] = []): string {
+    return params.map((p, i) => {
+      scope.define(p.name, { kind: "local", js: p.name, type: p.type ?? types[i], captured: this.facts ? this.facts.captured.has(p.name) : true });
       if (p.rest) return `...${p.name}`;
       return p.defaultValue ? `${p.name} = ${this.expr(p.defaultValue, scope)}` : p.name;
     }).join(", ");
@@ -673,6 +768,7 @@ class ModuleCompiler {
       scope.define(f.name, { kind: "function", js: f.name, fn: functionSig(f), deps: `$$d_${f.name}` });
     }
     const lines: string[] = [];
+    for (const i of c.injects) lines.push(this.genInject(i, scope));
     for (const v of c.vars) {
       this.checkDuplicate(scope, v.name, v.loc);
       lines.push(this.genVarDecl(v, scope, "component"));
@@ -686,6 +782,7 @@ class ModuleCompiler {
     }
     for (const f of c.functions) lines.push(this.genFunction(f, scope));
     for (const s of c.scripts) lines.push(s.raw.trim());
+    lines.push(...this.genProvides(c.provides, scope));
     if (c.lifecycle.length || c.watchers.length) this.interactive = true;
     lines.push(...this.genLifecycle(c.lifecycle, c.watchers, scope));
 
@@ -706,6 +803,25 @@ class ModuleCompiler {
     lines.push(this.genNodes(c.body, "$$parent", ctx, roots));
     lines.push(rootHook(roots));
     return `export function ${c.name}($$parent, $$p, $$s, $$a) {\n${indent(pruneUnused(lines.filter(Boolean).join("\n")))}\n}`;
+  }
+
+  private genInject(i: Inject, scope: Scope): string {
+    this.checkDuplicate(scope, i.name, i.loc);
+    if (i.type && i.fallback) this.checkAssignable(i.type, i.fallback, scope, i.loc, `'${i.name}'`);
+    const fallback = i.fallback ? this.effectExpr(i.fallback, scope) : i.type?.nullable ? { js: "null", deps: "1" } : undefined;
+    const js = `$$i_${i.name}`;
+    scope.define(i.name, { kind: "computed", js: `${js}.get()`, type: i.type, deps: `${js}.deps`, loc: i.loc });
+    return `const ${js} = $$.inject(${JSON.stringify(i.name)}${fallback ? `, () => ${fallback.js}, ${fallback.deps}` : ""});`;
+  }
+
+  private genProvides(provides: Provide[], scope: Scope): string[] {
+    const names = new Set<string>();
+    return provides.map(p => {
+      if (names.has(p.name)) this.fail("E0202", `'${p.name}' is provided twice here`, p.loc);
+      names.add(p.name);
+      const { js, deps } = this.effectExpr(p.value, scope);
+      return `$$.provide(${JSON.stringify(p.name)}, () => ${js}${trailing(deps)});`;
+    });
   }
 
   private genLifecycle(lifecycle: ComponentDecl["lifecycle"], watchers: ComponentDecl["watchers"], scope: Scope): string[] {
@@ -770,6 +886,10 @@ class ModuleCompiler {
         return this.genIf(node, parent, ctx, !!roots);
       case "for":
         return this.genFor(node, parent, ctx, !!roots);
+      case "try":
+        return this.genTry(node, parent, ctx, !!roots);
+      case "await":
+        return this.genAwait(node, parent, ctx, !!roots);
       case "slot": {
         if (!ctx.slotsVar) this.fail("E0310", "'$slot' can only be used inside a component", node.loc);
         const fb = node.fallback.length ? `, ($$f) => {\n${indent(this.genNodes(node.fallback, "$$f", ctx))}\n}` : "";
@@ -924,6 +1044,7 @@ class ModuleCompiler {
     const selfWrapsBuiltin = ctx.comp?.name === node.name && !!ELEMENTS[node.name];
     if (binding?.kind === "component" && binding.comp && !selfWrapsBuiltin) return this.genComponentUse(node, binding, parent, ctx, roots);
     if (node.name === "Fragment") return this.genNodes(node.children, parent, ctx);
+    if (node.name === "Portal") return this.genPortal(node, parent, ctx);
     if (node.name === "RawHTML" || node.name === "Html") return this.genRawHtml(node, parent, ctx);
     const info = ELEMENTS[node.name];
     if (!info && node.builtin) this.fail("E0303", `'Html.${node.name}' is not a built-in element`, node.loc, "Html. only prefixes built-in elements, like Html.Button or Html.Input");
@@ -1162,9 +1283,14 @@ class ModuleCompiler {
       for (const a of fallthrough) if (a.value === null && !a.handler) lines.push(`${fv}.setAttribute(${JSON.stringify(attrNameToHtml(a.name))}, ${JSON.stringify(attrText(attrNameToHtml(a.name), true) ?? "")});`);
       ft = `, (${fv}) => {\n${indent(lines.join("\n"))}\n}`;
     }
+    if (b.lazy && roots && ctx.rootHook) {
+      const root = this.id("t");
+      const hook = ctx.rootHook([root]);
+      if (hook) ft = `, (${root}) => {\n${indent([ft && `(${ft.slice(2)})(${root});`, hook].filter(Boolean).join("\n"))}\n}`;
+    }
     if (sig.params.length && !node.attrs.some(a => a.name === "...")) props.push(`$$d: {${propDeps.length ? ` ${propDeps.join(", ")} ` : ""}}`);
     const call = `$$.component(${parent}, ${b.js}, { ${props.join(", ")} }, { ${slotEntries.join(", ")} }${ft});`;
-    if (roots) {
+    if (roots && !b.lazy) {
       const v = this.id("c");
       roots.push(v);
       return `const ${v} = ${call}`;
@@ -1173,6 +1299,7 @@ class ModuleCompiler {
   }
 
   private genIf(node: IfNode, parent: string, ctx: RenderCtx, topLevel = false): string {
+    this.checkCases(node.cases, ctx.scope);
     const tests: string[] = [];
     const { deps } = this.track(() => {
       for (const br of node.branches) tests.push(br.test ? `() => ${this.expr(br.test, ctx.scope)}` : "null");
@@ -1194,6 +1321,68 @@ class ModuleCompiler {
     return `$$.when(${parent}, [\n${indent(branches.join(",\n"))}\n]${opts.length ? `, ${deps}, { ${opts.join(", ")} }` : trailing(deps)});`;
   }
 
+  private genBlock(nodes: Node[], ctx: RenderCtx, scope: Scope, topLevel: boolean, params = ""): string {
+    const p = this.id("b");
+    const roots: string[] = [];
+    const body = this.genNodes(nodes, p, { ...ctx, scope }, topLevel ? roots : undefined);
+    const hook = topLevel && ctx.rootHook ? ctx.rootHook(roots) : "";
+    return `(${p}${params}) => {\n${indent([body, hook].filter(Boolean).join("\n"))}\n}`;
+  }
+
+  private genCatch(handler: CatchBranch, ctx: RenderCtx, topLevel: boolean): string {
+    const scope = new Scope(ctx.scope, "loop");
+    const box = this.id("x");
+    const retry = this.id("r");
+    if (handler.name) scope.define(handler.name, { kind: "loop", js: `${box}.item`, source: box });
+    if (handler.retry) scope.define(handler.retry, { kind: "local", js: retry, type: T("fn") });
+    return this.genBlock(handler.body, ctx, scope, topLevel, `, ${box}, ${retry}`);
+  }
+
+  private genTry(node: TryNode, parent: string, ctx: RenderCtx, topLevel: boolean): string {
+    this.interactive = true;
+    return `$$.attempt(${parent}, ${this.genBlock(node.body, ctx, new Scope(ctx.scope, "block"), topLevel)}, ${this.genCatch(node.handler, ctx, topLevel)});`;
+  }
+
+  private genAwait(node: AwaitNode, parent: string, ctx: RenderCtx, topLevel: boolean): string {
+    this.interactive = true;
+    const inputs: Expr[] = [];
+    awaitInputs(node.value, inputs, name => {
+      const kind = ctx.scope.lookup(name)?.kind;
+      return kind !== undefined && !["function", "import", "global", "namespace", "component", "const"].includes(kind);
+    });
+    const { js: key, deps } = this.track(() => inputs.map(e => this.expr(e, ctx.scope)).join(", "));
+    const load = this.body(null, () => this.expr(node.value, ctx.scope));
+    const scope = new Scope(ctx.scope, "loop");
+    const box = this.id("x");
+    if (node.name) {
+      const type = this.inferType(node.value, ctx.scope);
+      scope.define(node.name, { kind: "loop", js: `${box}.item`, source: box, type });
+    }
+    const pending = node.pending.length ? this.genBlock(node.pending, ctx, new Scope(ctx.scope, "block"), topLevel) : "null";
+    const done = this.genBlock(node.body, ctx, scope, topLevel, `, ${box}`);
+    const failed = node.handler ? this.genCatch(node.handler, ctx, topLevel) : "null";
+    return `$$.wait(${parent}, () => [${key}], () => ${load}, ${deps}, ${pending}, ${done}, ${failed});`;
+  }
+
+  private genPortal(node: ElementNode, parent: string, ctx: RenderCtx): string {
+    this.interactive = true;
+    const extra = node.attrs.find(a => a.name !== "to");
+    if (extra) this.fail("E0336", `Portal has no attribute '${extra.name}'`, extra.loc, 'Portal only takes to: Portal(to: "#overlays") { ... }. Put other attributes on an element inside it');
+    const to = node.attrs[0]?.value;
+    return `$$.portal(${parent}, ${to ? `() => ${this.effectExpr(to, ctx.scope).js}` : "null"}, ${this.genBlock(node.children, ctx, new Scope(ctx.scope, "block"), false)});`;
+  }
+
+  private checkCases(cases: MatchCases | undefined, scope: Scope): void {
+    if (!cases || cases.complete || !this.typed) return;
+    const type = this.inferType(cases.subject, scope);
+    const values = type?.array ? undefined : definition(type)?.values;
+    if (!type || !values) return;
+    const given = new Set(cases.values.map(v => (v.k === "lit" ? v.value : undefined)));
+    const missing = values.filter(v => !given.has(v)).map(v => JSON.stringify(v));
+    if (type.nullable && !given.has(null)) missing.push("null");
+    if (missing.length) this.diagnostics.warn("W0402", `This match does not cover ${missing.join(", ")} of ${typeName(type)}`, cases.loc, `Add an arm for ${missing.length === 1 ? "it" : "each"}, or an else arm`);
+  }
+
   private motion(t: Transition, scope: Scope, fallback?: Expr): string {
     const time = t.duration ?? fallback;
     return `$$.${t.builtin ? "motion" : "classes"}(${JSON.stringify(t.name)}${time ? `, () => ${this.effectExpr(time, scope).js}` : ""})`;
@@ -1206,7 +1395,7 @@ class ModuleCompiler {
     const fields = ["item", "index", "key"];
     node.names.forEach((n, i) => {
       const iterType = this.inferType(node.iter, ctx.scope);
-      const type = i === 1 ? T("num") : i === 0 && iterType && iterType.array > 0 ? { ...iterType, array: iterType.array - 1 } : undefined;
+      const type = i === 1 ? T("num") : i === 0 && iterType && iterType.array > 0 ? itemType(iterType) : undefined;
       loopScope.define(n, { kind: "loop", js: `${l}.${fields[i]}`, type, source: i === 0 ? l : `$$.at(${l})`, foreign: list.reads.opaque && this.isForeign(node.iter, ctx.scope) });
     });
     const p = this.id("b");
@@ -1243,6 +1432,7 @@ class ModuleCompiler {
         this.checkDuplicate(scope, s.decl.name, s.loc);
         return this.genVarDecl(s.decl, scope, "function");
       case "if": {
+        this.checkCases(s.cases, scope);
         const thenScope = new Scope(scope);
         let code = `if (${this.expr(s.test, scope)}) {\n${indent(this.stmts(s.then, thenScope, returnType))}\n}`;
         if (s.else) {
@@ -1397,6 +1587,7 @@ class ModuleCompiler {
 
   private resolveId(name: string, loc: Loc, scope: Scope): Binding {
     const b = scope.lookup(name);
+    if (b?.kind === "type") this.fail("E0302", `'${name}' is a type and has no value`, loc, `Use it in a declaration: var ${name} item = { ... }`);
     if (b) return b;
     const rt = RUNTIME_GLOBALS.get(name);
     if (rt) return { kind: "global", js: rt };
@@ -1521,6 +1712,7 @@ class ModuleCompiler {
           if (!isSteadyMember(e.object.name, e.prop)) this.reads.opaque = true;
           return `${e.object.name}${e.optional ? "?." : "."}${e.prop}`;
         }
+        this.checkField(e, scope);
         return `${this.expr(e.object, scope)}${e.optional ? "?." : "."}${e.prop}`;
       }
       case "index":
@@ -1541,6 +1733,7 @@ class ModuleCompiler {
           const find = JSON.stringify(e.args[0].value.value);
           this.diagnostics.warn("W0202", `replace(${find}, ...) changes only the first ${find}`, e.loc, `Use replaceAll(${find}, ...) to change every one. To change only the first on purpose, write a pattern without the g flag`);
         }
+        this.typeCallbacks(e, scope);
         const kind = this.callKind(e, scope);
         const mutates = e.callee.k === "member" && MUTATING_METHODS.has(e.callee.prop) && !b;
         const callee = mutates && e.callee.k === "member" ? `${this.receiver(e.callee.object, scope)}${e.callee.optional ? "?." : "."}${e.callee.prop}` : this.expr(e.callee, scope);
@@ -1587,9 +1780,14 @@ class ModuleCompiler {
         return `(${this.expr(e.left, scope)} ${op} ${this.expr(e.right, scope)})`;
       }
       case "cond":
+        this.checkCases(e.cases, scope);
         return `(${this.expr(e.test, scope)} ? ${this.expr(e.then, scope)} : ${this.expr(e.else, scope)})`;
       case "assign": {
         const member = this.namespaceMember(e.target, scope);
+        if (this.typed && !member && e.op === "=" && (e.target.k === "member" || e.target.k === "index")) {
+          const t = this.inferType(e.target, scope);
+          if (t) this.checkAssignable(t, e.value, scope, e.value.loc, e.target.k === "member" ? `'${e.target.prop}'` : "the item");
+        }
         if (e.target.k === "id" || member) {
           const name = e.target.k === "id" ? e.target.name : e.target.k === "member" ? e.target.prop : "";
           const t = (member ?? this.resolveId(name, e.loc, scope)).type;
@@ -1642,7 +1840,7 @@ class ModuleCompiler {
 
   private arrow(e: Extract<Expr, { k: "arrow" }>, scope: Scope): string {
     const inner = new Scope(scope, "function");
-    const params = this.genParams(e.params, inner);
+    const params = this.genParams(e.params, inner, this.callbackTypes.get(e));
     const isAsync = e.async || (Array.isArray(e.body) ? containsAwait(e.body) : exprHasAwait(e.body));
     if (Array.isArray(e.body)) return `${isAsync ? "async " : ""}(${params}) => {\n${indent(this.stmts(e.body, inner))}\n}`;
     return `${isAsync ? "async " : ""}(${params}) => (${this.expr(e.body, inner)})`;
@@ -1679,10 +1877,53 @@ class ModuleCompiler {
     return value.k === "id" && !!b && (b.kind === "local" || b.kind === "param" || b.kind === "state") && (!b.type || b.type.base === "fn");
   }
 
+  private checkField(e: Extract<Expr, { k: "member" }>, scope: Scope): void {
+    if (!this.typed) return;
+    const type = this.inferType(e.object, scope);
+    const fields = type?.array ? undefined : definition(type)?.fields;
+    if (!type || !fields || fields.some(f => f.name === e.prop) || e.prop in Object.prototype) return;
+    const close = suggest(e.prop, fields.map(f => f.name));
+    this.fail("E0405", `Type '${type.name}' has no field '${e.prop}'`, e.loc, close ? `Did you mean '${close}'?` : `Fields: ${fields.map(f => f.name).join(", ")}`);
+  }
+
+  private typeCallbacks(e: Extract<Expr, { k: "call" }>, scope: Scope): void {
+    if (!this.typed || e.callee.k !== "member") return;
+    const callback = e.args[0]?.value;
+    if (callback?.k !== "arrow" || this.callbackTypes.has(callback)) return;
+    const list = this.inferType(e.callee.object, scope);
+    if (!list?.name || !list.array) return;
+    const item = itemType(list);
+    if (ITEM_CALLBACKS.has(e.callee.prop)) this.callbackTypes.set(callback, [item, T("num"), list]);
+    else if (e.callee.prop === "sort" || e.callee.prop === "toSorted") this.callbackTypes.set(callback, [item, item]);
+    else if (e.callee.prop === "reduce" || e.callee.prop === "reduceRight") this.callbackTypes.set(callback, [undefined, item, T("num")]);
+  }
+
+  private inferListCall(e: Extract<Expr, { k: "call" }>, scope: Scope): TypeRef | undefined {
+    if (!this.typed || e.callee.k !== "member") return undefined;
+    const list = this.inferType(e.callee.object, scope);
+    if (!list?.name || !list.array) return undefined;
+    const { prop } = e.callee;
+    if (SAME_LIST.has(prop)) return present(list);
+    if (ONE_ITEM.has(prop)) return maybe(itemType(list));
+    if (prop === "some" || prop === "every" || prop === "includes") return T("bool");
+    if (prop === "findIndex" || prop === "indexOf" || prop === "findLastIndex" || prop === "lastIndexOf") return T("num");
+    const callback = e.args[0]?.value;
+    if (prop !== "map" || callback?.k !== "arrow" || Array.isArray(callback.body)) return undefined;
+    this.typeCallbacks(e, scope);
+    const inner = new Scope(scope, "function");
+    callback.params.forEach((p, i) => inner.define(p.name, { kind: "local", js: p.name, type: p.type ?? this.callbackTypes.get(callback)?.[i] }));
+    const result = this.inferType(callback.body, inner);
+    return result?.name && !result.nullable ? listType(result) : undefined;
+  }
+
   private checkBinary(e: Extract<Expr, { k: "binary" }>, scope: Scope): void {
     if (!["==", "!=", "<", ">", "<=", ">="].includes(e.op)) return;
     const l = this.inferType(e.left, scope);
     const r = this.inferType(e.right, scope);
+    if (this.typed && (e.op === "==" || e.op === "!=")) {
+      this.checkValue(l, e.right);
+      this.checkValue(r, e.left);
+    }
     if (!l || !r || l.array || r.array || l.nullable || r.nullable) return;
     const isNum = (t: TypeRef): boolean => t.base === "num" || t.base === "int";
     if ((isNum(l) && r.base === "str") || (l.base === "str" && isNum(r))) {
@@ -1713,12 +1954,20 @@ class ModuleCompiler {
           return undefined;
         }
         if (["-", "*", "/", "%", "**"].includes(e.op)) return T("num");
+        if (e.op === "??") {
+          const l = this.inferType(e.left, scope);
+          return l?.name ? present(l) : undefined;
+        }
         return undefined;
       }
       case "unary":
         if (e.op === "!") return T("bool");
         if (e.op === "-" || e.op === "+") return T("num");
         if (e.op === "typeof") return T("str");
+        if (e.op === "await") {
+          const type = this.inferType(e.arg, scope);
+          return type?.name ? type : undefined;
+        }
         return undefined;
       case "cond": {
         const a = this.inferType(e.then, scope);
@@ -1736,6 +1985,8 @@ class ModuleCompiler {
       case "call": {
         const b = this.calleeBinding(e.callee, scope);
         if (b?.fn?.returnType && b.fn.returnType.base !== "void") return b.fn.returnType;
+        const listed = this.inferListCall(e, scope);
+        if (listed) return listed;
         if (e.callee.k === "member" && ["toUpperCase", "toLowerCase", "trim", "join", "toFixed", "padStart", "padEnd", "slice", "replace", "toString"].includes(e.callee.prop)) {
           const ot = this.inferType(e.callee.object, scope);
           if (e.callee.prop === "slice" && ot?.array) return ot;
@@ -1746,15 +1997,62 @@ class ModuleCompiler {
       case "member": {
         const member = this.namespaceMember(e, scope);
         if (member) return member.type;
-        if (e.prop === "length") return T("num");
+        if (this.typed && e.prop !== "length") {
+          const owner = this.inferType(e.object, scope);
+          const type = fieldOf(owner, e.prop)?.type;
+          return type && (e.optional || owner?.nullable) ? maybe(type) : type;
+        }
+        if (e.prop === "length") {
+          const field = this.typed ? fieldOf(this.inferType(e.object, scope), "length") : undefined;
+          return field?.type ?? T("num");
+        }
         return undefined;
+      }
+      case "index": {
+        const list = this.typed ? this.inferType(e.object, scope) : undefined;
+        return list?.name && list.array ? itemType(list) : undefined;
       }
       default:
         return undefined;
     }
   }
 
+  private checkValue(target: TypeRef | undefined, value: Expr): void {
+    const values = target?.array ? undefined : definition(target)?.values;
+    if (!target || !values || value.k !== "lit" || value.value === null || values.includes(value.value as string)) return;
+    const close = typeof value.value === "string" ? suggest(value.value, values.map(String)) : undefined;
+    this.fail("E0404", `${JSON.stringify(value.value)} is not one of the values of ${target.name}`, value.loc, close ? `Did you mean "${close}"?` : `Values: ${values.map(v => JSON.stringify(v)).join(", ")}`);
+  }
+
+  private checkFields(target: TypeRef, value: Extract<Expr, { k: "object" }>, scope: Scope): void {
+    const fields = definition(target)?.fields;
+    if (!fields) return;
+    for (const p of value.props) {
+      if (p.spread || p.computedKey) continue;
+      const field = fieldOf(target, p.key);
+      if (!field) {
+        const close = suggest(p.key, fields.map(f => f.name));
+        this.fail("E0405", `Type '${target.name}' has no field '${p.key}'`, p.loc, close ? `Did you mean '${close}'?` : `Fields: ${fields.map(f => f.name).join(", ")}`);
+      }
+      this.checkAssignable(field.type, p.value, scope, p.loc, `field '${p.key}' of ${target.name}`);
+    }
+    if (value.props.some(p => p.spread || p.computedKey)) return;
+    const missing = fields.filter(f => !f.type.nullable && !value.props.some(p => p.key === f.name));
+    if (missing.length) this.fail("E0406", `Missing ${missing.map(f => `'${f.name}'`).join(", ")} for type '${target.name}'`, value.loc, `Add ${missing.map(f => `${f.name}: ${exampleValue(f.type)}`).join(", ")}, or make the field optional in the type: ${typeName(missing[0].type)}? ${missing[0].name}`);
+  }
+
   private checkAssignable(target: TypeRef, value: Expr, scope: Scope, loc: Loc, what: string): void {
+    if (target.name) {
+      if (value.k === "cond") {
+        this.checkAssignable(target, value.then, scope, value.then.loc, what);
+        this.checkAssignable(target, value.else, scope, value.else.loc, what);
+        return;
+      }
+      this.checkValue(target, value);
+      if (target.array && value.k === "array") {
+        for (const i of value.items) if (!i.spread) this.checkAssignable(itemType(target), i.value, scope, i.value.loc, "the item");
+      } else if (!target.array && value.k === "object") this.checkFields(target, value, scope);
+    }
     if (value.k === "lit" && value.value === null) {
       if (!target.nullable && target.base !== "obj" && target.base !== "any" && target.array === 0) {
         this.diagnostics.warn("W0401", `Assigning null to non-nullable ${typeName(target)} ${what}`, loc, `Declare it as '${typeName(target)}?' to allow null`);
@@ -1784,6 +2082,7 @@ function attrText(name: string, value: string | number | boolean | null): string
 
 function defaultFor(t?: TypeRef): string {
   if (!t) return "null";
+  if (t.name) return JSON.stringify(startValue(t));
   if (t.nullable) return "null";
   if (t.array) return "[]";
   switch (t.base) {
@@ -1865,7 +2164,9 @@ function signatureOf(name: string, params: Param[]): string {
 /** A sensible default to suggest for a parameter of this type. */
 function exampleValue(t?: TypeRef): string {
   if (!t) return "null";
+  if (t.nullable) return "null";
   if (t.array > 0) return "[]";
+  if (t.name) return definition(t)?.values ? JSON.stringify(startValue(t)) : "{ ... }";
   switch (t.base) {
     case "str": return '""';
     case "num":
