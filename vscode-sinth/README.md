@@ -1,6 +1,6 @@
 # Sinth for Visual Studio Code
 
-Official language support for [Sinth 5](https://github.com/Yannosay/sinth), the reactive language for websites and web apps of any size.
+Official language support for [Sinth](https://github.com/Yannosay/sinth), the compiled language for websites, servers and tools.
 
 ## Features
 
@@ -16,7 +16,7 @@ Official language support for [Sinth 5](https://github.com/Yannosay/sinth), the 
 - **Go to definition** for components, functions and variables.
 - **Signature help** for functions and components.
 - **Outline** of components, functions and variables.
-- **Formatter** (Format Document).
+- **Formatter** (Format Document), the same as `sinth fmt` when the project has Sinth 6.
 - **Snippets** for pages, components, loops, forms, data fetching and more.
 - **Commands**: `Sinth: Start Dev Server`, `Build for Production`, `Preview Production Build`, `Check Project for Errors`, `Deploy to Cloudflare Pages`, `New Page`, `New Component`, `Open Documentation`.
 - **Validation** for `sinth.config.json`.

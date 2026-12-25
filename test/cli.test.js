@@ -45,6 +45,22 @@ test("help lists every command in a group, and each command explains itself", ()
   assert.match(sinth(root, ["build", "--mnify"]).text, /E1200.*--mnify[\s\S]*Did you mean '--minify'/);
 });
 
+test("check --json names files the way the folder was opened, and leaves projects inside of the project out", () => {
+  const root = makeProject({
+    "sinth.config.json": "{}", "pages/index.sinth": "Main { cuont }", "lib/a.sinth": "export var num a = 1\n",
+    "samples/other/sinth.config.json": "{}", "samples/other/pages/index.sinth": "Main { alsoWrong }", "samples/other/lib/broken.sinth": "component {",
+  });
+  const link = `${root}-link`;
+  fs.symlinkSync(root, link, "junction");
+  try {
+    const { errors } = JSON.parse(sinth(root, ["check", "--json", "--root", link]).out);
+    assert.deepEqual(errors.map(e => e.loc.file), [path.join(link, "pages", "index.sinth")]);
+  } finally {
+    fs.unlinkSync(link);
+  }
+  assert.doesNotMatch(sinth(root, ["fmt", "--check"]).text, /other/);
+});
+
 test("the starter project passes its own checks and tests", () => {
   const root = makeProject({ "a.txt": "" });
   for (const template of ["starter", "minimal", "blank"]) {

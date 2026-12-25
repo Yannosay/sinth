@@ -31,6 +31,7 @@ Rules:
 - A file in `pages/` that only declares components or functions (no markup, no metadata) is treated as a module, so older projects keep working.
 - If there is no `pages/` folder, every `.sinth` file in the source folder (the project root, or `app/`) that contains markup or metadata is a page; `components/`, `lib/`, `styles/`, `assets/` and `public/` are skipped.
 - Files ending in `.test.sinth` are [tests](../programs/testing.md), and files outside `pages/` with statements but no markup are [programs](../programs/running.md). Both can stand next to the code they belong to.
+- A folder with its own `sinth.config.json` is its own project. `check`, `fmt`, `test` and `upgrade` leave it out of the project around it.
 - File and folder names in `[brackets]` are [dynamic routes](pages-and-routing.md#dynamic-routes).
 
 ## The app folder

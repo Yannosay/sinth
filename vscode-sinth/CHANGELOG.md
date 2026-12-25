@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.0.0
+
+- Highlighting, completion and hover for everything new in Sinth 6: types, `match`, `provide` and `inject`, transitions, `await` in markup, all 45 components of `sinth:ui`.
+- Format Document uses `sinth fmt` of the project, so the editor and your CI agree.
+- Error codes link to the error reference.
+- Snippets for waiting content, `match`, types and transitions.
+
+
 ## 5.10.1
 
 - The help for `ui.theme.mode` in `sinth.config.json` names the new default, `dark`.

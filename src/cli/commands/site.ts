@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { SinthError, setDisplayRoot } from "../../compiler/diagnostics";
+import { Diagnostic, SinthError, setDisplayRoot } from "../../compiler/diagnostics";
 import { BuildOutput, buildProject, checkProject, findFetches } from "../../project/build";
 import { loadConfig } from "../../project/config";
 import { Project } from "../../project/project";
@@ -184,7 +184,9 @@ export const siteCommands: Commands = {
           if (!(err instanceof SinthError)) throw err;
           result = { errors: [err], warnings: [] };
         }
-        process.stdout.write(JSON.stringify({ version: 1, errors: result.errors.map(e => e.diagnostic), warnings: result.warnings }) + "\n");
+        const opened = path.resolve(String(args.flags.root ?? process.cwd()));
+        const asOpened = (d: Diagnostic): Diagnostic => (d.loc?.file.startsWith(root + path.sep) ? { ...d, loc: { ...d.loc, file: path.join(opened, path.relative(root, d.loc.file)) } } : d);
+        process.stdout.write(JSON.stringify({ version: 1, errors: result.errors.map(e => asOpened(e.diagnostic)), warnings: result.warnings.map(asOpened) }) + "\n");
         return result.errors.length || countWarnings(result.warnings) > maxWarnings ? 1 : 0;
       }
       header("check", VERSION);

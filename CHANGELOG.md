@@ -1,5 +1,76 @@
 # Changelog
 
+## 6.0.0
+
+Sinth 6 is the version to build on for years. The syntax is the same, most projects update without changing a line, and what stays stable is written down and tested.
+
+```bash
+npm install -D @yannosay/sinth@6
+npx sinth upgrade
+```
+
+`sinth upgrade` shows what it would change before it changes anything. The [guide](https://sinth.yannosay.com/docs/reference/migration) lists the few things to look at. Node.js 20.19 or newer is needed.
+
+### Stability
+
+- **A public promise**: code that passes `sinth check` keeps working in every 6.x version, with the same meaning. The language, the library, the configuration and the command line are recorded in this repository, and a test fails when any of it changes.
+- **Editions**: new defaults arrive with an edition that a project chooses in `sinth.config.json`. Without one, a project keeps the defaults it had. A complete Sinth 5 project is rebuilt with every release and has to behave as before.
+- The same source gives the same files on every computer, byte for byte.
+
+### Language
+
+- **Your own types**: `type Status = "open" | "paid"`, types for objects and lists, checked in functions, components, loops and imported data.
+- **`await` and `try` in markup** for loading, errors and trying again. A late answer never replaces a newer one. `import lazy` loads a component when it is first shown.
+- **`match`** in markup and values, with a warning when a value of the type is missing.
+- **Transitions**: `if open transition { }` lets content appear and leave with a short move and blur. Lists animate moves, and pages change in place. All of it respects reduced motion.
+- **`provide` and `inject`** give a value to every component inside, `Portal` shows content elsewhere on the page, and slots can hand values to their content.
+- Patterns as parameters, `({ id, name }) => ...`, and `watch [a, b] { }` for several values.
+- `private` keeps a name inside its file, `sinth.navigate()` goes to a page from code, and `preload` loads a font or picture early.
+- Reading a variable in its own declaration is an error (E0204) instead of a crash in the browser.
+
+### Without a website
+
+- **`sinth run`** starts a program, with files, arguments and processes from `sinth:system`. `sinth compile` turns it into one file for Node.js, and `sinth repl` tries things line by line.
+- **`sinth test`** runs tests in files ending in `.test.sinth`.
+
+### Server and data
+
+- **`route()`** checks the input of a server route against a description, answers mistakes in a readable way and gives the handler typed values. `sinth openapi` writes the description for other teams. `HttpError` and `cors()` cover the rest.
+- **`import fetch`** loads data while building and saves the answers, so a build is repeatable and works offline.
+- `@yannosay/sinth/server` can be imported in any Node.js program.
+
+### sinth:ui
+
+- 14 new components: `Popover`, `CommandMenu`, `NumberField`, `Slider`, `Segmented`, `Combobox`, `TagInput`, `FileUpload`, `DatePicker`, `VirtualList`, `Stat`, `Steps`, `Timeline` and `Dialogs` with `ask()`. That makes 45, [all of them live](https://sinth.yannosay.com/components).
+- Every component takes further attributes such as `id`, `class` and `data-*`.
+
+### Command line and editors
+
+- New: `fmt`, `explain`, `doctor`, `upgrade`, `test`, `run`, `compile`, `repl`, `openapi`, `lsp` and `completion`. Help is grouped, every command has examples, and typing mistakes get a suggestion.
+- **`sinth lsp`** brings completion, hover, definitions, renaming and diagnostics to every editor that speaks the Language Server Protocol.
+- The VS Code extension formats with the compiler of the project and knows everything new. Diagnostics also appear in projects opened through a linked folder.
+- Errors in the browser point to the lines of your `.sinth` files.
+
+### Speed and size
+
+- An update touches only what depends on the changed variable. With 1,000 rows, selecting one takes 0.3 instead of 0.6 ms, creating all of them 4.8 instead of 5.6 ms, and a change elsewhere on the page less than 0.1 instead of 0.4 ms (median in Chrome on one desktop computer).
+- A page loads only the parts of the runtime it uses. A site with one page and a counter went from 3.7 to 2.3 kB of script. On sites with several pages, an interactive page has 0.5 to 1.5 kB more than before, which pays for precise updates and page transitions.
+- Checking a site with 300 pages takes about a third less time.
+
+### Fixed
+
+- What visitors type before the script has loaded is kept.
+- Two `style` blocks with changing values in one component no longer overwrite each other.
+- A `ref` stays on the new element when an entry of a keyed list is replaced.
+- `NAMES[key]` with a constant in capitals works in markup.
+- Metadata that cannot be known while building names the variable that is the reason.
+- The search of `CommandMenu` puts matching titles first.
+
+### Website
+
+[sinth.yannosay.com](https://sinth.yannosay.com) is written in Sinth now, and each section of its home page can show its own source.
+
+
 ## 5.10.1
 
 - **`sinth:ui` is dark by default.** Before, it followed the visitor's system. Set `"ui": { "theme": { "mode": "auto" } }` to get that back, or `"light"` for a site that is always light.

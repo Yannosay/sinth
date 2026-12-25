@@ -71,13 +71,21 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(import)\\b(?:\\s+(css|style|js|script|font)\\b)?",
+          "match": "\\b(import)\\b(?:\\s+(css|style|js|script|font|lazy|fetch)\\b)?",
           "captures": { "1": { "name": "keyword.control.import.sinth" }, "2": { "name": "storage.modifier.sinth" } }
         },
         { "name": "keyword.control.import.sinth", "match": "\\b(from|as|extern|export|private)\\b" },
         {
           "match": "\\b(component)\\s+([A-Z]\\w*)",
           "captures": { "1": { "name": "storage.type.component.sinth" }, "2": { "name": "entity.name.type.component.sinth" } }
+        },
+        {
+          "match": "\\b(type)\\s+([A-Z]\\w*)(?=\\s*[={])",
+          "captures": { "1": { "name": "storage.type.sinth" }, "2": { "name": "entity.name.type.sinth" } }
+        },
+        {
+          "match": "\\b(provide|inject)\\s+([A-Za-z_$][\\w$]*)",
+          "captures": { "1": { "name": "keyword.control.context.sinth" }, "2": { "name": "variable.other.declaration.sinth" } }
         },
         {
           "match": "\\b(custom-element|custom)\\s+([A-Za-z]\\w*)",
@@ -92,7 +100,7 @@
           }
         },
         {
-          "match": "\\b(persist\\s+)?(var|const|computed)\\b\\s+(?:(str|num|int|bool|obj|ui|any|void|fn)((?:\\[\\])*\\??)\\s+)?([A-Za-z_$][\\w$]*)",
+          "match": "\\b(persist\\s+)?(var|const|computed)\\b\\s+(?:(str|num|int|bool|obj|ui|any|void|fn|[A-Z]\\w*)((?:\\[\\])*\\??)\\s+)?([A-Za-z_$][\\w$]*)",
           "captures": {
             "1": { "name": "storage.modifier.persist.sinth" },
             "2": { "name": "storage.type.sinth" },
@@ -102,7 +110,7 @@
           }
         },
         {
-          "match": "^\\s*(title|descr|description|fav|favicon|lang|charset|viewport|author|keywords|robots|themeColor|colorScheme|canonical|generator|manifest|appleTouchIcon|base|bodyClass|htmlClass|og[A-Z]\\w*|twitter[A-Z]\\w*)\\s*(=)",
+          "match": "^\\s*(title|descr|description|fav|favicon|lang|charset|viewport|author|keywords|robots|themeColor|colorScheme|canonical|generator|manifest|appleTouchIcon|base|bodyClass|htmlClass|paths|jsonLd|preload|og[A-Z]\\w*|twitter[A-Z]\\w*)\\s*(=)",
           "captures": { "1": { "name": "variable.other.property.meta.sinth" }, "2": { "name": "keyword.operator.assignment.sinth" } }
         },
         { "name": "keyword.control.lifecycle.sinth", "match": "\\b(onMount|onDestroy|watch)\\b(?=\\s)" }
@@ -112,8 +120,8 @@
       "patterns": [
         { "include": "#comments" },
         { "include": "#strings" },
-        { "name": "keyword.control.flow.sinth", "match": "\\b(if|elif|else|for|in|key|while|try|catch|finally|throw|return|break|continue|persist|replace|match)\\b" },
-        { "name": "support.function.modifier.sinth", "match": "\\b(delay|transition|hide)\\b(?=\\s*\\()" },
+        { "name": "keyword.control.flow.sinth", "match": "(?<!\\.)\\b(if|elif|else|for|in|key|while|try|catch|finally|throw|return|break|continue|persist|replace|match|then|with|transition)\\b(?!\\s*:(?!:))" },
+        { "name": "support.function.modifier.sinth", "match": "(?<!\\.)\\b(delay|hide)\\b(?=\\s*\\()" },
         { "name": "keyword.operator.logical.sinth", "match": "\\b(and|or|not|typeof|await|new)\\b" },
         { "name": "constant.language.sinth", "match": "\\b(true|false|null|undefined)\\b" },
         { "name": "support.type.primitive.sinth", "match": "\\b(str|num|int|bool|obj|ui|any|void|fn)\\b(?=(\\[\\])*\\??\\s+[A-Za-z_])" },
