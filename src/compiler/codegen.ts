@@ -1202,7 +1202,7 @@ class ModuleCompiler {
     node.names.forEach((n, i) => {
       const iterType = this.inferType(node.iter, ctx.scope);
       const type = i === 1 ? T("num") : i === 0 && iterType && iterType.array > 0 ? { ...iterType, array: iterType.array - 1 } : undefined;
-      loopScope.define(n, { kind: "loop", js: `${l}.${fields[i]}`, type, source: l, foreign: list.reads.opaque && this.isForeign(node.iter, ctx.scope) });
+      loopScope.define(n, { kind: "loop", js: `${l}.${fields[i]}`, type, source: i === 0 ? l : `$$.at(${l})`, foreign: list.reads.opaque && this.isForeign(node.iter, ctx.scope) });
     });
     const p = this.id("b");
     const itemRoots: string[] = [];
@@ -1214,7 +1214,7 @@ class ModuleCompiler {
       if (node.filter) filterFn = `(${l}) => ${this.expr(node.filter, loopScope)}`;
       return "";
     });
-    const reads: Reads = { atoms: new Set([...list.reads.atoms, ...fns.reads.atoms].filter(atom => atom !== l)), opaque: list.reads.opaque || fns.reads.opaque };
+    const reads: Reads = { atoms: new Set([...list.reads.atoms, ...fns.reads.atoms].filter(atom => atom !== l && atom !== `$$.at(${l})`)), opaque: list.reads.opaque || fns.reads.opaque };
     const empty = node.empty ? `($$f) => {\n${indent(this.genNodes(node.empty, "$$f", ctx))}\n}` : "undefined";
     const extra = [depsJs(reads), keyFn, filterFn, empty];
     while (extra.length && (extra[extra.length - 1] === "undefined" || (extra.length === 1 && extra[0] === "0"))) extra.pop();

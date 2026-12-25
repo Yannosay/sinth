@@ -35,6 +35,7 @@ export interface LoopContext extends Source {
   item: unknown;
   index: number;
   key: unknown;
+  place?: Source;
 }
 
 export interface Props {
@@ -273,6 +274,11 @@ function changing(all: boolean): void {
 function mark(source: Source): void {
   source.v++;
   if (source.subs) for (const e of source.subs) queue.add(e);
+}
+
+function moved(source: Source): void {
+  if (walking) source.v++;
+  else mark(source);
 }
 
 export function src(): Source {
@@ -817,6 +823,10 @@ interface Row {
   end: Comment;
 }
 
+export function at(ctx: LoopContext): Source {
+  return (ctx.place ??= src());
+}
+
 function entry(item: unknown, index: number, key: unknown): LoopContext {
   return { v: 0, item, index, key };
 }
@@ -864,12 +874,14 @@ export function each(
       let row = rows.get(key);
       if (row) {
         const { ctx: old } = row;
-        if (!Object.is(old.item, ctx.item) || old.index !== ctx.index || !Object.is(old.key, ctx.key)) {
+        if (!Object.is(old.item, ctx.item)) {
           old.item = ctx.item;
+          moved(old);
+        }
+        if (old.index !== ctx.index || !Object.is(old.key, ctx.key)) {
           old.index = ctx.index;
           old.key = ctx.key;
-          if (walking) old.v++;
-          else mark(old);
+          if (old.place) moved(old.place);
         }
         rows.delete(key);
       } else {
@@ -1172,6 +1184,78 @@ export function mount(target: Element, render: Render): MountedApp {
   };
 }
 
+type Restore = (to: Element) => void;
+
+function announce(node: Element): void {
+  for (const name of ["input", "change"]) node.dispatchEvent(new Event(name, { bubbles: true }));
+}
+
+function editOf(node: Element): Restore | undefined {
+  if (node instanceof HTMLDetailsElement) {
+    const { open } = node;
+    return to => { (to as HTMLDetailsElement).open = open; };
+  }
+  if (node instanceof HTMLSelectElement) {
+    const options = Array.from(node.options);
+    const chosen = options.map(option => option.selected);
+    const preset = options.some(option => option.defaultSelected);
+    const untouched = preset || node.multiple ? options.every(option => option.selected === option.defaultSelected) : node.selectedIndex <= 0;
+    if (untouched) return undefined;
+    return to => {
+      Array.from((to as HTMLSelectElement).options).forEach((option, i) => { option.selected = chosen[i] ?? false; });
+      announce(to);
+    };
+  }
+  if (node instanceof HTMLInputElement && (node.type === "checkbox" || node.type === "radio")) {
+    const { checked } = node;
+    if (checked === node.defaultChecked) return undefined;
+    return to => {
+      (to as HTMLInputElement).checked = checked;
+      announce(to);
+    };
+  }
+  if (!(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) return undefined;
+  const { value } = node;
+  if (node.type === "file" || value === node.defaultValue) return undefined;
+  return to => {
+    (to as HTMLInputElement).value = value;
+    announce(to);
+  };
+}
+
+function keepingEdits(target: Element, replace: () => void): void {
+  const before = Array.from(target.querySelectorAll("*"));
+  const edits = new Map<Element, Restore>();
+  for (const node of before) {
+    const restore = editOf(node);
+    if (restore) edits.set(node, restore);
+  }
+  const focused = document.activeElement;
+  if (focused && before.includes(focused)) {
+    const edit = edits.get(focused);
+    let from: number | null = null;
+    let to: number | null = null;
+    if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) {
+      from = focused.selectionStart;
+      to = focused.selectionEnd;
+    }
+    edits.set(focused, node => {
+      edit?.(node);
+      if (document.activeElement !== node) (node as HTMLElement).focus({ preventScroll: true });
+      if (from !== null) (node as HTMLInputElement).setSelectionRange(from, to);
+    });
+  }
+  replace();
+  if (!edits.size) return;
+  const after = Array.from(target.querySelectorAll("*"));
+  const sameTag = (nodes: Element[], tag: string): Element[] => nodes.filter(node => node.tagName === tag);
+  for (const [node, restore] of edits) {
+    const old = sameTag(before, node.tagName);
+    const now = sameTag(after, node.tagName);
+    if (old.length === now.length) restore(now[old.indexOf(node)]);
+  }
+}
+
 interface HotGlobal {
   __sinth_app__?: { dispose(keepState?: boolean): void };
   __sinth_hmr_state__?: Record<string, unknown>;
@@ -1190,7 +1274,8 @@ export function boot(page: PageModule): void {
   g.sinthRender = update;
   g.sinth = { update, schedule };
   const start = (): void => {
-    const app = mount(document.body, page.render);
+    let app = undefined as unknown as MountedApp;
+    keepingEdits(document.body, () => { app = mount(document.body, page.render); });
     g.__sinth_app__ = {
       dispose: (keepState = true) => {
         if (keepState && page.state) g.__sinth_hmr_state__ = page.state();
