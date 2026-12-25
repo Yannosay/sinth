@@ -27,8 +27,8 @@ onMount { return codeBlocks() }
 
 DocsLayout(current: page.href) {
   Div(class: page.headings.length ? "page page--contents" : "page") {
-    Article {
-      Header {
+    Article(class: "page__text") {
+      Header(class: "page__intro") {
         Paragraph { Link(href: "/docs") { "Docs" } " / " + page.sectionTitle }
         Heading(level: 1) { page.title }
         if page.description { Paragraph(class: "lead") { page.description } }
@@ -47,9 +47,9 @@ DocsLayout(current: page.href) {
 
 style {
   .page--contents { display: "grid"; gridTemplateColumns: "minmax(0, 1fr) 13rem"; gap: "3.5rem" }
-  article { minWidth: "0"; maxWidth: "50rem" }
-  header { marginBottom: "2.25rem"; color: "var(--fg-muted)"; & a { color: "inherit"; textDecoration: "none"; &:hover { color: "var(--fg)" } } }
-  h1 { margin: "0.5rem 0 0"; fontFamily: "var(--font-display)"; fontSize: "clamp(1.6rem, 3vw, 2.2rem)"; fontWeight: "600"; letterSpacing: "-0.025em"; lineHeight: "1.2"; color: "var(--fg)" }
+  .page__text { minWidth: "0"; maxWidth: "50rem" }
+  .page__intro { marginBottom: "2.25rem"; color: "var(--fg-muted)"; & a { color: "inherit"; textDecoration: "none"; &:hover { color: "var(--fg)" } } }
+  .page__intro h1 { margin: "0.5rem 0 0"; fontFamily: "var(--font-display)"; fontSize: "clamp(1.6rem, 3vw, 2.2rem)"; fontWeight: "600"; letterSpacing: "-0.025em"; lineHeight: "1.2"; color: "var(--fg)" }
   .lead { marginTop: "0.8rem"; fontSize: "1.14rem"; lineHeight: "1.6" }
   .edit { marginTop: "3rem"; & a { color: "var(--fg-muted)"; &:hover { color: "var(--fg)" } } }
   .pager { display: "grid"; gridTemplateColumns: "1fr 1fr"; gap: "1rem"; marginTop: "1.5rem"; paddingTop: "1.75rem"; borderTop: "1px solid var(--line-soft)"; & a { fontSize: "1.05rem"; fontWeight: "600"; color: "var(--accent-bright)"; textDecoration: "none"; borderRadius: "6px"; &:hover { textDecoration: "underline"; textUnderlineOffset: "4px" } &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "4px" } } & a[rel="next"] { gridColumn: "2"; textAlign: "right" } & span { display: "block"; marginBottom: "0.2rem"; fontSize: "0.92rem"; fontWeight: "400"; color: "var(--fg-muted)" } }

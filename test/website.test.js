@@ -75,3 +75,13 @@ test("the browser compiler adds the chosen look to sinth:ui only", async () => {
   for (const look of ["plain", undefined, "toString"]) assert.doesNotMatch(css(page, look), /backdrop-filter/);
   assert.doesNotMatch(css('Main { "a" }', "facet"), /backdrop-filter/);
 });
+
+test("page styles name their own classes, so they cannot reach the header, the footer or an example", () => {
+  const pages = path.join(__dirname, "..", "website", "pages");
+  const files = fs.readdirSync(pages, { recursive: true }).map(String).filter(name => name.endsWith(".sinth"));
+  assert.ok(files.length > 5);
+  for (const file of files) {
+    const [, style = ""] = fs.readFileSync(path.join(pages, file), "utf-8").split(/^style \{/m);
+    assert.deepEqual([...style.matchAll(/^ {2}(?: {2})?([a-z][\w-]*)[^{\n]*\{/gm)].map(m => m[1]), [], file);
+  }
+});
