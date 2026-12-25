@@ -27,7 +27,7 @@ export const ideDownloads: [SystemDownload, ...SystemDownload[]] = [
     id: 'macos',
     name: 'macOS',
     needs: 'macOS 10.15 or newer, Apple silicon and Intel',
-    installers: [{ file: 'Sinth-IDE-macOS.dmg', label: 'Disk image (.dmg)', version: '0.5.0' }],
+    installers: [{ file: 'Sinth-IDE-macOS.dmg', label: 'Disk image (.dmg)' }],
     firstStart: 'Drag Sinth IDE into Applications and open it. macOS stops the first start because the app is not notarized by Apple yet: go to System Settings, Privacy & Security, and choose Open Anyway.'
   },
   {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 6.0.2
+
+- `clear` is the look of every new project. Before, only the starter template set it, and projects from the minimal and blank templates began with `plain`. Existing projects keep their look.
+
 ## 6.0.1
 
 Page changes no longer flash.

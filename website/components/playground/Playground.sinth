@@ -64,7 +64,7 @@ component Playground(bind code = EXAMPLES[0].code, bool compact = false, obj opt
   }
 
   onMount {
-    compiler = startCompiler((found) => { version = found; compile() })
+    compiler = startCompiler((found) => { version = found; compile() }, (message) => { status = "Error"; error = message })
     window.addEventListener("message", received)
     return () => {
       compiler.stop()

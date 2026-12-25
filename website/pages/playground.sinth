@@ -1,5 +1,6 @@
 import { Layout } from "../components/Layout.sinth"
 import { Playground } from "../components/playground/Playground.sinth"
+import { EMBED_DEFAULTS } from "../lib/embed.ts"
 import { EXAMPLES } from "../lib/examples.ts"
 import { codeFromHash } from "../lib/share.ts"
 
@@ -26,7 +27,7 @@ watch code {
 Layout(current: "playground", footer: false) {
   Heading(level: 1, class: "visually-hidden") { "Sinth playground" }
   Div(class: "stage") {
-    if code { Playground(code: code) } else { Paragraph(class: "loading") { "Loading the playground" } }
+    if code { Playground(code: code, options: { ...EMBED_DEFAULTS, look: "clear" }) } else { Paragraph(class: "loading") { "Loading the playground" } }
   }
 }
 

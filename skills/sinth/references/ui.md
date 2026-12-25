@@ -69,7 +69,7 @@ Tokens for `tokens` or CSS: `--ui-bg --ui-surface --ui-surface-2 --ui-elevated -
 | `Navbar` | `brand`, `brandHref`; links as children, slot `brand` |
 | `Panel` | `title`; floating surface for controls over a map or picture |
 
-The look is set once in `sinth.config.json`: `{ "ui": { "look": "clear" } }` (thin glass, used by the starter template), `"facet"` (glass only on floating surfaces), `"frosted"` or `"plain"` (without the setting, solid). Do not write your own `backdrop-filter` styles for library components.
+The look is set once in `sinth.config.json`: `{ "ui": { "look": "clear" } }` (thin glass, the standard look that every new project starts with), `"facet"` (glass only on floating surfaces), `"frosted"` or `"plain"` (without the setting, solid). Do not write your own `backdrop-filter` styles for library components.
 | `Avatar` | `name`, `src`, `size`; initials without `src` |
 | `Kbd` | keyboard key, e.g. `Kbd { "Ctrl" }` |
 

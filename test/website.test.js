@@ -85,3 +85,14 @@ test("page styles name their own classes, so they cannot reach the header, the f
     assert.deepEqual([...style.matchAll(/^ {2}(?: {2})?([a-z][\w-]*)[^{\n]*\{/gm)].map(m => m[1]), [], file);
   }
 });
+
+test("the playground lets every loop report its rounds without changing what the code does", async () => {
+  const { outputFiles } = await esbuild.build({ entryPoints: [path.join(__dirname, "..", "website", "lib", "loops.ts")], bundle: true, write: false, format: "cjs", platform: "node" });
+  const mod = { exports: {} };
+  new Function("module", "exports", "require", outputFiles[0].text)(mod, mod.exports, require);
+  const code = 'let log = [];\nfor (let i = 0; i < 2; i++) for (const x of [1, 2]) log.push(i + ":" + x);\nlet n = 0;\ndo n++; while (n < 3);\nouter: while (true) { for (const k in { a: 1 }) { if (k) break outer; } }\nwhile (n-- > 0);\nreturn log.join() + "|" + n;';
+  let rounds = 0;
+  const wrapped = mod.exports.guardLoops(`export function f(){${code}}`).replace("export function f(){", "").slice(0, -1);
+  assert.equal(new Function("__sinth_loop__", wrapped)(() => { rounds++; }), new Function(code)());
+  assert.equal(rounds, 2 + 4 + 3 + 1 + 1 + 3);
+});

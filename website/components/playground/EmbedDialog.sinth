@@ -10,7 +10,7 @@ function escaped(str text) -> str {
 }
 
 component EmbedDialog(bind open, str code) {
-  var obj options = { ...EMBED_DEFAULTS, tabs: EMBED_DEFAULTS.tabs.join(",") }
+  var obj options = { ...EMBED_DEFAULTS, look: "clear", tabs: EMBED_DEFAULTS.tabs.join(",") }
   var str accent = ACCENT
   var num height = 420
   var str kind = "element"

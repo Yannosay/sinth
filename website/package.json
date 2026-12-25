@@ -3,7 +3,9 @@
   "description": "The Sinth website, documentation and playground (sinth.yannosay.com), written in Sinth",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "npm run demo && sinth dev",
     "demo": "sinth build --root demo",
@@ -22,6 +24,7 @@
     "@codemirror/view": "^6.44.4",
     "@lezer/highlight": "^1.2.5",
     "@yannosay/sinth": "file:..",
+    "acorn": "^8.19.2",
     "codemirror": "^6.0.2"
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
 {
   "name": "@yannosay/sinth",
-  "version": "6.0.1",
+  "version": "6.0.2",
   "description": "A compiled, type-checked language for websites, web apps, servers and command-line tools: reactive components, routing, typed server routes, a component library, tests, a formatter and a language server.",
   "author": "Yannosay Productions",
   "license": "AGPL-3.0",

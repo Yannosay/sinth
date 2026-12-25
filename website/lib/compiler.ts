@@ -29,10 +29,11 @@ function result(data: CompileResponse, runtime: string): Compiled {
 }
 
 /** Starts the Sinth compiler in a worker. A compile that a newer one overtakes gives null. */
-export function startCompiler(started: (version: string) => void): Compiler {
+export function startCompiler(started: (version: string) => void, broke: (message: string) => void): Compiler {
   const worker = new Worker(new URL("./compiler.worker.ts", import.meta.url));
   let latest = 0;
   let runtime = "";
+  let broken = "";
   let waiting: ((compiled: Compiled | null) => void) | null = null;
   const settle = (compiled: Compiled | null): void => {
     waiting?.(compiled);
@@ -45,10 +46,15 @@ export function startCompiler(started: (version: string) => void): Compiler {
       started(data.version);
     } else if (data.id === latest) settle(result(data, runtime));
   };
-  worker.onerror = event => settle(failed(`The compiler could not start. ${event.message ?? "Check your connection and reload the page."}`));
+  worker.onerror = event => {
+    broken = `The compiler could not start. ${event.message || "Check your connection and reload the page."}`;
+    settle(failed(broken));
+    broke(broken);
+  };
   return {
     compile(source, look) {
       settle(null);
+      if (broken) return Promise.resolve(failed(broken));
       worker.postMessage({ id: ++latest, source, look });
       return new Promise(resolve => { waiting = resolve; });
     },

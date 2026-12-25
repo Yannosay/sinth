@@ -4,6 +4,8 @@
  * page is booted with the real Sinth runtime.
  */
 
+export const LOOP_GUARD = '__sinth_loop__'
+
 export interface PreviewPayload {
   type: 'run'
   runtime: string
@@ -38,6 +40,14 @@ const report = err => send("error", { text: String((err && err.stack) || (err &&
 addEventListener("error", e => report(e.error || e.message));
 addEventListener("unhandledrejection", e => report(e.reason));
 globalThis.__sinth_error__ = report;
+let loopStart = 0, rounds = 0;
+globalThis.${LOOP_GUARD} = () => {
+  if (++rounds % 1000) return;
+  if (!loopStart) {
+    loopStart = performance.now();
+    setTimeout(() => { loopStart = 0; });
+  } else if (performance.now() - loopStart > 2000) throw new Error("This loop ran for 2 seconds without an end, so the playground stopped it.");
+};
 document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest("a[href]");
   if (a && !a.getAttribute("href").startsWith("#")) {

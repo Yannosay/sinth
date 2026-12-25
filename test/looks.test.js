@@ -49,11 +49,10 @@ test("glass styles of unused components are left out", async () => {
   assert.doesNotMatch(text, /ui-navbar|ui-panel|ui-toast|backdrop-filter: ?blur/);
 });
 
-test("an unknown look is a config error, and only the starter template chooses one", async () => {
+test("an unknown look is a config error, and every new project starts with clear", async () => {
   await assert.rejects(css({ look: "shiny" }), err => err.code === "E0900" && /"facet"/.test(err.message));
   const config = template => JSON.parse(templateFiles(template, "a", "1.0.0")["sinth.config.json"]);
-  assert.deepEqual(config("starter").ui, { look: "clear" });
-  assert.equal(config("minimal").ui, undefined);
+  for (const template of ["starter", "minimal", "blank"]) assert.deepEqual(config(template).ui, { look: "clear" }, template);
 });
 
 test("buttons are flat and the corners setting reaches every part of the clear look", async () => {

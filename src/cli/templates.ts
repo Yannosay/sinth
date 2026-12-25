@@ -20,7 +20,7 @@ export function templateFiles(template: TemplateName, name: string, version: str
       $schema: "./node_modules/@yannosay/sinth/schema/sinth.config.schema.json",
       edition: CURRENT_EDITION,
       cloudflare: { projectName: name },
-      ...(template === "starter" ? { ui: { look: "clear" } } : {}),
+      ui: { look: "clear" },
     }, null, 2) + "\n",
     "package.json": JSON.stringify({
       name,

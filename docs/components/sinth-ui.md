@@ -118,11 +118,11 @@ The library has four looks. They share all components, parameters and tokens, so
 | `look` | |
 |---|---|
 | `plain` (without the setting) | Solid surfaces with a border and a shadow |
-| `clear` | The standard look of new projects from the starter template: thin, bright glass with round corners, a floating bar and glass dialogs |
+| `clear` | The standard look, set in every new project: thin, bright glass with round corners, a floating bar and glass dialogs |
 | `facet` | Glass for what floats over content: `Navbar`, `Dropdown`, notifications and `Panel`. Tables, forms, cards and dialogs stay solid |
 | `frosted` | Thick, milky glass, dialogs included |
 
-Existing sites keep `plain` until you set another look. Glass is made with CSS only and adds no JavaScript. The styles of the look are part of the shared stylesheet.
+`sinth create` writes `"look": "clear"` into the configuration. A project without the setting keeps `plain`, so an update never changes how your site looks. Glass is made with CSS only and adds no JavaScript. The styles of the look are part of the shared stylesheet.
 
 - With the default colors, text on `Navbar`, `Panel`, menus and notifications has a contrast of at least 4.5:1 over any background, even pure black or white. Check it when you change `--ui-elevated`, `--ui-text` or `--ui-glass-opacity`.
 - Visitors who ask their system for less transparency, more contrast or forced colors get solid surfaces, and so do browsers without `backdrop-filter`.

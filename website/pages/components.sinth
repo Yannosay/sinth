@@ -17,7 +17,7 @@ Layout(current: "components") {
       PageIntro(title: "Components") {
         "All 45 parts of "
         Code { "sinth:ui" }
-        ", as they come with Sinth. Each example below is its own code. The colors are the ones of this website; "
+        " in the Clear look, which new projects start with. Each example below is its own code. The colors and corners are the ones of this website; "
         Link(href: "/docs/components/sinth-ui") { "give it yours" }
         "."
       }

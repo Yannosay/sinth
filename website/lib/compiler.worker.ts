@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { compileFiles, formatDiagnostic, runtimeSource, version, type Diagnostic } from '@yannosay/sinth/dist/browser/sinth.js'
+import { guardLoops } from './loops'
 
 export interface CompileRequest {
   id: number
@@ -22,7 +23,7 @@ self.onmessage = (event: MessageEvent<CompileRequest>) => {
     const response: CompileResponse = {
       id,
       ok: true,
-      modules: result.modules.map(m => ({ id: m.id, js: m.js })),
+      modules: result.modules.map(m => ({ id: m.id, js: m.id === result.entry ? guardLoops(m.js) : m.js })),
       entry: result.entry,
       css: result.css,
       html: result.html,
