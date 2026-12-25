@@ -55,13 +55,18 @@ function checkInstallation(root: string, running: string, latest: string | null)
   return found;
 }
 
+function isIgnoredByProject(root: string, target: string): boolean {
+  const match = /^(.*?):\d+:(.*)\t/.exec(git(root, ["check-ignore", "-v", "--no-index", target]) ?? "");
+  return !!match && path.basename(match[1]) === ".gitignore" && !path.isAbsolute(match[1]) && !match[2].startsWith("!");
+}
+
 function checkGit(root: string, config: SinthConfig): Finding[] {
   if (git(root, ["rev-parse", "--is-inside-work-tree"]) === undefined) return [];
   const secrets = (git(root, ["ls-files", "--", ".env", ".env.*", ".dev.vars"]) ?? "").split("\n").filter(f => f && !/\.(example|sample|template)$/.test(f));
   const found: Finding[] = [];
   if (secrets.length) found.push({ state: "problem", title: `${secrets.join(", ")} is in the git repository`, detail: "Everyone with access can read the secrets in it. Remove it with git rm --cached, add it to .gitignore and replace the secrets" });
   const out = path.relative(root, config.outDir).split(path.sep).join("/");
-  const open = ["node_modules/", ".sinth/", ".env", `${out}/`].filter(p => !p.startsWith("..") && git(root, ["check-ignore", "-q", "--no-index", p]) === undefined);
+  const open = ["node_modules/", ".sinth/", ".env", `${out}/`].filter(p => !p.startsWith("..") && !isIgnoredByProject(root, p));
   found.push(open.length ? { state: "advice", title: `.gitignore does not cover ${open.join(", ")}` } : { state: "ok", title: ".gitignore covers build output and secrets" });
   return found;
 }

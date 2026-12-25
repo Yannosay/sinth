@@ -158,6 +158,7 @@ test("doctor finds what is wrong with a project", () => {
   const root = makeProject({ "package.json": "{ \"devDependencies\": { \"@yannosay/sinth\": \"^6.0.0\" } }", "pages/index.sinth": "title = \"a\"\nMain { missing }", ".env": "SECRET=1", ".gitignore": "node_modules/\n.sinth/\n" });
   spawnSync("git", ["init", "-q"], { cwd: root });
   spawnSync("git", ["add", ".env", "pages"], { cwd: root });
+  fs.writeFileSync(path.join(root, ".git/info/exclude"), "dist/\n");
   const titles = diagnose(root, version, "99.0.0").filter(f => f.state !== "ok").map(f => f.title);
   assert.deepEqual(titles, [
     "Sinth is not installed in this project", "Sinth 99.0.0 is available", "1 error in the code", "The project uses the defaults of Sinth 5",

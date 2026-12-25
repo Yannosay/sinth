@@ -4,7 +4,7 @@ import {
 } from "./ast";
 import { DiagnosticBag, levenshtein, Loc, mangleName, SinthError, suggest } from "./diagnostics";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, SPECIAL_ELEMENTS, VOID_TAGS } from "./elements";
-import { isCollection, isFresh, isSteadyGlobal, isSteadyMember, INERT_METHODS, keepsArguments, localFacts, LocalFacts, MUTATING_METHODS, PURE_METHODS, readsCollection, runsLater, takesCallback, writesArgument } from "./flow";
+import { callbackOf, isCollection, isFresh, isInlineCallback, isSteadyGlobal, isSteadyMember, INERT_METHODS, keepsArguments, localFacts, LocalFacts, MUTATING_METHODS, PURE_METHODS, readsCollection, runsLater, writesArgument } from "./flow";
 import { JS_GLOBALS, RUNTIME_GLOBALS } from "./globals";
 import { isStatementExpr, Parser } from "./parser";
 import { tokenize } from "./lexer";
@@ -1598,7 +1598,7 @@ class ModuleCompiler {
     switch (e.k) {
       case "id": {
         const b = scope.lookup(e.name);
-        if (!b) return !direct && (e.name === "window" || e.name === "globalThis") ? "opaque" : "none";
+        if (!b) return e.name === "window" || e.name === "globalThis" ? "opaque" : "none";
         if (b.owned && direct) return "none";
         if (b.kind === "import" || b.kind === "global" || (b.kind === "local" && b.foreign)) return "opaque";
         return b.kind === "function" || b.kind === "component" ? "none" : "changed";
@@ -1651,9 +1651,10 @@ class ModuleCompiler {
     if (MUTATING_METHODS.has(prop)) return this.impact(object, scope, true);
     const root = sourceRoot(object);
     const rootBinding = root ? scope.lookup(root) : undefined;
-    if (object.k === "id" && !rootBinding) return writesArgument(object.name, prop, e.args[0]?.value) ? this.impact(e.args[0].value, scope, true) : "none";
+    if (object.k === "id" && !rootBinding && writesArgument(object.name, prop, e.args[0]?.value)) return this.impact(e.args[0].value, scope, true);
     if (rootBinding && (rootBinding.kind === "import" || rootBinding.kind === "global" || rootBinding.foreign)) return "opaque";
-    if (takesCallback(callee) && this.callbackIsUnknown(e, prop, scope)) return "opaque";
+    if (this.callbackIsUnknown(callbackOf(e), scope)) return "opaque";
+    if (object.k === "id" && !rootBinding) return "none";
     if (PURE_METHODS.has(prop)) return "none";
     if (readsCollection(prop) && (isCollection(object) || this.calleeBinding(object, scope)?.collection)) return "none";
     if (prop.startsWith("format") && (isFormatter(object) || rootBinding?.formatter)) return "none";
@@ -1661,9 +1662,8 @@ class ModuleCompiler {
     return !rootBinding && root && root !== "window" && root !== "globalThis" && this.mode === "code" ? "none" : "opaque";
   }
 
-  private callbackIsUnknown(e: Extract<Expr, { k: "call" }>, method: string, scope: Scope): boolean {
-    const value = e.args[method === "replace" || method === "replaceAll" ? 1 : 0]?.value;
-    if (!value || value.k === "arrow" || value.k === "lit" || value.k === "tpl") return false;
+  private callbackIsUnknown(value: Expr | undefined, scope: Scope): boolean {
+    if (!value || isInlineCallback(value)) return false;
     if (value.k === "id" && (this.isSinthFunction(scope.lookup(value.name)) || (!scope.lookup(value.name) && isSteadyGlobal(value.name)))) return false;
     const type = this.inferType(value, scope);
     return !type || type.base === "fn" || type.base === "any" || type.base === "obj";
@@ -1850,7 +1850,7 @@ class ModuleCompiler {
         const mutates = e.callee.k === "member" && MUTATING_METHODS.has(e.callee.prop) && !b;
         const callee = mutates && e.callee.k === "member" ? `${this.receiver(e.callee.object, scope)}${e.callee.optional ? "?." : "."}${e.callee.prop}` : this.expr(e.callee, scope);
         const shields = !b?.fn?.keepsArguments && !(e.callee.k === "member" && (PURE_METHODS.has(e.callee.prop) || kind === "none"));
-        const args = b?.fn ? this.genCallArgs(e.args, b.fn, scope, e.loc) : e.args.map(a => (a.spread ? "..." : "") + this.callArg(e.callee, a.value, scope, shields)).join(", ");
+        const args = b?.fn ? this.genCallArgs(e.args, b.fn, scope, e.loc) : e.args.map(a => (a.spread ? "..." : "") + this.callArg(e, a.value, scope, shields)).join(", ");
         if (!b?.fn && e.args.some(a => a.name)) this.fail("E0316", "Named arguments are only supported for Sinth functions", e.args.find(a => a.name)?.loc);
         const target = e.callee.k === "arrow" ? `(${callee})` : callee;
         const plain = `${target}${e.optional ? "?." : ""}(${args})`;
@@ -1958,8 +1958,8 @@ class ModuleCompiler {
     return `${isAsync ? "async " : ""}(${params}) => (${this.expr(e.body, inner)})`;
   }
 
-  private callArg(callee: Expr, value: Expr, scope: Scope, shields: boolean): string {
-    if (value.k === "arrow" && takesCallback(callee) && !runsLater(value)) {
+  private callArg(call: Extract<Expr, { k: "call" }>, value: Expr, scope: Scope, shields: boolean): string {
+    if (value.k === "arrow" && value === callbackOf(call) && !runsLater(value)) {
       if (this.facts) return this.arrow(value, scope);
       this.facts = localFacts(value.params, value.body);
       try {

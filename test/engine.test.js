@@ -133,3 +133,37 @@ Main { P { days.join() } Button(onClick: n += 1) { "x" } }`);
   assert.equal($("p").textContent, "2,3,4");
   assert.deepEqual(warnings, []);
 });
+
+test("a computed value read right after a change during rendering is already the new one", async () => {
+  const { text, $, flush } = await run(`title = "a"
+var num n = 1
+var bool go = false
+var str seen = ""
+computed num twice = n * 2
+function first() -> str {
+  if go and seen == "" {
+    const before = twice
+    n = 5
+    seen = f"{before},{twice}"
+  }
+  return seen
+}
+Main { P(id: "a") { twice } P(id: "b") { first() } Button(id: "x", onClick: go = true) { "go" } }`);
+  assert.deepEqual([text("#a"), text("#b")], ["2", ""]);
+  $("#x").click();
+  await flush();
+  assert.deepEqual([text("#a"), text("#b")], ["10", "2,10"]);
+});
+
+test("a computed value follows a list that foreign code changes", async () => {
+  const { text, $, flush } = await run(`import { add } from "./list.js"
+title = "a"
+var any[] items = []
+computed num total = items.length
+computed str label = "n" + total
+Main { P(id: "a") { total } P(id: "b") { label } Button(id: "x", onClick: add(items)) { "add" } }`, { "pages/list.js": "export function add(list) { list.push(1); }" });
+  assert.equal(text("#b"), "n0");
+  $("#x").click();
+  await flush();
+  assert.deepEqual([text("#a"), text("#b")], ["1", "n1"]);
+});

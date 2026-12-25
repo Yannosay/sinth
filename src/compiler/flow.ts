@@ -18,6 +18,8 @@ export const PURE_METHODS = words(`
 const CALLBACK_METHODS = words(`
   filter map forEach some every find findIndex findLast findLastIndex flatMap reduce reduceRight sort toSorted replace replaceAll`);
 
+const STATIC_CALLBACKS = words("Array.from JSON.parse JSON.stringify Object.groupBy Map.groupBy");
+
 export const INERT_METHODS = words(`
   preventDefault stopPropagation stopImmediatePropagation focus blur scrollIntoView getBoundingClientRect getAttribute setAttribute
   removeAttribute addEventListener removeEventListener querySelector querySelectorAll closest then catch finally json text
@@ -48,9 +50,15 @@ export function writesArgument(object: string, prop: string, first: Expr | undef
   return WRITING_STATICS.has(prop) && first?.k !== "object" && first?.k !== "array";
 }
 
-export function takesCallback(callee: Expr): boolean {
-  if (callee.k !== "member") return false;
-  return CALLBACK_METHODS.has(callee.prop) || (callee.prop === "from" && callee.object.k === "id" && callee.object.name === "Array");
+export function callbackOf(e: Extract<Expr, { k: "call" }>): Expr | undefined {
+  if (e.callee.k !== "member") return undefined;
+  const { object, prop } = e.callee;
+  if (object.k === "id" && STATIC_CALLBACKS.has(`${object.name}.${prop}`)) return e.args[1]?.value;
+  return CALLBACK_METHODS.has(prop) ? e.args[prop === "replace" || prop === "replaceAll" ? 1 : 0]?.value : undefined;
+}
+
+export function isInlineCallback(callback: Expr | undefined): boolean {
+  return !callback || callback.k === "arrow" || callback.k === "lit" || callback.k === "tpl";
 }
 
 export function isFresh(e: Expr): boolean {
@@ -202,11 +210,11 @@ class LocalAnalysis {
         this.expr(e.index, "safe");
         return;
       case "call": {
-        const inline = takesCallback(e.callee);
+        const callback = callbackOf(e);
         const mutates = e.callee.k === "member" && MUTATING_METHODS.has(e.callee.prop);
         if (!mutates) this.expr(e.callee, "safe");
         for (const a of e.args) {
-          if (inline && a.value.k === "arrow" && !runsLater(a.value)) this.arrow(a.value, true);
+          if (a.value === callback && a.value.k === "arrow" && !runsLater(a.value)) this.arrow(a.value, true);
           else this.expr(a.value, a.spread ? "safe" : "value");
         }
         if (mutates && e.callee.k === "member") {
@@ -358,6 +366,8 @@ export function keepsArguments(f: FunctionDecl): boolean {
     if (e.callee.k === "id") return JS_GLOBALS.has(e.callee.name) || e.callee.name === "range";
     if (e.callee.k !== "member") return false;
     if (MUTATING_METHODS.has(e.callee.prop)) return isOwned(e.callee.object);
+    const callback = callbackOf(e);
+    if (!isInlineCallback(callback) && !(callback?.k === "id" && isSteadyGlobal(callback.name))) return false;
     if (PURE_METHODS.has(e.callee.prop)) return true;
     return e.callee.object.k === "id" && isSteadyMember(e.callee.object.name, e.callee.prop);
   });
