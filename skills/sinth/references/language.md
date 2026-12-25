@@ -180,7 +180,6 @@ import data from "./data.json"                 -- inlined at build time
 import posts from "./posts.ts?build"           -- default export (data or async function) run at build time: Markdown, CMS, database
 import text from "./notes.txt?raw"             -- file as text
 import Rate[] rates from "./rates.json"        -- checked against the type while building
-import fetch rates from "https://example.com/rates.json"  -- loaded while building; `sinth fetch` saves it
 import "./styles/reset.css"
 import font "Inter:400,600"                     -- Google Fonts
 extern Chart                                   -- a global from an external script
@@ -221,19 +220,26 @@ Main { Heading(level: 1) { post.title } }
 
 Links between pages navigate instantly (no full reload). Add `dataReload: true` to a link to opt out.
 
+`import fetch rates from "https://example.com/rates.json"` (also `import fetch Rate[] rates from ...`) loads data while building; `npx sinth fetch` saves it in the repository.
+
 ## Programs and tests
 
 A file without markup runs with `npx sinth run tool.sinth arg1`: `args` holds the arguments, `print(...)` writes, `await` works at the top level. `sinth:system` has `readText writeText appendText readJson writeJson readLines exists list makeFolder remove copy move env run ask readInput sleep exit`. `run("git", ["status"])` returns `{ code, out, err }`.
 
 ```sinth
--- lib/price.test.sinth, run with: npx sinth test
+-- lib/price.sinth
+function total(num[] prices) -> num { return prices.reduce((sum, p) => sum + p, 0) }
+```
+
+```sinth
+-- lib/price.test.sinth
 import { expect, group, test } from "sinth:test"
 import { total } from "./price.sinth"
 
 test("adds the prices", () => { expect(total([10, 5])).toBe(15) })
 ```
 
-Matchers: `toBe toEqual toContain toMatch toHaveLength toBeTrue toBeFalse toBeNull toBeAbove toBeBelow toBeCloseTo toThrow`, each also after `.not`. `render(Component, props)` (needs `jsdom` as a dev dependency) has `click type fire update find all has text html`. `spy()` records calls in `.calls`.
+Run it with `npx sinth test`. Matchers: `toBe toEqual toContain toMatch toHaveLength toBeTrue toBeFalse toBeNull toBeAbove toBeBelow toBeCloseTo toThrow`, each also after `.not`. `render(Component, props)` (needs `jsdom` as a dev dependency) has `click type fire update find all has text html`. `spy()` records calls in `.calls`.
 
 ## Elements shadowed by components
 
