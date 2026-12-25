@@ -649,38 +649,35 @@ export function on(node: EventTarget, event: string, handler: (e: Event) => unkn
   if (node === window || node === document) current.cleanups.push(() => node.removeEventListener(event, listener, guard?.options));
 }
 
-export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void, numeric = false, deps?: Deps): void {
+type Binding = (node: HTMLElement, get: Getter, set: (v: unknown) => void, numeric?: boolean, deps?: Deps) => void;
+
+export const checked: Binding = (node, get, set, numeric, deps) => {
   const input = node as HTMLInputElement;
-  const tag = node.tagName;
-  const type = (input.type || "").toLowerCase();
-  if (type === "checkbox") {
-    effect(() => {
-      const v = get();
-      const checked = Array.isArray(v) ? v.includes(input.value) : !!v;
-      if (input.checked !== checked) input.checked = checked;
-    }, deps);
-    on(node, "change", () => {
-      const v = get();
-      if (Array.isArray(v)) {
-        const next = v.filter(x => x !== input.value);
-        if (input.checked) next.push(input.value);
-        set(next);
-      } else set(input.checked);
-    });
-    return;
-  }
-  if (type === "radio") {
-    effect(() => {
-      const checked = String(get()) === input.value;
-      if (input.checked !== checked) input.checked = checked;
-    }, deps);
-    on(node, "change", () => {
+  const radio = input.type === "radio";
+  effect(() => {
+    const v = get();
+    const ticked = radio ? String(v) === input.value : Array.isArray(v) ? v.includes(input.value) : !!v;
+    if (input.checked !== ticked) input.checked = ticked;
+  }, deps);
+  on(node, "change", () => {
+    if (radio) {
       if (input.checked) set(numeric ? Number(input.value) : input.value);
-    });
-    return;
-  }
-  if (tag === "SELECT" && (node as HTMLSelectElement).multiple) {
-    const select = node as HTMLSelectElement;
+      return;
+    }
+    const v = get();
+    if (!Array.isArray(v)) {
+      set(input.checked);
+      return;
+    }
+    const next = v.filter(x => x !== input.value);
+    if (input.checked) next.push(input.value);
+    set(next);
+  });
+};
+
+export const picked: Binding = (node, get, set, numeric, deps) => {
+  const select = node as HTMLSelectElement;
+  if (select.multiple) {
     effect(() => {
       const v = get();
       const values = Array.isArray(v) ? v.map(String) : [];
@@ -689,46 +686,45 @@ export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void,
     on(node, "change", () => set(Array.from(select.selectedOptions).map(o => (numeric ? Number(o.value) : o.value))));
     return;
   }
+  const synced = typed(node, get, set, numeric, deps);
+  // Options rendered by a loop, or loaded later, can appear after the value was applied: select the
+  // bound value again once an option for it exists.
+  if (typeof MutationObserver !== "undefined") new MutationObserver(() => {
+    const str = toField(synced());
+    if (select.value !== str && Array.from(select.options).some(o => o.value === str)) select.value = str;
+  }).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["value"] });
+};
+
+function toField(value: unknown): string {
+  return value === null || value === undefined ? "" : String(value);
+}
+
+export function typed(node: HTMLElement, get: Getter, set: (v: unknown) => void, numeric = false, deps?: Deps): () => unknown {
+  const input = node as HTMLInputElement;
+  const { type } = input;
   const isNumber = numeric || type === "number" || type === "range";
   // The value last written to or read from the field. The field is only overwritten when the bound
   // value changes from it, so typing (an empty number field, "1." on the way to "1.5") is not undone.
-  const NONE = {};
-  let synced: unknown = NONE;
+  let synced: unknown = input;
   effect(() => {
     const v = get();
     if (Object.is(v, synced)) return;
     synced = v;
-    const str = v === null || v === undefined ? "" : String(v);
-    if (input.value !== str && !(isNumber && Number(input.value) === v && input.value !== "")) {
-      input.value = str;
-    }
+    const str = toField(v);
+    if (input.value !== str && !(isNumber && Number(input.value) === v && input.value !== "")) input.value = str;
   }, deps);
-  const write = (v: unknown): void => {
-    synced = v;
-    set(v);
-  };
-  if (tag === "SELECT" && typeof MutationObserver !== "undefined") {
-    // Options rendered by a loop, or loaded later, can appear after the value was applied: select the
-    // bound value again once an option for it exists.
-    const select = node as HTMLSelectElement;
-    new MutationObserver(() => {
-      if (synced === NONE) return;
-      const str = synced === null || synced === undefined ? "" : String(synced);
-      if (select.value !== str && Array.from(select.options).some(o => o.value === str)) select.value = str;
-    }).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["value"] });
-  }
-  const evt = tag === "SELECT" || type === "range" || type === "color" || type === "date" || type === "file" ? "change" : "input";
-  on(node, evt, () => {
-    if (!isNumber) {
-      write(input.value);
-      return;
-    }
-    if (input.value === "") return;
-    const n = Number(input.value);
-    if (!Number.isNaN(n)) write(n);
+  on(node, /^(select-one|color|date|file)$/.test(type) ? "change" : "input", () => {
+    if (isNumber && (input.value === "" || Number.isNaN(Number(input.value)))) return;
+    synced = isNumber ? Number(input.value) : input.value;
+    set(synced);
   });
-  if (evt === "change" && type === "range") on(node, "input", () => write(Number(input.value)));
+  return () => synced;
 }
+
+export const model: Binding = (node, get, set, numeric, deps) => {
+  const { type } = node as HTMLInputElement;
+  (type === "checkbox" || type === "radio" ? checked : node.tagName === "SELECT" ? picked : typed)(node, get, set, numeric, deps);
+};
 
 export function ref(node: Element, set: (el: Element | null) => void, source?: Source): void {
   const apply = (el: Element | null): void => {
@@ -768,12 +764,6 @@ function renderInto(owner: Owner, render: Render): DocumentFragment {
   const frag = document.createDocumentFragment();
   withOwner(owner, () => render(frag));
   return frag;
-}
-
-interface IfOptions {
-  persist?: boolean;
-  delay?: Getter<number>;
-  motion?: Motion;
 }
 
 interface Motion {
@@ -866,73 +856,88 @@ export function classes(name: string, time?: Getter): Motion {
   };
 }
 
-interface Branch {
-  owner: Owner;
-  saved: DocumentFragment | null;
+function between(start: Node, end: Node): Node[] {
+  const nodes: Node[] = [];
+  for (let n = start.nextSibling; n && n !== end; n = n.nextSibling) nodes.push(n);
+  return nodes;
 }
 
-export function when(parent: ParentNode, branches: [Getter | null, Render][], deps?: Deps, options: IfOptions = {}): void {
+interface Exit {
+  enter?(nodes: Node[], appearing: boolean): void;
+  remove(owner: Owner, index: number, start: Node, end: Node): boolean;
+  restore?(index: number, end: Node): Owner | undefined;
+}
+
+export function leaving(motion: Motion | undefined, delay?: Getter): Exit {
+  return {
+    enter(nodes, appearing) {
+      if (appearing || motion?.initial) motion?.enter(nodes);
+    },
+    remove(owner, _index, start, end) {
+      const nodes = between(start, end);
+      const time = motion ? motion.leave(nodes) : Number(delay?.());
+      if (!(time > 0)) return false;
+      setPaused(owner, true);
+      for (const n of nodes) start.parentNode?.insertBefore(n, start);
+      setTimeout(() => {
+        for (const n of nodes) n.parentNode?.removeChild(n);
+        disposeOwner(owner);
+      }, time);
+      return true;
+    },
+  };
+}
+
+export function kept(exit?: Exit): Exit {
+  const hidden = new Map<number, [Owner, DocumentFragment]>();
+  return {
+    enter: exit?.enter,
+    remove(owner, index, start, end) {
+      setPaused(owner, true);
+      hidden.set(index, [owner, takeRange(start, end)]);
+      return true;
+    },
+    restore(index, end) {
+      const found = hidden.get(index);
+      if (!found) return undefined;
+      const [owner, content] = found;
+      const nodes = Array.from(content.childNodes);
+      hidden.delete(index);
+      setPaused(owner, false);
+      end.parentNode?.insertBefore(content, end);
+      exit?.enter?.(nodes, true);
+      return owner;
+    },
+  };
+}
+
+export function when(parent: ParentNode, branches: [Getter | null, Render][], deps?: Deps, exit?: Exit): void {
   const [start, end] = makeRange(parent, "if");
   const owner = current;
   let active = -2;
-  let branch: Branch | null = null;
-  const cache = new Map<number, Branch>();
-
-  const remove = (b: Branch, index: number): void => {
-    setPaused(b.owner, true);
-    if (options.persist) {
-      b.saved = takeRange(start, end);
-      cache.set(index, b);
-      return;
-    }
-    const leaving: Node[] = [];
-    for (let n = start.nextSibling; n && n !== end; n = n.nextSibling) leaving.push(n);
-    const time = options.motion ? options.motion.leave(leaving) : options.delay ? Number(options.delay()) : 0;
-    if (time > 0) {
-      for (const n of leaving) start.parentNode?.insertBefore(n, start);
-      setTimeout(() => {
-        for (const n of leaving) n.parentNode?.removeChild(n);
-        disposeOwner(b.owner);
-      }, time);
-      return;
-    }
-    clearRange(start, end);
-    disposeOwner(b.owner);
-  };
+  let shown: Owner | undefined;
 
   effect(() => {
-    let next = -1;
-    for (let i = 0; i < branches.length; i++) {
-      const test = branches[i][0];
-      if (test === null || test()) {
-        next = i;
-        break;
-      }
-    }
+    const next = branches.findIndex(([test]) => test === null || test());
     if (next === active) return;
-    const appearing = active !== -2;
-    if (branch) remove(branch, active);
+    const last = active;
     active = next;
-    branch = null;
+    if (shown && !exit?.remove(shown, last, start, end)) {
+      clearRange(start, end);
+      disposeOwner(shown);
+    }
+    shown = undefined;
     if (next === -1) return;
-    const cached = cache.get(next);
-    if (cached && cached.saved) {
-      setPaused(cached.owner, false);
-      const nodes = Array.from(cached.saved.childNodes);
-      end.parentNode?.insertBefore(cached.saved, end);
-      options.motion?.enter(nodes);
-      cached.saved = null;
-      cache.delete(next);
-      branch = cached;
-      if (!walking) runOwner(cached.owner);
+    shown = exit?.restore?.(next, end);
+    if (shown) {
+      if (!walking) runOwner(shown);
       return;
     }
-    const childOwner = createOwner(owner);
-    const frag = renderInto(childOwner, branches[next][1]);
-    const nodes = options.motion && (appearing || options.motion.initial) ? Array.from(frag.childNodes) : [];
+    shown = createOwner(owner);
+    const frag = renderInto(shown, branches[next][1]);
+    const nodes = exit ? Array.from(frag.childNodes) : [];
     end.parentNode?.insertBefore(frag, end);
-    if (nodes.length) options.motion?.enter(nodes);
-    branch = { owner: childOwner, saved: null };
+    exit?.enter?.(nodes, last !== -2);
   }, deps);
 }
 
@@ -941,6 +946,42 @@ interface Row {
   owner: Owner;
   start: Comment;
   end: Comment;
+}
+
+interface RowMotion {
+  begin(rows: Iterable<Row>): (added: Row[]) => void;
+  remove(row: Row): boolean;
+  leaving(node: Node): boolean;
+}
+
+export function rows(motion: Motion): RowMotion {
+  const leaving = new Set<Node>();
+  const nodesOf = (list: Iterable<Row>): Node[] => Array.from(list).flatMap(row => between(row.start, row.end));
+  return {
+    leaving: node => leaving.has(node),
+    begin(list) {
+      const settle = motion.follow?.(elementsOf(nodesOf(list)));
+      return added => {
+        settle?.();
+        motion.enter(nodesOf(added));
+      };
+    },
+    remove(row) {
+      const nodes = nodesOf([row]);
+      const time = motion.leave(nodes);
+      if (!(time > 0)) return false;
+      for (const n of nodes) leaving.add(n);
+      setPaused(row.owner, true);
+      setTimeout(() => {
+        for (const n of nodes) {
+          leaving.delete(n);
+          n.parentNode?.removeChild(n);
+        }
+        disposeOwner(row.owner);
+      }, time);
+      return true;
+    },
+  };
 }
 
 export function at(ctx: LoopContext): Source {
@@ -973,18 +1014,12 @@ export function each(
   keyOf?: (ctx: LoopContext) => unknown,
   filter?: (ctx: LoopContext) => unknown,
   empty?: Render,
-  motion?: Motion,
+  motion?: RowMotion,
 ): void {
   const [start, end] = makeRange(parent, "for");
-  const leaving = new Set<Node>();
-  const nodesOf = (row: Row): Node[] => {
-    const nodes: Node[] = [];
-    for (let n = row.start.nextSibling; n && n !== row.end; n = n.nextSibling) nodes.push(n);
-    return nodes;
-  };
   const after = (node: Node): Node | null => {
     let n = node.nextSibling;
-    while (n && leaving.has(n)) n = n.nextSibling;
+    while (n && motion?.leaving(n)) n = n.nextSibling;
     return n;
   };
   let first = true;
@@ -993,8 +1028,8 @@ export function each(
   let empty$: { owner: Owner; start: Comment; end: Comment } | null = null;
 
   effect(() => {
-    const added: Node[] = [];
-    const settled = motion && !first ? motion.follow?.([...rows.values()].flatMap(row => elementsOf(nodesOf(row)))) : undefined;
+    const added: Row[] = [];
+    const finish = first ? undefined : motion?.begin(rows.values());
     let entries = iterate(list());
     if (filter) entries = entries.filter(ctx => !!filter(ctx));
     const next = new Map<unknown, Row>();
@@ -1032,7 +1067,7 @@ export function each(
         }
         frag.appendChild(rowEnd);
         row = { ctx, owner: childOwner, start: rowStart, end: rowEnd };
-        if (motion && !first) added.push(...elementsOf(Array.from(frag.childNodes)));
+        added.push(row);
         end.parentNode?.insertBefore(frag, end);
       }
       next.set(key, row);
@@ -1045,19 +1080,7 @@ export function each(
         disposeOwner(row.owner);
         continue;
       }
-      const nodes = motion ? nodesOf(row) : [];
-      const time = motion ? motion.leave(nodes) : 0;
-      if (time > 0) {
-        for (const n of nodes) leaving.add(n);
-        setPaused(row.owner, true);
-        setTimeout(() => {
-          for (const n of nodes) {
-            leaving.delete(n);
-            n.parentNode?.removeChild(n);
-          }
-          disposeOwner(row.owner);
-        }, time);
-      } else {
+      if (!motion?.remove(row)) {
         clearRange(row.start, row.end);
         disposeOwner(row.owner);
       }
@@ -1101,8 +1124,7 @@ export function each(
         empty$ = null;
       }
     }
-    settled?.();
-    if (added.length) motion?.enter(added);
+    finish?.(added);
     first = false;
   }, deps);
 }

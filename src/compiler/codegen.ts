@@ -249,6 +249,14 @@ export function collectExports(file: SinthFile): ModuleExports {
   return exports;
 }
 
+function bindingFor(tag: string, node: ElementNode): "checked" | "picked" | "typed" | "model" {
+  if (tag === "select") return "picked";
+  if (tag === "textarea") return "typed";
+  const own = node.attrs.find(a => a.name === "type")?.value;
+  if (tag !== "input" || (own && own.k !== "lit")) return "model";
+  return /^(checkbox|radio)$/i.test(String(own?.value ?? ELEMENTS[node.name]?.attrs?.type)) ? "checked" : "typed";
+}
+
 const EVENT_NAME_MAP: Record<string, string> = { doubleclick: "dblclick", dblclick: "dblclick" };
 
 /** Common DOM events, used to suggest a fix for typos like onClik. Other names still work as custom events. */
@@ -1202,7 +1210,7 @@ class ModuleCompiler {
     for (const [k, val] of Object.entries(attrs)) lines.push(`${v}.setAttribute(${JSON.stringify(k)}, ${JSON.stringify(val)});`);
     const dynamic = this.genDynamicAttrs(node, v, tag, ctx);
     // A <select>'s value can only be set once its options exist, so it is bound after the children.
-    const afterChildren = tag === "select" ? dynamic.filter(l => l.startsWith("$$.model(") || l.startsWith(`$$.prop(${v}, "value"`)) : [];
+    const afterChildren = tag === "select" ? dynamic.filter(l => l.startsWith("$$.picked(") || l.startsWith(`$$.prop(${v}, "value"`)) : [];
     lines.push(...dynamic.filter(l => !afterChildren.includes(l)));
     const childCtx: RenderCtx = { ...ctx, svg: isSvg && tag !== "foreignObject" };
     const htmlAttr = node.attrs.find(a => a.name === "html");
@@ -1251,7 +1259,7 @@ class ModuleCompiler {
           const write = this.body(null, () => this.write(val, "=", "$$v", scope, a.loc));
           const t = this.inferType(val, scope);
           const numeric = !!t && (t.base === "num" || t.base === "int") && t.array === 0;
-          lines.push(`$$.model(${v}, () => ${get}, ($$v) => { ${write}; }${numeric ? ", true" : deps === "0" ? "" : ", false"}${trailing(deps)});`);
+          lines.push(`$$.${bindingFor(tag, node)}(${v}, () => ${get}, ($$v) => { ${write}; }${numeric ? ", true" : deps === "0" ? "" : ", false"}${trailing(deps)});`);
           continue;
         }
         case "ref":
@@ -1452,11 +1460,9 @@ class ModuleCompiler {
       const hook = topLevel && ctx.rootHook ? ctx.rootHook(branchRoots) : "";
       return `[${test}, (${p}) => {\n${indent([body, hook].filter(Boolean).join("\n"))}\n}]`;
     });
-    const opts: string[] = [];
-    if (node.persist) opts.push("persist: true");
-    if (node.delay && !node.transition) opts.push(`delay: () => ${this.expr(node.delay, ctx.scope)}`);
-    if (node.transition) opts.push(`motion: ${this.motion(node.transition, ctx.scope, node.delay)}`);
-    return `$$.when(${parent}, [\n${indent(branches.join(",\n"))}\n]${opts.length ? `, ${deps}, { ${opts.join(", ")} }` : trailing(deps)});`;
+    const leaving = node.transition ? `$$.leaving(${this.motion(node.transition, ctx.scope, node.delay)})` : node.delay ? `$$.leaving(undefined, () => ${this.expr(node.delay, ctx.scope)})` : "";
+    const exit = node.persist ? `$$.kept(${leaving})` : leaving;
+    return `$$.when(${parent}, [\n${indent(branches.join(",\n"))}\n]${exit ? `, ${deps}, ${exit}` : trailing(deps)});`;
   }
 
   private genBlock(nodes: Node[], ctx: RenderCtx, scope: Scope, topLevel: boolean, params = ""): string {
@@ -1548,7 +1554,7 @@ class ModuleCompiler {
     });
     const reads: Reads = { atoms: new Set([...list.reads.atoms, ...fns.reads.atoms].filter(atom => atom !== l && atom !== `$$.at(${l})`)), opaque: list.reads.opaque || fns.reads.opaque };
     const empty = node.empty ? `($$f) => {\n${indent(this.genNodes(node.empty, "$$f", ctx))}\n}` : "undefined";
-    const extra = [depsJs(reads), keyFn, filterFn, empty, node.transition ? this.motion(node.transition, ctx.scope) : "undefined"];
+    const extra = [depsJs(reads), keyFn, filterFn, empty, node.transition ? `$$.rows(${this.motion(node.transition, ctx.scope)})` : "undefined"];
     while (extra.length && (extra[extra.length - 1] === "undefined" || (extra.length === 1 && extra[0] === "0"))) extra.pop();
     return `$$.each(${parent}, () => ${list.js}, (${p}, ${l}) => {\n${indent(body)}\n}${extra.length ? ", " + extra.join(", ") : ""});`;
   }
@@ -1745,7 +1751,8 @@ class ModuleCompiler {
       return `${b.fallback.js}()`;
     }
     if (b.kind === "param" && b.defaultValue) {
-      return `(${b.js} === undefined ? ${this.expr(b.defaultValue, scope)} : ${b.js})`;
+      const fallback = this.expr(b.defaultValue, scope);
+      return fallback === "null" ? `(${b.js} ?? null)` : `(${b.js} === undefined ? ${fallback} : ${b.js})`;
     }
     if (b.kind === "state" || b.kind === "computed") this.usesState = true;
     return b.js;
