@@ -12,6 +12,7 @@ import { MetaValue } from "../compiler/html";
 import { parseSinth } from "../compiler/parser";
 import { ScssCompiler } from "../compiler/style";
 import { GENERATED_FILE, runBuildModule } from "./build-module";
+import { checkAddress, RemoteData } from "./remote";
 import type { BuildModuleResult } from "./build-module-runner";
 import { realRoot, SinthConfig, staticDirPath } from "./config";
 import { PUBLIC_PREFIX, publicEnv } from "./env";
@@ -21,6 +22,9 @@ export const RUNTIME_PATH = path.join(PACKAGE_ROOT, "dist", "runtime", "index.js
 export const ROUTER_PATH = path.join(PACKAGE_ROOT, "dist", "runtime", "router.js");
 export const ERRORS_RUNTIME_PATH = path.join(PACKAGE_ROOT, "dist", "runtime", "errors.js");
 export const LIB_ROOT = path.join(PACKAGE_ROOT, "lib");
+export const PROGRAM_OPTIONS = { runtime: "sinth-runtime", dev: true, persistPrefix: "sinth:program" };
+export const TEST_FILE = /\.test\.sinth$/;
+const PROGRAM_LIBRARIES = new Set(["system", "test"]);
 export const UI_LIBRARY_PATH = path.join(LIB_ROOT, "ui", "index.sinth");
 
 const LEGACY_LIBRARIES: Record<string, string> = { SinthUI: "sinth:ui" };
@@ -63,23 +67,53 @@ export class Project {
   private compiled = new Map<string, ModuleOutput>();
   private readonly resolved = new Map<string, ResolvedImport[]>();
   private readonly buildModules = new Map<string, BuildModuleResult>();
+  private readonly pageResults = new Map<string, CompiledPage>();
+  private edited: string[] | undefined;
   private scssCompiler: ScssCompiler | undefined | null = null;
 
   readonly root: string;
+  readonly remote: RemoteData;
 
   constructor(root: string, readonly config: SinthConfig, readonly dev: boolean) {
     this.root = realRoot(root);
+    this.remote = new RemoteData(this.root, dev);
   }
 
   invalidate(): void {
+    const edited = this.edited;
+    this.edited = undefined;
+    if (edited && edited.every(f => this.parsed.has(f) && fs.existsSync(f))) {
+      this.forget(edited);
+      return;
+    }
     this.compiled = new Map();
     this.resolved.clear();
+    this.pageResults.clear();
     if (!this.dev) this.buildModules.clear();
+    if (!this.dev) this.remote.forget();
+  }
+
+  onlyEdited(files: string[]): void {
+    if (this.dev && files.every(f => f.endsWith(".sinth"))) this.edited = files.map(f => path.resolve(f));
+  }
+
+  private forget(files: string[]): void {
+    const stale = new Set(files);
+    for (let before = -1; before !== stale.size;) {
+      before = stale.size;
+      for (const [file, imports] of this.resolved) if (imports.some(i => stale.has(i.specifier))) stale.add(file);
+    }
+    for (const file of stale) {
+      this.compiled.delete(file);
+      this.resolved.delete(file);
+    }
+    for (const [file, page] of this.pageResults) if (stale.has(file) || page.graph.some(f => stale.has(f))) this.pageResults.delete(file);
   }
 
   /** Runs `?build` modules again on the next build. The dev server calls it when anything but Sinth and style files changes. */
   forgetBuildModules(): void {
     this.buildModules.clear();
+    this.remote.forget();
   }
 
   buildModule(file: string, loc?: Loc): BuildModuleResult {
@@ -200,7 +234,7 @@ export class Project {
           if (IGNORED_DIRS.has(entry.name) || entry.name.startsWith(".") || full === this.config.outDir) continue;
           if (base === this.config.srcDir && ROOT_MODULE_DIRS.has(entry.name)) continue;
           walk(full);
-        } else if (entry.name.endsWith(".sinth") && !entry.name.startsWith("_")) {
+        } else if (entry.name.endsWith(".sinth") && !entry.name.startsWith("_") && !TEST_FILE.test(entry.name)) {
           if (!this.getFile(full).isPage) continue;
           out.push(this.pageInfo(full, base));
         }
@@ -287,6 +321,10 @@ export class Project {
   private resolveSource(decl: ImportDecl, file: SinthFile): ResolvedImport {
     const from = file.path;
     let source = decl.source;
+    if (decl.fetched) {
+      checkAddress(source, decl.loc);
+      return { decl, kind: "json", specifier: source, json: this.remote.read(source, decl.loc) };
+    }
     if (decl.kind === "library") {
       const mapped = LEGACY_LIBRARIES[source];
       if (!mapped) {
@@ -432,7 +470,7 @@ export class Project {
   }
 
   private compileOptions(file: SinthFile): CodegenOptions {
-    return { runtime: "sinth-runtime", dev: this.dev, scss: this.hasScss(file) ? this.scss() : undefined, persistPrefix: this.persistPrefix(path.resolve(file.path)) };
+    return { runtime: "sinth-runtime", dev: this.dev, sourcemap: this.config.sourcemap, scss: this.hasScss(file) ? this.scss() : undefined, persistPrefix: this.persistPrefix(path.resolve(file.path)) };
   }
 
   private hasScss(file: SinthFile): boolean {
@@ -459,8 +497,23 @@ export class Project {
   }
 
   compilePage(page: PageInfo): CompiledPage {
+    const known = this.pageResults.get(page.file);
+    if (known) return known;
+    const result = this.renderPage(page);
+    if (this.dev) this.pageResults.set(page.file, result);
+    return result;
+  }
+
+  private renderPage(page: PageInfo): CompiledPage {
     let module = this.compile(page.file);
     const graph = this.moduleGraph(page.file);
+    for (const f of graph) {
+      const library = path.relative(LIB_ROOT, f).split(path.sep)[0];
+      if (!PROGRAM_LIBRARIES.has(library)) continue;
+      const user = graph.map(g => this.getFile(g)).find(g => this.resolveImports(g).some(i => i.specifier === f));
+      const at = user?.imports.find(i => i.source === `sinth:${library}`)?.loc;
+      throw new SinthError("E0615", `'sinth:${library}' works in programs, not in pages`, at, library === "system" ? "Pages run in the browser. Read files at build time with import data from \"./data.ts?build\", or in functions/" : "Put the test into a file ending in .test.sinth and run: sinth test");
+    }
     let interactive = this.needsRuntime(page.file);
     const styleImports: string[] = [];
     const externalStyles: string[] = [];

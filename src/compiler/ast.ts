@@ -287,6 +287,8 @@ export interface ImportDecl {
   attrs: Record<string, string | boolean>;
   sideEffect: boolean;
   lazy?: boolean;
+  fetched?: boolean;
+  type?: TypeRef;
   loc: Loc;
 }
 
@@ -319,6 +321,7 @@ export interface SinthFile {
   lifecycle: Lifecycle[];
   watchers: Watcher[];
   body: Node[];
+  program?: Stmt[];
 }
 
 export const TYPE_NAMES: ReadonlySet<string> = new Set(["str", "num", "int", "bool", "obj", "ui", "any", "void", "fn"]);

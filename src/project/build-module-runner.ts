@@ -1,3 +1,4 @@
+import { nativeImport } from "./native-import";
 import * as esbuild from "esbuild";
 import * as fs from "fs";
 import * as path from "path";
@@ -56,10 +57,7 @@ async function run(file: string, bundle: string): Promise<BuildModuleResult> {
     entryPoints: [file], outfile: bundle, bundle: true, platform: "node", format: "esm", target: "node18", packages: "external",
     sourcemap: "inline", logLevel: "silent", plugins: [sourceLocation], loader: { ".md": "text", ".txt": "text" },
   });
-  // TypeScript would turn a plain import() into require(), which cannot load the bundle.
-  // eslint-disable-next-line no-new-func
-  const load = new Function("url", "return import(url)") as (url: string) => Promise<Record<string, unknown>>;
-  const loaded = await load(pathToFileURL(bundle).href);
+  const loaded = await nativeImport(pathToFileURL(bundle).href);
   if (!("default" in loaded)) return { kind: "error", message: "it has no default export", hint: "Export the data, or a function that returns it: export default async () => [...]" };
   const exported = loaded.default;
   const value: unknown = await (typeof exported === "function" ? (exported as () => unknown)() : exported);

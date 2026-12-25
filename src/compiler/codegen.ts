@@ -11,7 +11,8 @@ import { tokenize } from "./lexer";
 import { analyzeScript } from "./script-analysis";
 import { compileStyle, ScssCompiler } from "./style";
 import { escapeAttr, escapeHtml, hashString } from "./html";
-import { definition, fieldOf, fits, itemType, linkTypes, listType, maybe, plainTypeName, present, startValue, typeName } from "./types";
+import { extractMap, mark, SourceMap } from "./source-map";
+import { definition, fieldOf, fits, itemType, linkTypes, listType, maybe, misfit, plainTypeName, present, startValue, typeName } from "./types";
 
 export interface ComponentSig {
   name: string;
@@ -58,6 +59,8 @@ export interface CodegenOptions {
   scss?: ScssCompiler;
   persistPrefix: string;
   lazy?: boolean;
+  plain?: boolean;
+  sourcemap?: boolean;
   /** JavaScript for page constants whose value is known at build time, replacing their expression. */
   pageData?: ReadonlyMap<string, string>;
 }
@@ -69,6 +72,7 @@ export interface InteractivityInfo {
 
 export interface ModuleOutput {
   js: string;
+  map?: SourceMap;
   css: string;
   exports: ModuleExports;
   interactive: boolean;
@@ -78,6 +82,8 @@ export interface ModuleOutput {
   usesState: boolean;
   diagnostics: DiagnosticBag;
 }
+
+export type Known = Map<string, Binding>;
 
 type BindingKind = "local" | "loop" | "param" | "state" | "computed" | "const" | "function" | "component" | "global" | "import" | "namespace" | "type";
 
@@ -300,6 +306,8 @@ function containsCall(e: Expr): boolean {
   return e.k === "index" && (containsCall(e.object) || containsCall(e.index));
 }
 
+const PROGRAM_GLOBALS = new Map([["print", "console.log"], ["args", "process.argv.slice(2)"], ["process", "process"], ["Buffer", "Buffer"]]);
+
 const SIZE_ATTR_TAGS = new Set(["img", "video", "canvas", "iframe", "svg", "embed", "object", "source", "input", "rect", "image", "td", "th", "col", "table"]);
 const DIRECTIVE_ATTRS = new Set(["model", "bind", "ref", "hide", "show", "html", "delay", "key", "..."]);
 const PROP_ATTRS = new Set(["value", "checked", "selected", "indeterminate", "muted", "volume", "currentTime"]);
@@ -478,12 +486,64 @@ class ModuleCompiler {
     const pageInfo: InteractivityInfo | undefined = file.isPage ? { interactive: this.interactive, uses: [...this.uses] } : undefined;
     if (file.components.some(c => c.customTag)) moduleBase = true;
     if (this.css.length) this.importLines.push(`import ${JSON.stringify("sinth-css:" + this.file.path)};`);
-    const js = [...this.importLines, "", ...body].join("\n") + "\n";
+    const marked = [...this.importLines, "", ...body].join("\n") + "\n";
+    const { js, map } = this.opts.sourcemap ? extractMap(marked, file.path, file.source) : { js: marked, map: undefined };
     const anyInteractive = moduleBase || !!pageInfo?.interactive || Object.values(this.componentInfo).some(i => i.interactive);
     return {
-      js, css: this.css.join("\n\n"), exports: this.exportsInfo, interactive: anyInteractive, base: moduleBase,
+      js, map, css: this.css.join("\n\n"), exports: this.exportsInfo, interactive: anyInteractive, base: moduleBase,
       components: this.componentInfo, page: pageInfo, usesState: this.usesState, diagnostics: this.diagnostics,
     };
+  }
+
+  readonly keptImports: string[] = [];
+
+  compileProgram(known?: Known): string {
+    const { file } = this;
+    this.importLines.push(`import * as $$ from ${JSON.stringify(this.opts.runtime)};`);
+    this.declareImports();
+    const imported = this.imports.flatMap(i => [i.decl.defaultName, i.decl.namespace, ...i.decl.named.map(s => s.alias), ...(i.kind === "sinth" && !i.decl.named.length && !i.decl.defaultName && !i.decl.namespace ? i.exports?.components.keys() ?? [] : [])]);
+    const names = new Set([...file.functions, ...file.components].map(d => d.name));
+    for (const s of file.program ?? []) if (s.k === "var") names.add(s.decl.name);
+    if (known) for (const [name, binding] of known) if (!names.has(name) && !this.moduleScope.has(name)) this.moduleScope.define(name, binding);
+    for (const [name, js] of PROGRAM_GLOBALS) if (!names.has(name) && !this.moduleScope.has(name)) this.moduleScope.define(name, { kind: "const", js });
+    for (const c of file.components) this.defineComponent(this.moduleScope, c.name, c.name, { name: c.name, params: c.params }, `${file.path}#${c.name}`, c.loc);
+    const keep = (name: string, js = `$$known.${name}`): void => {
+      const b = this.moduleScope.lookup(name);
+      if (!known || !b) return;
+      const binding = { ...b, js, loc: undefined };
+      this.moduleScope.define(name, binding);
+      known.set(name, binding);
+    };
+    if (known && this.imports.length) {
+      const names = [...new Set(imported)].filter((n): n is string => !!n && this.moduleScope.has(n));
+      this.keptImports.push(...this.importLines, `export const $$kept = { ${names.map(n => `get ${n}() { return ${this.moduleScope.lookup(n)?.js}; }`).join(", ")} };`);
+      for (const n of names) keep(n);
+    }
+    for (const f of file.functions) {
+      if (f.view) this.fail("E0614", `'${f.name}' returns markup, which a program cannot show`, f.loc, "Move it into a .sinth file of a site");
+      this.checkDuplicate(this.moduleScope, f.name, f.loc);
+      this.moduleScope.define(f.name, { kind: "function", js: f.name, fn: functionSig(f), loc: f.loc });
+      keep(f.name);
+    }
+    const lines: string[] = [];
+    const program = file.program ?? [];
+    program.forEach((s, i) => {
+      if (known && i === program.length - 1 && s.k === "expr") {
+        lines.push(`return ${this.body(null, () => this.expr(s.expr, this.moduleScope))};`);
+        return;
+      }
+      lines.push((known ? "" : mark(s.loc)) + this.body(null, () => this.stmt(s, this.moduleScope)));
+      if (known && s.k === "var") {
+        lines.push(`$$known.${s.decl.name} = ${s.decl.name};`);
+        keep(s.decl.name, `$$known.${s.decl.name}${s.decl.kind === "computed" ? "()" : ""}`);
+      }
+    });
+    const functions = file.functions.map(f => {
+      const js = this.genFunction(f, this.moduleScope).replace(/^const \$\$d_.*\n/, "");
+      return known ? `$$known.${f.name} = ${js};` : js;
+    });
+    const components = file.components.map(c => this.genComponent(c).replace(/^export /, ""));
+    return [...(known ? [] : [...this.importLines, ""]), ...components, ...functions, ...lines].join("\n") + "\n";
   }
 
   private genPersist(fn: "persist" | "persistModule", key: string, name: string): string {
@@ -524,9 +584,11 @@ class ModuleCompiler {
           break;
         case "json": {
           const name = d.defaultName ?? d.namespace;
+          const problem = d.type && misfit(imp.json, d.type);
+          if (problem) this.fail("E0619", `${d.source} does not fit ${typeName(d.type as TypeRef)}: ${problem}`, d.loc, "Correct the data, or mark the field as optional with '?'");
           if (name) {
             this.importLines.push(`const ${name} = ${JSON.stringify(imp.json)};`);
-            this.moduleScope.define(name, { kind: "const", js: name, type: jsonType(imp.json) });
+            this.moduleScope.define(name, { kind: "const", js: name, type: d.type ?? jsonType(imp.json) });
           } else if (d.named.length) {
             const data = (imp.json ?? {}) as Record<string, unknown>;
             for (const s of d.named) {
@@ -870,7 +932,10 @@ class ModuleCompiler {
     if (this.pageCssVars.length && parent === "$$root") {
       out.push(this.cssVars("document.documentElement", this.pageCssVars, ctx.scope));
     }
-    for (const node of nodes) out.push(this.genNode(node, parent, ctx, roots));
+    for (const node of nodes) {
+      const code = this.genNode(node, parent, ctx, roots);
+      if (code) out.push(this.opts.sourcemap ? mark(node.loc) + code : code);
+    }
     return out.filter(Boolean).join("\n");
   }
 
@@ -1416,7 +1481,7 @@ class ModuleCompiler {
   }
 
   private stmts(stmts: Stmt[], scope: Scope, returnType?: TypeRef): string {
-    return stmts.map(s => this.stmt(s, scope, returnType)).filter(Boolean).join("\n");
+    return stmts.map(s => (this.opts.sourcemap ? mark(s.loc) : "") + this.stmt(s, scope, returnType)).filter(Boolean).join("\n");
   }
 
   private stmt(s: Stmt, scope: Scope, returnType?: TypeRef): string {
@@ -1454,7 +1519,7 @@ class ModuleCompiler {
       case "try": {
         const before = this.risky;
         const body = this.stmts(s.body, new Scope(scope), returnType);
-        const settled = this.risky > before && this.mode === "code" ? "$$.o(0);\n" : "";
+        const settled = this.risky > before && this.mode === "code" && !this.opts.plain ? "$$.o(0);\n" : "";
         let code = `try {\n${indent(body)}\n}`;
         if (s.handler) {
           const inner = new Scope(scope);
@@ -1515,6 +1580,7 @@ class ModuleCompiler {
   }
 
   private marked(js: string, impact: Impact): string {
+    if (this.opts.plain) return js;
     if (impact === "changed") return `$$.changed(${js})`;
     if (impact === "none") return js;
     this.reads.opaque = true;
@@ -1525,7 +1591,7 @@ class ModuleCompiler {
 
   private receiver(e: Expr, scope: Scope): string {
     const js = this.expr(e, scope);
-    return !this.inHandler && this.mayAliasComputed(e, scope) ? `$$.fresh(() => ${js})` : js;
+    return !this.opts.plain && !this.inHandler && this.mayAliasComputed(e, scope) ? `$$.fresh(() => ${js})` : js;
   }
 
   private callKind(e: Extract<Expr, { k: "call" }>, scope: Scope): CallKind {
@@ -1569,7 +1635,7 @@ class ModuleCompiler {
       if (!b) return assignment;
       if (b.source) return `$$.touch(${b.source}, ${assignment})`;
       if (b.kind === "global" || b.foreign) return this.marked(assignment, "opaque");
-      return b.captured ? `$$.changed(${assignment})` : assignment;
+      return b.captured && !this.opts.plain ? `$$.changed(${assignment})` : assignment;
     }
     const object = target.k === "member" || target.k === "index" ? target.object : target;
     return this.marked(`${js} ${op} ${value}`, this.impact(object, scope, true));
@@ -1813,7 +1879,7 @@ class ModuleCompiler {
         const update = e.prefix ? `++${js}` : `${js}++`;
         const source = b?.source ?? this.namespaceMember(e.target, scope)?.source;
         if (source) return `$$.touch(${source}, ${update})`;
-        if (e.target.k === "id") return b?.foreign || b?.kind === "global" ? this.marked(update, "opaque") : b?.captured ? `$$.changed(${update})` : update;
+        if (e.target.k === "id") return b?.foreign || b?.kind === "global" ? this.marked(update, "opaque") : b?.captured && !this.opts.plain ? `$$.changed(${update})` : update;
         return this.marked(update, this.impact(e.target.k === "member" || e.target.k === "index" ? e.target.object : e.target, scope, true));
       }
       case "array":
@@ -2152,6 +2218,11 @@ function parseInlineExpr(src: string, loc: Loc): Expr {
 
 export function compileModule(file: SinthFile, imports: ResolvedImport[], opts: CodegenOptions): ModuleOutput {
   return new ModuleCompiler(file, imports, opts).compile();
+}
+
+export function compileProgram(file: SinthFile, imports: ResolvedImport[], opts: CodegenOptions, known?: Known): { js: string; map: SourceMap; imports: string; diagnostics: DiagnosticBag } {
+  const compiler = new ModuleCompiler(file, imports, { ...opts, plain: true, sourcemap: !known });
+  return { ...extractMap(compiler.compileProgram(known), file.path, file.source), imports: compiler.keptImports.join("\n"), diagnostics: compiler.diagnostics };
 }
 
 export { isStatementExpr };

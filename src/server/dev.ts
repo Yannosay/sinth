@@ -57,7 +57,8 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
   let lastError: { title: string; message: string } | null = null;
   let hashes: PageHash[] = [];
   let building: Promise<void> | null = null;
-  let pending: string | undefined | null = null;
+  const waiting = new Set<string>();
+  let restart = false;
   let pageRoutes = "";
   const functions = new FunctionsHost(project.root, "development", cfg.server.external);
 
@@ -75,22 +76,24 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     };
   });
 
-  const rebuild = async (changed?: string): Promise<void> => {
+  const rebuild = async (files: string[] = []): Promise<void> => {
     const started = Date.now();
+    const changed = files[files.length - 1];
+    if (files.length) project.onlyEdited(files);
     try {
       const out = await buildProject(project, { write: false, devClient: CLIENT_URL });
       output = out;
       lastError = null;
       const pagesChanged = [...out.pageRoutes].join() !== pageRoutes;
       pageRoutes = [...out.pageRoutes].join();
-      const serverCode = !!changed && !/\.(sinth|css|scss|sass)$/i.test(changed) && out.pageRoutes.size > 0;
+      const serverCode = files.some(f => !/\.(sinth|css|scss|sass)$/i.test(f)) && out.pageRoutes.size > 0;
       if (pagesChanged || serverCode) functions.invalidatePages();
       const next = computeHashes(out);
       const routesChanged = next.map(p => p.route).join() !== hashes.map(p => p.route).join();
       hashes = next;
       for (const w of out.warnings) printDiagnostic(w);
       broadcast({ type: "update", pages: next, full: routesChanged || serverCode });
-      if (changed) log.success(`${c.gray(path.relative(project.root, changed).replace(/\\/g, "/"))} ${c.dim("updated in " + formatMs(Date.now() - started))}`);
+      if (changed) log.success(`${c.gray(path.relative(project.root, changed).replace(/\\/g, "/") + (files.length > 1 ? ` and ${files.length - 1} more` : ""))} ${c.dim("updated in " + formatMs(Date.now() - started))}`);
     } catch (err) {
       if (!(err instanceof SinthError)) {
         log.error((err as Error).stack ?? String(err));
@@ -103,20 +106,21 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
     }
   };
 
+  const runQueue = (): void => {
+    const files = restart ? [] : [...waiting];
+    waiting.clear();
+    restart = false;
+    building = rebuild(files).finally(() => {
+      building = null;
+      if (waiting.size || restart) runQueue();
+    });
+  };
+
   const queueRebuild = (file?: string): void => {
     if (!file || !/\.(sinth|css|scss|sass)$/i.test(file)) project.forgetBuildModules();
-    if (building) {
-      pending = file;
-      return;
-    }
-    building = rebuild(file).finally(() => {
-      building = null;
-      if (pending !== null) {
-        const next = pending;
-        pending = null;
-        queueRebuild(next);
-      }
-    });
+    if (file) waiting.add(file);
+    else restart = true;
+    if (!building) runQueue();
   };
 
   const started = Date.now();

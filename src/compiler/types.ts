@@ -99,6 +99,29 @@ export function startValue(t: TypeRef | undefined): unknown {
   return t.base === "bool" ? false : null;
 }
 
+export function misfit(value: unknown, type: TypeRef, at = ""): string | undefined {
+  const where = at || "The value";
+  const kind = value === null || value === undefined ? "missing" : Array.isArray(value) ? "a list" : typeof value === "string" ? "text" : typeof value === "object" ? "an object" : `a ${typeof value}`;
+  if (value === null || value === undefined) return type.nullable || type.base === "any" ? undefined : `${where} is missing, expected ${typeName(type)}`;
+  if (type.array) {
+    if (!Array.isArray(value)) return `${where} is ${kind}, expected ${typeName(type)}`;
+    for (const [i, item] of value.entries()) {
+      const problem = misfit(item, itemType(type), `${at}[${i}]`);
+      if (problem) return problem;
+    }
+    return undefined;
+  }
+  const decl = definition(type);
+  if (decl?.values) return decl.values.includes(value as string | number) ? undefined : `${where} is ${JSON.stringify(value)}, expected ${decl.values.map(v => JSON.stringify(v)).join(" or ")}`;
+  const expected = { str: "string", num: "number", int: "number", bool: "boolean", obj: "object" }[type.base as string];
+  if (expected && (typeof value !== expected || Array.isArray(value) || (type.base === "int" && !Number.isInteger(value)))) return `${where} is ${kind}, expected ${typeName(type)}`;
+  for (const f of decl?.fields ?? []) {
+    const problem = misfit((value as Record<string, unknown>)[f.name], f.type, at ? `${at}.${f.name}` : f.name);
+    if (problem) return problem;
+  }
+  return undefined;
+}
+
 export function fits(target: TypeRef, actual: TypeRef, same: (a: TypeRef, b: TypeRef) => boolean): boolean {
   const to = definition(target);
   const from = definition(actual);

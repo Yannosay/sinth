@@ -2,9 +2,10 @@ import * as fs from "fs";
 import * as path from "path";
 import * as readline from "readline";
 import { Diagnostic, setDisplayRoot, SinthError, suggest } from "../compiler/diagnostics";
-import { buildProject, checkProject } from "../project/build";
+import { buildProject, checkProject, findFetches } from "../project/build";
 import { loadConfig, Platform, PLATFORMS, realRoot } from "../project/config";
 import { Project } from "../project/project";
+import { LOCK_FILE, updateLock } from "../project/remote";
 import { deploy } from "../deploy/cloudflare";
 import { startDevServer } from "../server/dev";
 import { startPreview, startServer } from "../server/preview";
@@ -16,6 +17,8 @@ import { brand, c, formatBytes, formatMs, log, printDiagnostic, table } from "./
 import { installSkill } from "./skill";
 import { desktopInit, desktopRun } from "./desktop";
 import { startUpdateCheck } from "./update-check";
+import { compileCommand, runCommand, testCommand } from "./program";
+import { replCommand } from "./repl";
 
 const VERSION = (JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "package.json"), "utf-8")) as { version: string }).version;
 
@@ -23,6 +26,7 @@ interface Command {
   summary: string;
   usage: string;
   flags: Record<string, FlagSpec>;
+  passThrough?: boolean;
   run(args: ParsedArgs): Promise<number>;
 }
 
@@ -96,6 +100,7 @@ const commands: Record<string, Command> = {
       out: { type: "string", description: "Output directory" },
       minify: { type: "boolean", description: "Minify output (default: on)" },
       sourcemap: { type: "boolean", description: "Emit source maps" },
+      locked: { type: "boolean", description: "Fail when 'import fetch' data is not saved in sinth.lock.json (for CI)" },
       verbose: { type: "boolean", description: "List every page, even on large sites" },
       platform: { type: "string", description: "Override \"platform\" from sinth.config.json" },
       report: { type: "string", description: "Write a JSON report of packages, licenses, hosts, sizes and checksums", optionalValue: ".sinth/report.json" },
@@ -104,6 +109,7 @@ const commands: Record<string, Command> = {
       console.log(`\n  ${brand("build", VERSION)}\n`);
       const update = startUpdateCheck(VERSION);
       const project = openProject(args, "production");
+      project.remote.lockedOnly = !!args.flags.locked;
       const out = await buildProject(project, { write: true });
       for (const w of out.warnings) printDiagnostic(w);
       const rows: string[][] = [];
@@ -279,6 +285,70 @@ const commands: Record<string, Command> = {
       console.log(table(all.map(r => ["  " + c.cyan(r.route), r.kind, c.gray(r.file)])) + "\n");
       return 0;
     },
+  },
+  fetch: {
+    summary: "Save the data of every 'import fetch' in the project",
+    usage: "sinth fetch [--check]",
+    flags: { ...ROOT_FLAG, check: { type: "boolean", description: "Change nothing, and fail when a source has different data now" } },
+    async run(args) {
+      console.log(`\n  ${brand("fetch", VERSION)}\n`);
+      const project = openProject(args, "production");
+      const addresses = findFetches(project);
+      const changes = updateLock(project.root, addresses, !args.flags.check);
+      if (!changes.length) {
+        log.info("No 'import fetch' in this project");
+        return 0;
+      }
+      const paint = { new: c.green, changed: c.yellow, same: c.gray, removed: c.red };
+      console.log(table(changes.map(({ url, state }) => ["  " + paint[state](state), url])) + "\n");
+      const different = changes.filter(x => x.state !== "same").length;
+      if (args.flags.check) {
+        if (different) log.error(`${different} of ${changes.length} differ from ${LOCK_FILE}. Run: sinth fetch`);
+        else log.success(`${LOCK_FILE} is up to date`);
+        return different ? 1 : 0;
+      }
+      log.success(different ? `Saved ${LOCK_FILE}. Commit it together with fetched/` : `${LOCK_FILE} was up to date`);
+      return 0;
+    },
+  },
+  run: {
+    summary: "Run a Sinth program without a website",
+    usage: "sinth run <file.sinth> [arguments] | sinth run --eval \"print(1 + 1)\" | sinth run -",
+    flags: {
+      watch: { type: "boolean", alias: "w", description: "Run again when the program or a file it imports changes" },
+      eval: { type: "string", alias: "e", description: "Run this text instead of a file" },
+    },
+    passThrough: true,
+    run: runCommand,
+  },
+  repl: {
+    summary: "Try Sinth line by line",
+    usage: "sinth repl",
+    flags: {},
+    run: replCommand,
+  },
+  test: {
+    summary: "Run the tests in files ending in .test.sinth",
+    usage: "sinth test [file or folder] [--only text] [--watch] [--json] [--timeout ms]",
+    flags: {
+      ...ROOT_FLAG,
+      only: { type: "string", description: "Run only tests whose name contains this text" },
+      watch: { type: "boolean", alias: "w", description: "Run again when a test or a file it imports changes" },
+      json: { type: "boolean", description: "Print the results as JSON" },
+      timeout: { type: "number", description: "Milliseconds a test may take (default: 5000)" },
+    },
+    async run(args) {
+      if (!args.flags.json) console.log(`\n  ${brand("test", VERSION)}\n`);
+      const project = openProject(args, "development");
+      project.config.sourcemap = true;
+      return testCommand(args, project);
+    },
+  },
+  compile: {
+    summary: "Turn a program into one JavaScript file for Node.js",
+    usage: "sinth compile <file.sinth> [--out file.mjs]",
+    flags: { out: { type: "string", alias: "o", description: "File to write (default: next to the program, ending in .mjs)" } },
+    run: compileCommand,
   },
   desktop: {
     summary: "Package the site as a native desktop app (Tauri)",
@@ -531,11 +601,11 @@ export async function main(argv: string[]): Promise<void> {
     return;
   }
   try {
-    if (rest.includes("--help") || rest.includes("-h")) {
+    if ((cmd.passThrough ? rest.slice(0, 1) : rest).some(a => a === "--help" || a === "-h")) {
       printHelp(name);
       return;
     }
-    const code = await cmd.run(parseArgs(rest, cmd.flags));
+    const code = await cmd.run(parseArgs(rest, cmd.flags, cmd.passThrough));
     if (code >= 0) process.exitCode = code;
   } catch (err) {
     if (err instanceof SinthError) {

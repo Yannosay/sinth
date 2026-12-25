@@ -129,11 +129,33 @@ export class Parser {
     return !!prev && prev.end === this.tok.start;
   }
 
-  parseFile(): SinthFile {
-    const file: SinthFile = {
+  private emptyFile(): SinthFile {
+    return {
       path: this.file, source: this.source, isPage: false, imports: [], meta: [], externs: [], types: [], typeRefs: this.typeRefs, vars: [], functions: [],
       components: [], styles: [], scripts: [], lifecycle: [], watchers: [], provides: [], injects: [], body: [],
     };
+  }
+
+  parseProgram(): SinthFile {
+    const file = this.emptyFile();
+    const program: Stmt[] = file.program = [];
+    while (this.tok.kind !== "eof") {
+      const t = this.tok;
+      if (this.isIdent("export") && ["function", "async", "var", "const", "type", "component"].some(k => this.isIdent(k, 1))) this.next();
+      if (this.isIdent("import") && !this.isPunct("(", 1)) file.imports.push(this.parseImport());
+      else if (this.isIdent("component")) file.components.push(this.parseComponent());
+      else if (this.isIdent("type") && this.peek(1).kind === "ident" && !this.peek(1).newlineBefore && (this.isPunct("{", 2) || this.isPunct("=", 2))) file.types.push(this.parseTypeDecl());
+      else if (this.isIdent("function") || (this.isIdent("async") && this.isIdent("function", 1))) file.functions.push(this.parseFunction());
+      else if (this.startsElement() && (this.isPunct("{", 1) || this.isPunct("(", 1))) {
+        this.fail(`'${t.value}' is markup, and a program has no page to show it on`, t, "Print with print(...), or put the markup in a page and run 'sinth dev'");
+      } else program.push(...this.parseStmtList());
+      this.eat(";");
+    }
+    return file;
+  }
+
+  parseFile(): SinthFile {
+    const file = this.emptyFile();
     if (this.isIdent("page") && (this.peek(1).kind === "eof" || this.peek(1).newlineBefore)) {
       throw new SinthError("E0104", "The 'page' keyword was removed", this.tok.loc,
         "Delete this line. Files in pages/ (or in the project root when there is no pages/ folder) are pages automatically");
@@ -279,7 +301,11 @@ export class Parser {
     if (this.isIdent("lazy") && (this.isPunct("{", 1) || (this.peek(1).kind === "ident" && !this.isIdent("from", 1) && !this.isIdent("as", 1)))) {
       this.next();
       decl.lazy = true;
+    } else if (this.isIdent("fetch") && !this.peek(1).newlineBefore && (this.isPunct("{", 1) || (this.peek(1).kind === "ident" && !this.isIdent("from", 1) && !this.isIdent("as", 1)))) {
+      this.next();
+      decl.fetched = true;
     }
+    if (this.startsTypedImport()) decl.type = this.parseTypeRef();
     if (this.isIdent("css") || this.isIdent("style")) {
       this.next();
       forced = "style";
@@ -346,12 +372,23 @@ export class Parser {
     }
 
     if (this.isPunct("{") && this.sameLine()) decl.attrs = this.parseImportAttrs();
-    decl.kind = forced ?? classifyImport(decl.source);
+    decl.kind = decl.fetched ? "json" : forced ?? classifyImport(decl.source);
+    if (decl.fetched && !decl.defaultName && !decl.named.length) this.fail("'import fetch' needs a name for the data", start, 'Write: import fetch rates from "https://example.com/rates.json"');
+    if (decl.type && (decl.kind !== "json" || !decl.defaultName)) this.fail("Only data can have a type in an import", start, 'Like: import Order[] orders from "./orders.json"');
     if (alias) {
       if (decl.kind === "sinth") decl.defaultName = alias;
       else decl.namespace = alias;
     }
     return decl;
+  }
+
+  private startsTypedImport(): boolean {
+    if (this.tok.kind !== "ident" || this.isIdent("from")) return false;
+    let i = 1;
+    while (this.isPunct("[", i) && this.isPunct("]", i + 1)) i += 2;
+    if (this.isPunct("?", i)) i++;
+    const name = this.peek(i);
+    return name.kind === "ident" && !name.newlineBefore && !["from", "as"].includes(name.value) && this.isIdent("from", i + 1);
   }
 
   private parseImportSpecifiers(): { name: string; alias: string; loc: Loc }[] {
@@ -1731,6 +1768,10 @@ export function classifyImport(source: string): ImportKind {
   if (clean.startsWith("sinth:")) return "sinth";
   if (clean.startsWith(".") || clean.startsWith("/")) return "sinth";
   return "module";
+}
+
+export function parseProgram(source: string, file: string): SinthFile {
+  return new Parser(source, file).parseProgram();
 }
 
 export function parseSinth(source: string, file: string): SinthFile {

@@ -23,6 +23,7 @@ export interface CompileFilesOptions {
   uiMode?: UiTheme["mode"];
   /** Rewrites bare npm imports, e.g. to a CDN. Default: https://esm.sh/<name>. */
   resolvePackage?: (specifier: string) => string;
+  fetched?: Record<string, unknown>;
   dev?: boolean;
 }
 
@@ -100,6 +101,11 @@ export function compileFiles(files: Record<string, string>, options: CompileFile
       let decl = raw;
       if (decl.kind === "library") decl = { ...decl, kind: "sinth", source: "sinth:ui", sideEffect: true };
       const source = decl.source;
+      if (decl.fetched) {
+        if (!options.fetched || !Object.hasOwn(options.fetched, source)) throw new SinthError("E0617", `${source} is fetched when the site is built, not here`, decl.loc, "Pass the data in the 'fetched' option, or run the project with: sinth dev");
+        out.push({ decl, kind: "json", specifier: source, json: options.fetched[source] });
+        continue;
+      }
       const local = source.startsWith("/") && !source.startsWith("//") ? normalize(source) : normalize(dirname(file.path) + "/" + source);
       const isLocal = source.startsWith(".") || (source.startsWith("/") && !source.startsWith("//"));
       const notFound = (): never => { throw new SinthError("E0601", `Cannot find '${source}'`, decl.loc); };

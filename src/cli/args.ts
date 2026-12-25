@@ -12,7 +12,7 @@ export interface ParsedArgs {
   flags: Record<string, string | number | boolean | undefined>;
 }
 
-export function parseArgs(argv: string[], spec: Record<string, FlagSpec>): ParsedArgs {
+export function parseArgs(argv: string[], spec: Record<string, FlagSpec>, passThrough = false): ParsedArgs {
   const positionals: string[] = [];
   const flags: ParsedArgs["flags"] = {};
   const aliases = new Map<string, string>();
@@ -26,6 +26,10 @@ export function parseArgs(argv: string[], spec: Record<string, FlagSpec>): Parse
     }
     if (!arg.startsWith("-") || arg === "-") {
       positionals.push(arg);
+      if (passThrough) {
+        positionals.push(...argv.slice(i + 1));
+        break;
+      }
       continue;
     }
     let name: string;
