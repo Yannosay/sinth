@@ -1,0 +1,14 @@
+import { readJson, writeText } from "sinth:system"
+import { total } from "../lib/price.sinth"
+
+const orders = await readJson(args[0] ?? "orders.json")
+var str[] rows = ["order,total"]
+
+for order in orders {
+  const sum = total(order.lines)
+  rows.push(order.id + "," + sum)
+  print(order.id, order.customer.padEnd(10), sum.toFixed(2).padStart(8), "€")
+}
+
+await writeText("report.csv", rows.join("\n"))
+print(orders.length, "orders written to report.csv")

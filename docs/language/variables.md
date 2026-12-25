@@ -109,6 +109,21 @@ var [first, second, ...rest] = [1, 2, 3, 4]          -- rest is [3, 4]
 
 Each name becomes its own variable, with the same rules as a single declaration: `var` names are state, `const` names never change. A missing property gives the default after `=`, or `undefined`. Leave a gap in a list pattern to skip an item: `[first, , third]`.
 
+The same patterns work as parameters of functions, also with a type or a default value:
+
+```sinth
+type Order { num id  str customer  num total  str? currency }
+
+const Order[] orders = [{ id: 7, customer: "Ada", total: 40 }]
+const labels = orders.map(({ id, customer }) => f"No. {id}: {customer}")
+
+function price({ total, currency = "€" }: Order) -> str {
+  return total.toFixed(2) + " " + currency
+}
+```
+
+A component takes its values by name, so list its parameters one by one.
+
 ## Names
 
 Names follow the [naming conventions](./naming.md): camelCase by default, and hyphenated names such as `user-name` work where they are declared that way. JavaScript keywords (`class`, `new`, `default`, ...) and Sinth operators (`and`, `or`, `not`) cannot be used as names. Names starting with `$$` are reserved for the runtime.

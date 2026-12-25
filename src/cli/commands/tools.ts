@@ -2,10 +2,10 @@ import * as fs from "fs";
 import * as path from "path";
 import { setDisplayRoot, SinthError } from "../../compiler/diagnostics";
 import { loadConfig, realRoot } from "../../project/config";
+import { sinthFiles } from "../../project/files";
 import { Project } from "../../project/project";
 import { CODES, explain, guideOf } from "../../tools/codes";
 import { diagnose, Finding } from "../../tools/doctor";
-import { sinthFiles } from "../../tools/files";
 import { format } from "../../tools/format";
 import { serveLanguage } from "../../tools/lsp";
 import { planUpgrade } from "../../tools/upgrade";
@@ -116,7 +116,7 @@ async function upgradeCommand(args: ParsedArgs): Promise<number> {
     log.success(`The project is up to date with Sinth ${version}`);
     return 0;
   }
-  for (const change of changes) console.log(`  ${c.cyan(path.relative(root, change.file))}  ${c.gray(change.why.join(", "))}`);
+  for (const change of changes) console.log(`  ${c.cyan(path.relative(root, change.file).split(path.sep).join("/"))}  ${c.gray(change.why.join(", "))}`);
   console.log();
   if (notes.length) {
     console.log(`  ${c.bold("What changes for visitors")}\n`);

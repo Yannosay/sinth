@@ -1,5 +1,6 @@
 import { MetaEntry } from "./ast";
 import { SinthError } from "./diagnostics";
+import { META_KEYS } from "./parser";
 
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -58,6 +59,18 @@ export interface MetaValue {
   value: unknown;
   known: boolean;
   loc: MetaEntry["loc"];
+  /** For an unknown value: a name that does not exist, and one that only has a value in the browser. */
+  missing?: string;
+  late?: string;
+}
+
+export function metaError(m: MetaValue): SinthError {
+  if (m.missing) {
+    return new SinthError("E0700", `Metadata '${m.key}' uses '${m.missing}', which does not exist here`, m.loc, META_KEYS.has(m.missing)
+      ? `'${m.missing}' is metadata, not a variable. Put the value in a const and use it in both places: const str text = "..."`
+      : "Declare it with const, or import it");
+  }
+  return new SinthError("E0700", m.late ? `Metadata '${m.key}' uses '${m.late}', which has no value while the page is built` : `Metadata '${m.key}' must be computable at build time`, m.loc, "Use literals, imported JSON, constants and route params. Values that need the browser (fetch, localStorage, user input) can't go in the page head");
 }
 
 export function buildHead(meta: MetaValue[], resolveAsset: (value: string) => string): HeadData {
@@ -65,9 +78,7 @@ export function buildHead(meta: MetaValue[], resolveAsset: (value: string) => st
     lang: "en", charset: "utf-8", viewport: "width=device-width, initial-scale=1", metaNames: [], metaProps: [], jsonLd: [], preload: [],
   };
   for (const m of meta) {
-    if (!m.known) {
-      throw new SinthError("E0700", `Metadata '${m.key}' must be computable at build time`, m.loc, "Use literals, imported JSON, constants and route params. Values that need the browser (fetch, localStorage, user input) can't go in the page head");
-    }
+    if (!m.known) throw metaError(m);
     if (m.value === null || m.value === undefined || m.value === false) continue;
     if (m.key === "jsonLd") {
       if (typeof m.value !== "object") throw new SinthError("E0701", "Metadata 'jsonLd' must be an object or an array of objects", m.loc);

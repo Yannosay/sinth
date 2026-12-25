@@ -1,0 +1,12 @@
+component PageIntro(str title) {
+  Header {
+    Heading(level: 1) { title }
+    Paragraph { $slot }
+  }
+
+  style {
+    h1 { fontFamily: "var(--font-display)"; fontSize: "clamp(1.8rem, 4vw, 2.7rem)"; fontWeight: "600"; letterSpacing: "-0.025em"; lineHeight: "1.15"; color: "var(--fg)"; textWrap: "balance" }
+    p { maxWidth: "42rem"; marginTop: "1rem"; fontSize: "1.16rem"; lineHeight: "1.6" }
+    p a { color: "var(--accent-soft)" }
+  }
+}

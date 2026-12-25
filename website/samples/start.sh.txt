@@ -1,4 +1,0 @@
-npx @yannosay/sinth create my-site
-cd my-site
-npm install
-npm run dev

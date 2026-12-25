@@ -3,13 +3,13 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { Diagnostic, SinthError } from "../compiler/diagnostics";
+import { sinthFiles } from "../project/files";
 import { buildProgram, programProject, runProgram } from "../project/program";
 import { Project, TEST_FILE } from "../project/project";
 import type { TestResult } from "../project/suite-runner";
 import { ParsedArgs } from "./args";
 import { c, formatBytes, formatMs, log, printDiagnostic } from "./ui";
 
-const SKIPPED_FOLDERS = new Set(["node_modules", "dist", "src-tauri"]);
 
 export interface TestFileResult {
   file: string;
@@ -125,16 +125,7 @@ export async function compileCommand(args: ParsedArgs): Promise<number> {
 }
 
 export function findTestFiles(root: string, outDir: string, patterns: string[]): string[] {
-  const found: string[] = [];
-  const walk = (dir: string): void => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (!SKIPPED_FOLDERS.has(e.name) && !e.name.startsWith(".") && full !== outDir) walk(full);
-      } else if (TEST_FILE.test(e.name)) found.push(full);
-    }
-  };
-  walk(root);
+  const found = sinthFiles(root, outDir).filter(file => TEST_FILE.test(file));
   const wanted = patterns.map(p => p.replace(/\\/g, "/").replace(/^\.\//, ""));
   return found.sort().filter(f => !wanted.length || wanted.some(w => path.relative(root, f).split(path.sep).join("/").includes(w)));
 }

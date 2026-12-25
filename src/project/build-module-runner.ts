@@ -1,4 +1,5 @@
 import { nativeImport } from "./native-import";
+import { serverModule } from "./server-module";
 import * as esbuild from "esbuild";
 import * as fs from "fs";
 import * as path from "path";
@@ -55,7 +56,7 @@ function unsupported(value: unknown, at = "", seen = new Set<unknown>()): string
 async function run(file: string, bundle: string): Promise<BuildModuleResult> {
   await esbuild.build({
     entryPoints: [file], outfile: bundle, bundle: true, platform: "node", format: "esm", target: "node20", packages: "external",
-    sourcemap: "inline", logLevel: "silent", plugins: [sourceLocation], loader: { ".md": "text", ".txt": "text" },
+    sourcemap: "inline", logLevel: "silent", plugins: [serverModule, sourceLocation], loader: { ".md": "text", ".txt": "text" },
   });
   const loaded = await nativeImport(pathToFileURL(bundle).href);
   if (!("default" in loaded)) return { kind: "error", message: "it has no default export", hint: "Export the data, or a function that returns it: export default async () => [...]" };

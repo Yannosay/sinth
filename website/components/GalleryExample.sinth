@@ -1,0 +1,55 @@
+import * as Actions from "./gallery/Actions.sinth"
+import * as Forms from "./gallery/Forms.sinth"
+import * as Feedback from "./gallery/Feedback.sinth"
+import * as Data from "./gallery/Data.sinth"
+import * as Layout from "./gallery/Layout.sinth"
+
+component GalleryExample(str name) {
+  match name {
+    "Button" => Actions.ButtonExample()
+    "Dropdown" => Actions.DropdownExample()
+    "Popover" => Actions.PopoverExample()
+    "CommandMenu" => Actions.CommandMenuExample()
+    "Tooltip" => Actions.TooltipExample()
+    "Kbd" => Actions.KbdExample()
+    "Field" => Forms.FieldExample()
+    "Select" => Forms.SelectExample()
+    "Combobox" => Forms.ComboboxExample()
+    "DatePicker" => Forms.DatePickerExample()
+    "NumberField" => Forms.NumberFieldExample()
+    "Slider" => Forms.SliderExample()
+    "Segmented" => Forms.SegmentedExample()
+    "TagInput" => Forms.TagInputExample()
+    "FileUpload" => Forms.FileUploadExample()
+    "Checkbox" => Forms.CheckboxExample()
+    "RadioGroup" => Forms.RadioGroupExample()
+    "Toggle" => Forms.ToggleExample()
+    "Alert" => Feedback.AlertExample()
+    "Badge" => Feedback.BadgeExample()
+    "Toaster" => Feedback.ToasterExample()
+    "Modal" => Feedback.ModalExample()
+    "Dialogs" => Feedback.DialogsExample()
+    "ProgressBar" => Feedback.ProgressBarExample()
+    "Spinner" => Feedback.SpinnerExample()
+    "Skeleton" => Feedback.SkeletonExample()
+    "EmptyState" => Feedback.EmptyStateExample()
+    "Table" => Data.TableExample()
+    "Pagination" => Data.PaginationExample()
+    "VirtualList" => Data.VirtualListExample()
+    "Stat" => Data.StatExample()
+    "Steps" => Data.StepsExample()
+    "Timeline" => Data.TimelineExample()
+    "Avatar" => Data.AvatarExample()
+    "Card" => Layout.CardExample()
+    "Tabs" => Layout.TabsExample()
+    "Accordion" => Layout.AccordionExample()
+    "Navbar" => Layout.NavbarExample()
+    "Breadcrumbs" => Layout.BreadcrumbsExample()
+    "Panel" => Layout.PanelExample()
+    "Divider" => Layout.DividerExample()
+    "Inline" => Layout.InlineExample()
+    "VStack" => Layout.VStackExample()
+    "Columns" => Layout.ColumnsExample()
+    "Content" => Layout.ContentExample()
+  }
+}

@@ -17,6 +17,7 @@ export const CODES: Readonly<Record<string, CodeInfo>> = {
   E0201: entry("Unknown type", "Use `str`, `num`, `bool`, `obj`, `any`, `fn`, or declare it with `type`.", "var string name = \"Ada\"", "var str name = \"Ada\""),
   E0202: entry("A name is declared twice in the same place", "Rename one of them."),
   E0203: entry("A type contains itself without an end, so no value could ever fit", "Make the field optional or a list.", "type Page { Page parent }", "type Page { Page? parent }"),
+  E0204: entry("A variable is used in its own declaration, before it has a value", "Give the new variable another name than the outer one.", "const num price = 4\ncomponent Sum() {\n  const price = price * 2\n  P { price }\n}\nSum()", "const num price = 4\ncomponent Sum() {\n  const doubled = price * 2\n  P { doubled }\n}\nSum()"),
   E0205: entry("`provide` or `inject` in a place where it has no meaning", "Write `provide` in a page or component, and `inject` in a component inside it."),
   E0210: entry("`persist` outside of page or component state", "Use `persist` with a `var` of a page or a component."),
   E0301: entry("An element or component with this name does not exist here", "Check the spelling, or import the component.", "Card { \"Hello\" }", "import { Card } from \"sinth:ui\"\nCard { \"Hello\" }"),

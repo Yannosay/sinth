@@ -1,0 +1,69 @@
+import { Accordion, Breadcrumbs, Button, Card, Columns, Content, Divider, Inline, Navbar, Panel, Tabs, VStack } from "sinth:ui"
+
+component CardExample() {
+  Card(title: "Desk lamp", subtitle: "39.90 €") {
+    "Warm light, dimmable, two years of warranty."
+    slot(name: "footer") { Button(size: "sm") { "Add to basket" } }
+  }
+}
+
+component TabsExample() {
+  Tabs(label: "Product", tabs: ["Description", "Delivery"]) {
+    Paragraph { "Aluminium, 45 cm high." }
+    Paragraph { "Arrives in two to three days." }
+  }
+}
+
+component AccordionExample() {
+  Accordion(title: "Can I return it?") { "Yes, for 30 days. This part opens without JavaScript." }
+}
+
+component NavbarExample() {
+  Navbar(brand: "Shop", brandHref: "#navbar") {
+    NavLink(href: "#navbar", ariaCurrent: "page") { "Orders" }
+    NavLink(href: "#navbar") { "Products" }
+  }
+}
+
+component BreadcrumbsExample() {
+  Breadcrumbs(items: [{ label: "Shop", href: "#breadcrumbs" }, { label: "Lamps", href: "#breadcrumbs" }, { label: "Desk lamp" }])
+}
+
+component PanelExample() {
+  Div(style: { padding: "1.5rem"; borderRadius: "10px"; background: "linear-gradient(120deg, #0a7d5a, #1756b8 55%, #8c66ff)" }) {
+    Panel(title: "Stop 3 of 8") { "Goes over a map or a picture." }
+  }
+}
+
+component DividerExample() {
+  VStack {
+    Button { "Sign in with a passkey" }
+    Divider(label: "or")
+    Button(variant: "secondary") { "Use a password" }
+  }
+}
+
+component InlineExample() {
+  Inline(justify: "space-between") {
+    Strong { "3 orders" }
+    Button(size: "sm", variant: "secondary") { "Print" }
+  }
+}
+
+component VStackExample() {
+  VStack(gap: "0.4rem") {
+    Strong { "Ada Lovelace" }
+    "12 St James's Square"
+    "London"
+  }
+}
+
+component ColumnsExample() {
+  Columns(min: "8rem") {
+    for name in ["Berlin", "Paris", "Tokyo"] { Card { name } }
+  }
+}
+
+component ContentExample() {
+  Content(width: "sm") { "A centered column with a comfortable line length: sm, md, lg or full." }
+}

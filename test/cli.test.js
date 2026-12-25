@@ -145,6 +145,8 @@ test("upgrade changes the version, the edition and old spellings, and nothing el
     const dir = makeProject({ "sinth.config.json": before });
     assert.deepEqual(JSON.parse(planUpgrade(dir, "6.0.0").changes[0].text), after, before);
   }
+  const inline = planUpgrade(makeProject({ "sinth.config.json": "{ \"platform\": \"node\" }\n" }), "6.0.0").changes[0].text;
+  assert.equal(inline, "{ \"edition\": 6, \"platform\": \"node\" }\n");
   assert.deepEqual(JSON.parse(planUpgrade(makeProject({ "a.txt": "" }), "6.0.0").changes[0].text), { edition: 6 });
 });
 

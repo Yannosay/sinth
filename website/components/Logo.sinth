@@ -1,0 +1,35 @@
+import "../styles/logo.scss"
+
+const num WIDTH = 949
+
+const obj[] GLYPHS = [["s", 0, 199], ["i", 199, 64], ["n", 263, 171], ["th", 434, 298], ["6", 775, 174]].map(([id, left, width]) => ({
+  id: id
+  style: {
+    left: left / WIDTH * 100 + "%"
+    width: width / WIDTH * 100 + "%"
+    backgroundSize: WIDTH / width * 100 + "% 100%"
+    backgroundPosition: left / (WIDTH - width) * 100 + "% 0"
+  }
+}))
+
+private var bool played = false
+
+component Logo() {
+  const bool before = played
+  var num plays = 0
+
+  onMount { played = true }
+
+  for play in [plays] key play {
+    Button(type: "button", class: { logo: true, "logo--still": before and plays == 0 }, ariaLabel: "Sinth 6. Play the animation again", onClick: plays += 1) {
+      for glyph in GLYPHS { Span(class: "logo__glyph logo__glyph--" + glyph.id, style: glyph.style) }
+      Span(class: "logo__shine") { Span() }
+      Span(class: "logo__ring")
+      for i in range(1, 9) { Span(class: "logo__spark", style: { "--angle": i * 45 - 22 + "deg", "--reach": i % 2 ? "340%" : "520%" }) { Span() } }
+      for i in range(1, 19) { Span(class: "logo__trail", style: { "--step": i }) { Span() } }
+      Span(class: "logo__star") { Span(class: "logo__star-img") }
+    }
+  }
+
+  style { .logo { width: "min(100%, 23rem)"; padding: "0"; background: "none"; border: "0"; borderRadius: "6px"; cursor: "pointer"; &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "8px" } } }
+}

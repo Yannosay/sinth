@@ -1,0 +1,36 @@
+import { copyText } from "../lib/clipboard.ts"
+
+component CopyLabel(bool copied, str label = "Copy") {
+  Span(class: { "copy-label": true, "copy-label--done": copied }) {
+    Span(ariaHidden: copied) { label }
+    Span(ariaHidden: not copied) { "Copied" }
+  }
+}
+
+component CopyButton(str text, str label = "Copy", str? name) {
+  var bool copied = false
+
+  async function copy() {
+    copied = await copyText(text)
+    if copied { setTimeout(() => { copied = false }, 1800) }
+  }
+
+  Button(type: "button", class: "copy", ariaLabel: name, onClick: copy()) { CopyLabel(copied: copied, label: label) }
+
+  style {
+    .copy { flexShrink: "0"; minHeight: "2rem"; padding: "0 0.7rem"; font: "inherit"; fontSize: "0.88rem"; color: "var(--fg-muted)"; background: "none"; border: "1px solid var(--line)"; borderRadius: "7px"; cursor: "pointer"; transition: "color 0.15s, border-color 0.15s"; &:hover { color: "var(--fg)"; borderColor: "var(--line-strong)" } &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "2px" } }
+  }
+}
+
+component Command(str text, str html) {
+  Div(class: "command") {
+    -- sinth-ignore W0301: highlighted while building, from a file of this repository
+    Code(html: html)
+    CopyButton(text: text, name: "Copy: " + text)
+  }
+
+  style {
+    .command { display: "inline-flex"; alignItems: "center"; gap: "1rem"; maxWidth: "100%"; padding: "0.45rem 0.5rem 0.45rem 1rem"; color: "var(--fg)"; background: "var(--code-bg)"; border: "1px solid var(--line)"; borderRadius: "9px" }
+    code { overflowX: "auto"; fontFamily: "var(--font-mono)"; fontSize: "0.9rem"; whiteSpace: "nowrap" }
+  }
+}

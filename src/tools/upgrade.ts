@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { Lexer } from "../compiler/lexer";
 import { CURRENT_EDITION, Edition, loadConfig } from "../project/config";
-import { sinthFiles } from "./files";
+import { sinthFiles } from "../project/files";
 
 export interface Change {
   file: string;
@@ -50,16 +50,14 @@ export function modernize(source: string): { text: string; why: string[] } {
 
 function insertEdition(text: string): string {
   if (/"edition"\s*:/.test(text)) return text.replace(/("edition"\s*:\s*)\d+/, `$1${CURRENT_EDITION}`);
-  const schema = /^(\s*\{\s*?\n?)([ \t]*)("\$schema"\s*:\s*"[^"]*"\s*,?[ \t]*\r?\n?)/.exec(text);
-  if (schema) {
-    const rest = text.slice(schema[0].length);
-    const line = schema[3].replace(/,?\s*$/, "");
-    const more = rest.trim() !== "}";
-    return `${schema[1]}${schema[2]}${line},\n${schema[2]}"edition": ${CURRENT_EDITION}${more ? ",\n" : "\n"}${rest}`;
-  }
-  const open = text.indexOf("{");
-  const more = text.slice(open + 1).trim() !== "}";
-  return `${text.slice(0, open + 1)}\n  "edition": ${CURRENT_EDITION}${more ? "," : "\n"}${text.slice(open + 1)}`;
+  const open = text.indexOf("{") + 1;
+  const gap = /^\s*/.exec(text.slice(open))?.[0] ?? "";
+  const schema = /^"\$schema"\s*:\s*"[^"]*"/.exec(text.slice(open + gap.length));
+  const at = open + (schema ? gap.length + schema[0].length : 0);
+  const [before, rest] = [text.slice(0, at), text.slice(at)];
+  const edition = `"edition": ${CURRENT_EDITION}`;
+  if (schema) return `${before},${gap}${edition}${rest}`;
+  return rest.trim() === "}" ? `${before}\n  ${edition}\n${rest.trimStart()}` : `${before}${gap}${edition},${rest}`;
 }
 
 export function planUpgrade(root: string, version: string): { changes: Change[]; notes: EditionNote[] } {

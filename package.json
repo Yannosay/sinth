@@ -37,6 +37,19 @@
     "cloudflare-pages",
     "jamstack"
   ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./server.d.ts",
+      "default": "./server.js"
+    },
+    "./*": "./*"
+  },
   "bin": {
     "sinth": "bin/sinth.js"
   },
@@ -81,8 +94,6 @@
     "acorn": "^8.19.2",
     "esbuild": "^0.28.2"
   },
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "publishConfig": {
     "access": "public",
     "provenance": true

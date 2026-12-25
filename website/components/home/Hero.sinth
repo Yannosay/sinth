@@ -1,0 +1,44 @@
+import { Button } from "sinth:ui"
+import { Command } from "../Copy.sinth"
+import { Example } from "../Example.sinth"
+import { Basket } from "../tour/Basket.sinth"
+import { Logo } from "../Logo.sinth"
+import tour from "../../content/tour.ts?build"
+import commands from "../../content/commands.ts?build"
+
+component Hero() {
+  Div(class: "hero") {
+    Div(class: "hero__text") {
+      Logo()
+      Heading(level: 1) { "One language for the whole website" }
+      Paragraph(class: "hero__lead") {
+        "Pages, state, styles, server routes, tests and command-line tools. One compiler checks them together, before your visitors do."
+      }
+      Div(class: "hero__actions") {
+        Button(href: "/docs/getting-started/introduction", size: "lg") { "Get started" }
+        Button(href: "/playground", size: "lg", variant: "secondary") { "Open the playground" }
+      }
+      Command(text: commands.create.text, html: commands.create.html)
+    }
+    Div(class: "hero__demo") {
+      Example(sample: tour.basket, use: "Basket()") {
+        Div(class: "hero__result") { Basket() }
+      }
+      Paragraph(class: "hero__note") {
+        "This page is built from the file you see here. Press Edit, and the same compiler runs in your browser."
+      }
+    }
+  }
+
+  style {
+    .hero { maxWidth: "calc(var(--page) + 4rem)"; margin: "0 auto"; padding: "clamp(2.5rem, 6vw, 5rem) 2rem clamp(4rem, 7vw, 6rem)"; overflowX: "clip" }
+    .hero__text { display: "flex"; flexDirection: "column"; alignItems: "center"; textAlign: "center" }
+    h1 { marginTop: "1.9rem"; fontFamily: "var(--font-display)"; fontSize: "clamp(1.7rem, 3.6vw, 2.75rem)"; fontWeight: "600"; letterSpacing: "-0.025em"; lineHeight: "1.18"; color: "var(--fg)"; textWrap: "balance" }
+    .hero__lead { maxWidth: "42rem"; margin: "1.1rem 0 1.8rem"; fontSize: "1.18rem"; lineHeight: "1.6"; textWrap: "balance" }
+    .hero__actions { display: "flex"; flexWrap: "wrap"; justifyContent: "center"; gap: "0.7rem"; marginBottom: "1.4rem" }
+    .hero__demo { minWidth: "0"; marginTop: "3.25rem" }
+    .hero__result { padding: "1.5rem" }
+    .hero__note { marginTop: "0.9rem"; textAlign: "center"; fontSize: "0.97rem"; color: "var(--fg-muted)" }
+    @media (max-width: 767px) { .hero { padding: "2.25rem 1.25rem 3.5rem" } }
+  }
+}

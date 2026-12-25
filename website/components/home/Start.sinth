@@ -1,0 +1,38 @@
+import { Part } from "../Part.sinth"
+import { CopyButton } from "../Copy.sinth"
+import commands from "../../content/commands.ts?build"
+
+component Start() {
+  Part(id: "start", title: "Start in a minute", file: "Start.sinth") {
+    slot(name: "text") {
+      Paragraph { "You need Node.js 20.19 or newer. The project has a page, a server route, a test and a CI workflow, and all of them work." }
+    }
+    Div(class: "start") {
+      Div(class: "start__commands") {
+        -- sinth-ignore W0301: highlighted while building, from content/commands.ts
+        Pre(tabindex: 0, role: "region", ariaLabel: "Commands") { for line in commands.start { Code(html: line.html) } }
+        CopyButton(text: commands.start.map((line) => line.text).join("\n"), name: "Copy all commands")
+      }
+      Paragraph {
+        Link(href: "/docs/getting-started/pages-and-routing") { "Routing" }
+        ", "
+        Link(href: "/docs/full-stack/data-fetching") { "data loading" }
+        ", "
+        Link(href: "/docs/full-stack/sessions") { "sign-in" }
+        ", "
+        Link(href: "/docs/production/seo") { "search tags" }
+        " and "
+        Link(href: "/docs/full-stack/desktop") { "desktop apps" }
+        " are part of it from the first day."
+      }
+    }
+  }
+
+  style {
+    .start { display: "grid"; gridTemplateColumns: "minmax(0, 1.15fr) minmax(0, 1fr)"; alignItems: "center"; gap: "1.5rem 3.5rem"; & a { color: "var(--accent-soft)" } }
+    .start__commands { display: "flex"; alignItems: "flex-start"; justifyContent: "space-between"; gap: "1rem"; padding: "1.1rem 1.1rem 1.1rem 1.4rem"; background: "var(--code-bg)"; border: "1px solid var(--line)"; borderRadius: "14px" }
+    pre { overflowX: "auto"; &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "4px" } }
+    code { display: "block"; width: "max-content"; fontFamily: "var(--font-mono)"; fontSize: "1rem"; lineHeight: "2"; color: "var(--fg)" }
+    @media (max-width: 899px) { .start { gridTemplateColumns: "minmax(0, 1fr)" } }
+  }
+}

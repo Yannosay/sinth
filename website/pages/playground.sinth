@@ -1,0 +1,36 @@
+import { Layout } from "../components/Layout.sinth"
+import { Playground } from "../components/playground/Playground.sinth"
+import { EXAMPLES } from "../lib/examples.ts"
+import { codeFromHash } from "../lib/share.ts"
+
+title = "Playground | Sinth"
+descr = "Write Sinth in your browser and see the result at once. The playground runs the real compiler, shows the HTML, JavaScript and CSS it makes, and shares code by link."
+fav = "/favicon.png"
+ogImage = "https://sinth.yannosay.com/og/og-default.png"
+themeColor = "#181320"
+
+const str KEY = "sinth-playground:code"
+
+var str code = ""
+
+function saved() -> str? {
+  try { return localStorage.getItem(KEY) } catch { return null }
+}
+
+onMount { code = (await codeFromHash(location.hash)) ?? saved() ?? EXAMPLES[0].code }
+
+watch code {
+  try { localStorage.setItem(KEY, code) } catch { console.warn("The browser does not let the playground keep your code.") }
+}
+
+Layout(current: "playground", footer: false) {
+  Heading(level: 1, class: "visually-hidden") { "Sinth playground" }
+  Div(class: "stage") {
+    if code { Playground(code: code) } else { Paragraph { "Loading the playground" } }
+  }
+}
+
+style {
+  .stage { height: "calc(100svh - 3.75rem)"; minHeight: "34rem"; padding: "0.75rem" }
+  p { display: "grid"; placeItems: "center"; height: "100%"; color: "var(--fg-muted)" }
+}

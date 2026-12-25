@@ -1,8 +1,10 @@
-import { Attr, ComponentDecl, ElementNode, Expr, FunctionDecl, ImportSpecifier, Inject, MetaEntry, Node, Provide, SinthFile, Stmt, VarDecl } from "./ast";
+import { Attr, ComponentDecl, ElementNode, Expr, FunctionDecl, ImportSpecifier, Inject, Node, Provide, SinthFile, Stmt, VarDecl } from "./ast";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, URL_ATTRS, VOID_TAGS } from "./elements";
 import { checkAccessibility, DYNAMIC_MARK, HANDLER_MARK, LOC_MARK, removeMarks, UNKNOWN_CONTENT } from "./accessibility";
 import { Diagnostic, Loc, mangleName } from "./diagnostics";
-import { escapeAttr, escapeHtml, hashString, isUnsafeUrl } from "./html";
+import { freeNames } from "./flow";
+import { JS_GLOBALS, RUNTIME_GLOBALS } from "./globals";
+import { escapeAttr, escapeHtml, hashString, isUnsafeUrl, MetaValue } from "./html";
 import { tokenize } from "./lexer";
 import { Parser } from "./parser";
 import { compileStyle } from "./style";
@@ -132,7 +134,7 @@ export class Prerenderer {
   }
 
   /** Evaluates metadata in the page's module scope. Values that need the browser come back as `undefined` with `known: false`. */
-  evalMeta(file: SinthFile, params?: Record<string, unknown>): { key: string; value: Value; known: boolean; loc: MetaEntry["loc"] }[] {
+  evalMeta(file: SinthFile, params?: Record<string, unknown>): MetaValue[] {
     const env = this.moduleEnv(file, params);
     return file.meta.filter(m => m.key !== "paths").map(m => {
       let value: Value;
@@ -141,7 +143,10 @@ export class Prerenderer {
       } catch {
         value = UNKNOWN;
       }
-      return { key: m.key, value: value === UNKNOWN ? undefined : value, known: value !== UNKNOWN, loc: m.loc };
+      if (value !== UNKNOWN) return { key: m.key, value, known: true, loc: m.loc };
+      const names = freeNames(m.value).filter(name => !JS_GLOBALS.has(name) && !RUNTIME_GLOBALS.has(name));
+      const missing = names.find(name => !env.find(name));
+      return { key: m.key, value: undefined, known: false, loc: m.loc, missing, late: names.find(name => env.find(name)?.value === UNKNOWN) };
     });
   }
 
@@ -893,7 +898,7 @@ function kebab(name: string): string {
 export interface PrerenderResult {
   html: string;
   complete: boolean;
-  meta: { key: string; value: unknown; known: boolean; loc: MetaEntry["loc"] }[];
+  meta: MetaValue[];
   accessibility: Diagnostic[];
   /** Why the page could not be rendered. The browser renders it then. */
   error?: unknown;

@@ -36,7 +36,7 @@ test("the mistakes shown on the website produce exactly the errors shown there",
 test("embed options accept only known values, and the embed script passes all of them", () => {
   const website = path.join(__dirname, "../website");
   const mod = { exports: {} };
-  new Function("module", "exports", esbuild.transformSync(fs.readFileSync(path.join(website, "app/playground/embed.ts"), "utf-8"), { loader: "ts", format: "cjs" }).code)(mod, mod.exports);
+  new Function("module", "exports", esbuild.transformSync(fs.readFileSync(path.join(website, "lib/embed.ts"), "utf-8"), { loader: "ts", format: "cjs" }).code)(mod, mod.exports);
   const { parseEmbedOptions, changedEmbedOptions, EMBED_DEFAULTS } = mod.exports;
   assert.deepEqual(parseEmbedOptions({}), EMBED_DEFAULTS);
   assert.deepEqual(parseEmbedOptions({ view: "x", theme: ["dark"], look: "constructor", accent: "red;}", title: 5, tabs: "nope", size: "900", bar: "maybe", readonly: null }), EMBED_DEFAULTS);
@@ -46,6 +46,24 @@ test("embed options accept only known values, and the embed script passes all of
   assert.deepEqual(parseEmbedOptions(Object.fromEntries(changedEmbedOptions(options))), options);
   const names = JSON.parse(/const OPTIONS = (\[[^\]]*\])/.exec(fs.readFileSync(path.join(website, "public/embed.js"), "utf-8"))[1]);
   assert.deepEqual(names.sort(), Object.keys(EMBED_DEFAULTS).sort());
+});
+
+test("the gallery shows every component of sinth:ui once", () => {
+  const library = fs.readFileSync(path.join(__dirname, "../lib/ui/index.sinth"), "utf-8");
+  const names = [...library.matchAll(/^component (\w+)\(/gm)].map(m => m[1]).sort();
+  const gallery = fs.readFileSync(path.join(__dirname, "../website/components/GalleryExample.sinth"), "utf-8");
+  assert.deepEqual([...gallery.matchAll(/^    "(\w+)" =>/gm)].map(m => m[1]).sort(), names);
+  const listed = fs.readFileSync(path.join(__dirname, "../website/content/gallery.ts"), "utf-8");
+  assert.deepEqual([...listed.matchAll(/^    (\w+): "/gm)].map(m => m[1]).sort(), names);
+});
+
+test("the website publishes every file of the skill", () => {
+  const files = [];
+  const walk = (dir, base) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) e.isDirectory() ? walk(path.join(dir, e.name), `${base}${e.name}/`) : files.push(base + e.name); };
+  walk(path.join(__dirname, "../skills/sinth"), "");
+  assert.ok(files.includes("SKILL.md"));
+  const pages = path.join(__dirname, "../website/pages/skills/sinth");
+  for (const file of files) assert.ok(fs.existsSync(path.join(pages, `${file}.ts`)), file);
 });
 
 test("the browser compiler adds the chosen look to sinth:ui only", async () => {

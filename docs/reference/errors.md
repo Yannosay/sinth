@@ -31,6 +31,7 @@ A comment turns a warning off for the next line: `-- sinth-ignore W0301: the tex
 | E0201 | Unknown type | Use `str`, `num`, `bool`, `obj`, `any`, `fn`, or declare it with `type`. |
 | E0202 | A name is declared twice in the same place | Rename one of them. |
 | E0203 | A type contains itself without an end, so no value could ever fit | Make the field optional or a list. |
+| E0204 | A variable is used in its own declaration, before it has a value | Give the new variable another name than the outer one. |
 | E0205 | `provide` or `inject` in a place where it has no meaning | Write `provide` in a page or component, and `inject` in a component inside it. [More](../components/components.md) |
 | E0210 | `persist` outside of page or component state | Use `persist` with a `var` of a page or a component. |
 | E0301 | An element or component with this name does not exist here | Check the spelling, or import the component. |

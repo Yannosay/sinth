@@ -1,0 +1,49 @@
+import { Segmented } from "sinth:ui"
+import { Part } from "../Part.sinth"
+
+const obj PAGES = { path: "dist/", text: "your pages" }
+const str DEPLOY = "/docs/production/deploy"
+const str OWN = "/docs/production/self-hosting"
+
+const obj[] HOSTS = [
+  { value: "server", label: "Your server", platform: "node", href: OWN, next: "Copy the folder to any machine with Node.js and start it. Logs as JSON, metrics, health checks and restarts without dropped requests are included.", files: [{ path: ".sinth/deploy/server.mjs", text: "server and routes in one file" }, { path: ".sinth/deploy/site/", text: "your pages" }] }
+  { value: "container", label: "Containers", platform: "node", href: OWN, next: "For Kubernetes, AWS, Azure, Google Cloud and every other place that runs containers.", files: [{ path: ".sinth/deploy/Dockerfile", text: "health check, no root user" }, { path: ".sinth/deploy/server.mjs", text: "server and routes in one file" }, { path: ".sinth/deploy/site/", text: "your pages" }] }
+  { value: "cloudflare", label: "Cloudflare", platform: "cloudflare-workers", href: DEPLOY, next: "sinth deploy uploads both and connects your domain.", files: [PAGES, { path: ".sinth/deploy/worker.js", text: "server routes" }] }
+  { value: "vercel", label: "Vercel", platform: "vercel", href: DEPLOY, next: "sinth deploy uploads it, or Vercel builds it from Git.", files: [{ path: ".vercel/output/static/", text: "your pages" }, { path: ".vercel/output/functions/", text: "server routes" }] }
+  { value: "netlify", label: "Netlify", platform: "netlify", href: DEPLOY, next: "sinth deploy uploads both, or Netlify builds it from Git.", files: [PAGES, { path: ".netlify/v1/functions/", text: "server routes" }] }
+  { value: "static", label: "Static host", platform: "static", href: DEPLOY, next: "Plain files for S3, nginx or any web space. Server routes need one of the other hosts.", files: [PAGES] }
+]
+
+component Hosts() {
+  var str id = "server"
+  computed obj host = HOSTS.find((h) => h.value == id)
+
+  Part(id: "hosts", title: "Change hosts by changing one word", file: "Hosts.sinth") {
+    slot(name: "text") {
+      Paragraph {
+        "Pages and server routes stay the same. The build writes what each host needs. A page that looks different for every visitor gets one more file and is "
+        Link(href: "/docs/full-stack/pages-on-request") { "rendered on request" }
+        "."
+      }
+    }
+    Segmented(label: "Host", value: id, options: HOSTS)
+    Div(class: "hosts") {
+      Paragraph(class: "hosts__config") { "\"platform\": \"" for name in [host.platform] key name { Span { name } } "\"" }
+      Ul(ariaLabel: "Files for " + host.label) {
+        for file in host.files key file.path transition { Li { Code { file.path } Span { file.text } } }
+      }
+    }
+    Paragraph(ariaLive: "polite", class: "hosts__next") { host.next + " " Link(href: host.href) { "How it works" } }
+  }
+
+  style {
+    .hosts { display: "grid"; gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)"; alignItems: "center"; gap: "1.5rem 3rem"; minHeight: "15rem"; marginTop: "1.25rem"; padding: "1.75rem clamp(1.25rem, 4vw, 3rem)"; background: "var(--code-bg)"; border: "1px solid var(--line)"; borderRadius: "14px" }
+    .hosts__config { fontFamily: "var(--font-mono)"; fontSize: "clamp(0.95rem, 2vw, 1.2rem)"; color: "var(--fg-muted)"; overflowWrap: "anywhere"; & span { color: "var(--accent-bright)" } }
+    ul { listStyle: "none" }
+    li { display: "flex"; flexWrap: "wrap"; justifyContent: "space-between"; gap: "0 1.5rem"; padding: "0.85rem 0"; color: "var(--fg-muted)" }
+    li + li { borderTop: "1px solid var(--line)" }
+    li code { fontFamily: "var(--font-mono)"; fontSize: "0.95rem"; color: "var(--fg)"; overflowWrap: "anywhere" }
+    .hosts__next { marginTop: "1rem"; & a { color: "var(--accent-soft)" } }
+    @media (max-width: 899px) { .hosts { gridTemplateColumns: "minmax(0, 1fr)" } }
+  }
+}

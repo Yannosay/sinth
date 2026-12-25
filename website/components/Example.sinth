@@ -1,0 +1,56 @@
+import { CodeBlock } from "./Code.sinth"
+import { encodeCode } from "../lib/share.ts"
+import { EMBED_DEFAULTS } from "../lib/embed.ts"
+import lazy { Playground } from "./playground/Playground.sinth"
+
+component Example(obj sample, str? use) {
+  var bool editing = false
+  var str code = ""
+
+  function edit() {
+    code = sample.code + "\n\nMain {\n  " + use + "\n}\n"
+    editing = true
+  }
+
+  Div(class: "example") {
+    if editing transition {
+      Div(class: "example__play") {
+        try {
+          Playground(code: code, compact: true, options: { ...EMBED_DEFAULTS, title: sample.file, look: "clear" })
+        } catch err, retry {
+          Paragraph(role: "alert", class: "example__problem") { "The editor could not be loaded. " Button(type: "button", onClick: retry()) { "Try again" } }
+        }
+      }
+    } else {
+      Div(class: "example__panes") {
+        Div(class: "example__code") {
+          Div(class: "example__bar") {
+            Code { sample.file }
+            if use { Button(type: "button", onClick: edit()) { "Edit" } }
+          }
+          CodeBlock(html: sample.html, label: sample.file)
+        }
+        Div(class: "example__result") { $slot }
+      }
+    }
+  }
+
+  style global {
+    .example { overflow: "hidden"; textAlign: "left"; background: "var(--code-bg)"; border: "1px solid var(--line)"; borderRadius: "14px" }
+    .example__panes { display: "grid"; gridTemplateColumns: "minmax(0, 1.25fr) minmax(0, 1fr)" }
+    .example__code { display: "flex"; flexDirection: "column"; minWidth: "0"; borderRight: "1px solid var(--line)" }
+    .example__code pre { flex: "1"; maxHeight: "24rem" }
+    .example__bar { display: "flex"; justifyContent: "space-between"; alignItems: "center"; minHeight: "2.9rem"; padding: "0 0.6rem 0 1.25rem"; borderBottom: "1px solid var(--line-soft)" }
+    .example__bar code { fontFamily: "var(--font-mono)"; fontSize: "0.86rem"; color: "var(--fg-muted)" }
+    .example__bar button, .example__problem button { minHeight: "2rem"; padding: "0 0.8rem"; font: "inherit"; fontSize: "0.9rem"; color: "var(--fg)"; background: "var(--bg-active)"; border: "1px solid var(--line-strong)"; borderRadius: "7px"; cursor: "pointer"; transition: "background-color 0.15s"; &:hover { background: "var(--line)" } &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "2px" } }
+    .example__result { minWidth: "0"; background: "var(--bg-elevated)" }
+    .example__play { height: "34rem" }
+    .example__play .playground { border: "0"; borderRadius: "0" }
+    .example__problem { padding: "1.25rem" }
+    @media (max-width: 899px) {
+      .example__panes { gridTemplateColumns: "minmax(0, 1fr)" }
+      .example__code { borderRight: "0"; borderBottom: "1px solid var(--line)" }
+      .example__play { height: "42rem" }
+    }
+  }
+}

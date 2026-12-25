@@ -1,0 +1,28 @@
+import { trackHeadings } from "../../lib/docs.ts"
+
+component Contents(obj[] headings) {
+  var str active = headings[0].id
+
+  onMount { return trackHeadings(headings.map((h) => h.id), (id) => { active = id }) }
+
+  Aside {
+    Nav(ariaLabel: "On this page") {
+      Paragraph { "On this page" }
+      Ul {
+        for heading in headings {
+          Li(class: "depth-" + heading.depth) { Link(href: "#" + heading.id, ariaCurrent: active == heading.id ? "location" : null) { heading.text } }
+        }
+      }
+    }
+  }
+
+  style {
+    aside { position: "sticky"; top: "3.75rem"; alignSelf: "start"; maxHeight: "calc(100vh - 3.75rem)"; padding: "0.4rem 0 3rem"; overflowY: "auto"; scrollbarWidth: "none" }
+    p { marginBottom: "0.5rem"; fontWeight: "650"; color: "var(--fg)" }
+    ul { listStyle: "none"; borderLeft: "1px solid var(--line)" }
+    a { display: "block"; padding: "0.28rem 0 0.28rem 0.9rem"; marginLeft: "-1px"; fontSize: "0.92rem"; lineHeight: "1.45"; color: "var(--fg-muted)"; textDecoration: "none"; borderLeft: "2px solid transparent"; transition: "color 0.2s, border-color 0.2s"; &:hover { color: "var(--fg)" } &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "-2px" } }
+    a[aria-current] { color: "var(--accent-bright)"; borderLeftColor: "var(--accent)" }
+    .depth-3 a { paddingLeft: "1.8rem" }
+    @media (max-width: 1279px) { aside { display: "none" } }
+  }
+}

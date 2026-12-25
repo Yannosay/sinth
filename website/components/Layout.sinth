@@ -1,0 +1,10 @@
+import "../styles/main.scss"
+import { SiteFooter, SiteHeader } from "./Site.sinth"
+
+component Layout(str current = "", bool footer = true) {
+  SiteHeader(current: current)
+  Main(id: "main", tabindex: -1) { $slot }
+  if footer { SiteFooter() }
+
+  style { main { minHeight: "70vh"; &:focus { outline: "none" } } }
+}

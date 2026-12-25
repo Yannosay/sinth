@@ -1,0 +1,33 @@
+import { Button } from "sinth:ui"
+
+type Item { num id  str name  num price }
+
+const Item[] MENU = [
+  { id: 1, name: "Espresso", price: 2.4 }
+  { id: 2, name: "Croissant", price: 2.8 }
+  { id: 3, name: "Orange juice", price: 3.6 }
+]
+
+component Basket() {
+  var Item[] items = [MENU[0], MENU[1]]
+  computed num total = items.reduce((sum, item) => sum + item.price, 0)
+
+  for item in items key item.id transition(slide) {
+    Div(class: "row") {
+      f"{item.name}, {item.price.toFixed(2)} €"
+      Button(variant: "ghost", size: "sm", onClick: items = items.filter((i) => i != item)) { "Remove" }
+    }
+  } else {
+    Paragraph { "Nothing chosen yet." }
+  }
+
+  for item in MENU if not items.includes(item) {
+    Button(variant: "secondary", onClick: items.push(item)) { "Add " + item.name }
+  }
+  Paragraph { Strong { f"Total: {total.toFixed(2)} €" } }
+
+  style {
+    .row { display: "flex"; justifyContent: "space-between"; alignItems: "center" }
+    p { margin: "1rem 0 0" }
+  }
+}

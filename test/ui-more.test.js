@@ -195,6 +195,15 @@ test("CommandMenu opens with its shortcut, searches and runs", async () => {
   assert.equal($(".ui-command__input").value, "");
 });
 
+test("CommandMenu puts matching titles before matching keywords and keeps groups together", async () => {
+  const { all, type, $ } = await start("CommandMenu", "var bool open = true", 'CommandMenu(open: open, items: [{ label: "Types", keywords: "loops" }, { label: "Endless loops" }, { label: "Loops" }, { label: "Loops in rows" }, { label: "Report", group: "B", keywords: "loops" }, { label: "Loops list", group: "A" }, { label: "Export", group: "A", keywords: "loops" }])');
+  const labels = () => all("[role=option] span:first-child").map(s => s.textContent);
+  assert.equal(labels()[0], "Types");
+  await type($(".ui-command__input"), "loops ");
+  assert.deepEqual(labels(), ["Loops", "Loops in rows", "Endless loops", "Types", "Loops list", "Export", "Report"]);
+  assert.deepEqual(all(".ui-command__group").map(g => g.textContent), ["A", "B"]);
+});
+
 test("ask() answers questions one after the other", async () => {
   const { $, all, click, key, state } = await start("ask, Dialogs, Button", 'var str log = ""\nasync function go() { const one = ask("First?", { confirm: "Yes" }) const two = ask("Second?") log += await one log += await two }', 'Button(id: "go", onClick: go()) { "go" }\nDialogs()\nParagraph(id: "state") { log }');
   const settle = () => new Promise(r => setTimeout(r, 260));

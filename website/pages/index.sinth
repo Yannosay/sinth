@@ -1,0 +1,59 @@
+import { Layout } from "../components/Layout.sinth"
+import { Hero } from "../components/home/Hero.sinth"
+import { Tour } from "../components/home/Tour.sinth"
+import { Checks } from "../components/home/Checks.sinth"
+import { Stability } from "../components/home/Stability.sinth"
+import { Looks } from "../components/home/Looks.sinth"
+import { Live } from "../components/home/Live.sinth"
+import { Hosts } from "../components/home/Hosts.sinth"
+import { Speed } from "../components/home/Speed.sinth"
+import { Agents } from "../components/home/Agents.sinth"
+import { Ide } from "../components/home/Ide.sinth"
+import { Start } from "../components/home/Start.sinth"
+import version from "../content/version.ts?build"
+
+const str SITE = "https://sinth.yannosay.com"
+const str SUMMARY = "Sinth is a compiled, type-checked language for websites and web apps: reactive components, server routes, tests and command-line programs, built for your own servers and the common hosts."
+
+title = "Sinth: one compiled language for websites, servers and tools"
+descr = SUMMARY
+fav = "/favicon.png"
+preload = "/fonts/Unbounded-VariableFont_wght.woff2"
+ogImage = SITE + "/og/og-default.png"
+ogSiteName = "Sinth"
+themeColor = "#181320"
+jsonLd = {
+  "@context": "https://schema.org"
+  "@graph": [
+    { "@type": "WebSite", name: "Sinth", url: SITE }
+    { "@type": "ComputerLanguage", name: "Sinth", url: SITE, description: SUMMARY }
+    {
+      "@type": "SoftwareApplication"
+      name: "Sinth"
+      softwareVersion: version
+      applicationCategory: "DeveloperApplication"
+      operatingSystem: "Windows, macOS, Linux"
+      url: SITE
+      downloadUrl: "https://www.npmjs.com/package/@yannosay/sinth"
+      softwareHelp: SITE + "/docs"
+      license: "https://www.gnu.org/licenses/agpl-3.0.html"
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }
+      author: { "@type": "Organization", name: "Yannosay Productions", url: "https://yannosay.com" }
+      sameAs: ["https://github.com/Yannosay/sinth", "https://www.npmjs.com/package/@yannosay/sinth"]
+    }
+  ]
+}
+
+Layout {
+  Hero()
+  Tour()
+  Checks()
+  Stability()
+  Looks()
+  Live()
+  Hosts()
+  Speed()
+  Agents()
+  Ide()
+  Start()
+}

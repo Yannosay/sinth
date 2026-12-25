@@ -1,0 +1,69 @@
+import { CodeBlock } from "../components/Code.sinth"
+import { GalleryExample } from "../components/GalleryExample.sinth"
+import { Layout } from "../components/Layout.sinth"
+import { PageIntro } from "../components/PageIntro.sinth"
+import { Dialogs, Toaster } from "sinth:ui"
+import groups from "../content/gallery.ts?build"
+
+title = "Components of sinth:ui | Sinth"
+descr = "All 45 components of sinth:ui, live and with their code: forms, dialogs, tables, menus, date pickers and more, usable with keyboard and screen reader."
+fav = "/favicon.png"
+ogImage = "https://sinth.yannosay.com/og/og-default.png"
+themeColor = "#181320"
+
+Layout(current: "components") {
+  Div(class: "gallery") {
+    Div(class: "gallery__intro") {
+      PageIntro(title: "Components") {
+        "All 45 parts of "
+        Code { "sinth:ui" }
+        ", as they come with Sinth. Each example below is its own code. The colors are the ones of this website; "
+        Link(href: "/docs/components/sinth-ui") { "give it yours" }
+        "."
+      }
+    }
+    Nav(ariaLabel: "Components") {
+      for group in groups {
+        Paragraph { group.title }
+        Ul { for item in group.items { Li { Link(href: "#" + item.id) { item.name } } } }
+      }
+    }
+    Div(class: "gallery__list") {
+      for group in groups {
+        Heading(level: 2) { group.title }
+        for item in group.items {
+          Article(id: item.id, ariaLabel: item.name) {
+            Header {
+              Heading(level: 3) { item.name }
+              Paragraph { item.text }
+            }
+            Div(class: "stage") { GalleryExample(name: item.name) }
+            Details {
+              Summary { "Code" }
+              CodeBlock(html: item.html, label: "Code of " + item.name)
+            }
+          }
+        }
+      }
+    }
+  }
+  Dialogs()
+  Toaster()
+}
+
+style {
+  .gallery { display: "grid"; gridTemplateColumns: "11rem minmax(0, 1fr)"; gap: "0 4rem"; maxWidth: "calc(var(--page) + 4rem)"; margin: "0 auto"; padding: "clamp(3rem, 6vw, 4.5rem) 2rem 5rem" }
+  .gallery__intro { gridColumn: "1 / -1"; marginBottom: "2rem"; & code { fontFamily: "var(--font-mono)"; fontSize: "0.9em"; color: "var(--accent-bright)" } }
+  nav { position: "sticky"; top: "3.75rem"; alignSelf: "start"; maxHeight: "calc(100vh - 3.75rem)"; padding: "1.5rem 0"; overflowY: "auto"; scrollbarWidth: "none"; & p { marginBottom: "0.3rem"; fontWeight: "650"; color: "var(--fg)" } & ul { marginBottom: "1.3rem"; listStyle: "none" } & a { display: "block"; padding: "0.2rem 0"; color: "var(--fg-muted)"; textDecoration: "none"; &:hover { color: "var(--fg)" } } }
+  .gallery__list { minWidth: "0"; & h2 { padding: "3rem 0 0.5rem"; fontFamily: "var(--font-display)"; fontSize: "1.45rem"; fontWeight: "600"; letterSpacing: "-0.02em"; color: "var(--fg)" } & h2:first-child { paddingTop: "1.25rem" } }
+  article { display: "grid"; gridTemplateColumns: "15rem minmax(0, 1fr)"; gap: "0.9rem 2.5rem"; padding: "1.75rem 0"; borderTop: "1px solid var(--line-soft)"; scrollMarginTop: "4rem"; & h3 { fontSize: "1.12rem"; fontWeight: "650"; color: "var(--fg)" } & header p { marginTop: "0.2rem"; color: "var(--fg-muted)" } }
+  .stage { minWidth: "0" }
+  details { gridColumn: "2"; minWidth: "0"; & pre { marginTop: "0.6rem"; border: "1px solid var(--line)"; borderRadius: "10px" } }
+  summary { width: "max-content"; color: "var(--fg-muted)"; cursor: "pointer"; borderRadius: "4px"; &:hover { color: "var(--fg)" } &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "3px" } }
+  @media (max-width: 899px) {
+    .gallery { gridTemplateColumns: "minmax(0, 1fr)"; padding: "2.5rem 1.25rem 4rem" }
+    nav { display: "none" }
+    article { gridTemplateColumns: "minmax(0, 1fr)" }
+    details { gridColumn: "1" }
+  }
+}

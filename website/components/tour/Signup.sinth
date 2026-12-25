@@ -1,0 +1,21 @@
+import { Alert, Button, Field, RadioGroup } from "sinth:ui"
+
+type Plan = "Free" | "Team"
+
+component Signup() {
+  var str email = ""
+  var Plan plan = "Team"
+  var bool sent = false
+  computed bool valid = /^\S+@\S+\.\S+$/.test(email)
+
+  if sent transition {
+    Alert(tone: "success", title: "Thank you") { f"We wrote to {email} about the plan {plan}." }
+    Button(variant: "secondary", onClick: sent = false) { "Change something" }
+  } else {
+    Form(onSubmit.prevent: sent = valid) {
+      Field(label: "Work email", type: "email", value: email, error: email and not valid ? "This is not an address yet" : null)
+      RadioGroup(label: "Plan", value: plan, options: ["Free", "Team"])
+      Button(type: "submit", disabled: not valid) { "Sign up" }
+    }
+  }
+}

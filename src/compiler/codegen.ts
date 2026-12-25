@@ -4,7 +4,7 @@ import {
 } from "./ast";
 import { DiagnosticBag, levenshtein, Loc, mangleName, SinthError, suggest } from "./diagnostics";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, SPECIAL_ELEMENTS, VOID_TAGS } from "./elements";
-import { callbackOf, isCollection, isFresh, isInlineCallback, isSteadyGlobal, isSteadyMember, INERT_METHODS, keepsArguments, localFacts, LocalFacts, mentions, MUTATING_METHODS, PURE_METHODS, readsCollection, runsLater, writesArgument } from "./flow";
+import { callbackOf, isCollection, isFresh, isInlineCallback, isSteadyGlobal, isSteadyMember, INERT_METHODS, keepsArguments, localFacts, LocalFacts, mentions, MUTATING_METHODS, PURE_METHODS, readsCollection, readsNow, runsLater, writesArgument } from "./flow";
 import { JS_GLOBALS, RUNTIME_GLOBALS } from "./globals";
 import { isStatementExpr, Parser } from "./parser";
 import { tokenize } from "./lexer";
@@ -778,8 +778,13 @@ class ModuleCompiler {
     if (isArrow) binding.arrow = true;
     if (v.kind === "const" && isFormatter(v.init)) binding.formatter = true;
     if (v.kind !== "computed" && isCollection(v.init)) binding.collection = true;
-    // An arrow function may call itself, so its name is in scope while its body is compiled.
-    if (v.init?.k === "arrow" && v.kind !== "computed") scope.define(v.name, binding);
+    const outer = scope.lookup(v.name);
+    if (!readsNow(v.init, v.name)) {
+      // A function inside the value may use the name, such as a timer that clears itself.
+      if (v.init && mentions(v.init, "arrow")) scope.define(v.name, binding);
+    } else if (outer && (outer.js === v.name || outer.js === `${v.name}()`)) {
+      this.fail("E0204", `'${v.name}' is used before it has a value`, v.loc, `Inside its own declaration, the name already means the new variable. Give the new one another name`);
+    }
     if (v.kind === "computed") {
       if (!shared) {
         const init = v.init ? this.expr(v.init, scope) : defaultFor(v.type);
@@ -1274,7 +1279,8 @@ class ModuleCompiler {
           if (val.k !== "id" && val.k !== "member") this.fail("E0341", "'ref' needs a variable to store the element in", a.loc);
           {
             const source = this.calleeBinding(val, scope)?.source;
-            lines.push(`$$.ref(${v}, ($$v) => { ${this.assignTarget(val, scope, a.loc)} = $$v; }${source ? ", " + source : ""});`);
+            const target = this.assignTarget(val, scope, a.loc);
+            lines.push(`$$.ref(${v}, ($$v, $$old) => { if ($$v || ${target} === $$old) ${target} = $$v; }${source ? ", " + source : ""});`);
           }
           continue;
         case "hide":

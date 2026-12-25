@@ -174,7 +174,7 @@ Inside a `Form`, every field, select and toggle takes its own row with even spac
 | `Tabs` | `tabs` (labels), `bind selected` (index), `label` (name for screen readers); slot: one element per tab, in order. Arrow keys, Home and End |
 | `Accordion` | `title`, `open`; built on `<details>`, works without JavaScript |
 | `Popover` | `label`, `variant`, `align` (`start` `end`), `title`; the content gets `close`: `Popover(label: "Filter") with close { ... }` |
-| `CommandMenu` | `bind open`, `items` (`{ label, group, hint, keywords, href, action }`), `placeholder`, `shortcut` (the letter for Ctrl or Cmd, `"k"`; `""` for none), `empty` |
+| `CommandMenu` | `bind open`, `items` (`{ label, group, hint, keywords, href, action }`), `placeholder`, `shortcut` (the letter for Ctrl or Cmd, `"k"`; `""` for none), `empty`. Matching labels come before matching keywords; the first 100 results are shown |
 | `ask(message, options)` | function: asks a yes or no question and returns a promise of `true` or `false`. Options `title`, `confirm`, `cancel`, `tone` (`"danger"` puts the focus on Cancel). Needs one `Dialogs()` on the page |
 
 ### Ask before something happens

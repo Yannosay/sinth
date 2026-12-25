@@ -1,0 +1,19 @@
+import { expect, group, test } from "sinth:test"
+import { total } from "./price.sinth"
+
+const lines = [
+  { name: "Desk lamp", amount: 2, price: 39.9 }
+  { name: "Notebook", amount: 3, price: 4.5 }
+]
+
+group("total", () => {
+  test("adds the amounts", () => {
+    expect(total(lines)).toBe(93.3)
+  })
+  test("takes off the discount", () => {
+    expect(total(lines, 0.1)).toBe(83.97)
+  })
+  test("an empty order costs nothing", () => {
+    expect(total([])).toBe(0)
+  })
+})

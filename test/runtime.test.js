@@ -12,6 +12,23 @@ test("counter updates only the bound text node", async () => {
   assert.equal(app.$("#p"), p);
 });
 
+test("a constant in capitals can be indexed in markup", async () => {
+  const app = await run('const obj NAMES = { a: "one" }\nconst str[] LIST = ["x", "y"]\nvar str k = "a"\nMain { P(id: "a") { NAMES[k] }\n P(id: "b") { LIST[1].toUpperCase() } }');
+  assert.equal(app.text("#a"), "one");
+  assert.equal(app.text("#b"), "Y");
+});
+
+test("a ref follows the newest element of a replaced row and becomes null with the last one", async () => {
+  const app = await run('var num n = 0\nvar bool on = true\nvar obj el = null\nMain {\n  if on { for c in [n] key c { Span(ref: el) { "row " + c } } }\n  Button(id: "next", onClick: n += 1) { "next" }\n  Button(id: "off", onClick: on = false) { "off" }\n  P(id: "p") { el ? el.textContent : "none" }\n}');
+  app.$("#next").click();
+  app.$("#next").click();
+  await new Promise(done => setTimeout(done, 20));
+  assert.equal(app.text("#p"), "row 2");
+  app.$("#off").click();
+  await new Promise(done => setTimeout(done, 20));
+  assert.equal(app.text("#p"), "none");
+});
+
 test("sinth.navigate behaves like a click on a link", async () => {
   const app = await run('Main {\n  Button(id: "a", onClick: sinth.navigate("/orders?page=2")) { "a" }\n  Button(id: "b", onClick: sinth.navigate("/login", { replace: true })) { "b" }\n  Button(id: "c", onClick: sinth.navigate("java\\nscript:alert(1)")) { "c" }\n}');
   const seen = [];

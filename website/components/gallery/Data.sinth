@@ -1,0 +1,53 @@
+import { Avatar, Inline, Pagination, Stat, Steps, Table, Timeline, VirtualList } from "sinth:ui"
+
+component TableExample() {
+  Table(sortable: true, caption: "Orders of this week", columns: [
+    { key: "customer", label: "Customer" }
+    { key: "city", label: "City" }
+    { key: "total", label: "Total", align: "end", format: (value) => value + " €" }
+  ], rows: [
+    { customer: "Ada", city: "London", total: 249 }
+    { customer: "Grace", city: "New York", total: 89 }
+    { customer: "Margaret", city: "Boston", total: 412 }
+  ])
+}
+
+component PaginationExample() {
+  var num page = 3
+
+  Pagination(page: page, total: 9)
+}
+
+component VirtualListExample() {
+  const obj[] people = range(1, 100001).map((n) => ({ id: n, name: "Person " + n }))
+
+  VirtualList(items: people, rowHeight: 44, height: "11rem", label: "100,000 people") with item {
+    item.name
+  }
+}
+
+component StatExample() {
+  Inline(gap: "2.5rem") {
+    Stat(label: "Orders", value: 128, change: "+12 %", trend: "up", hint: "since last week")
+    Stat(label: "Returns", value: 3, change: "-2", trend: "down")
+  }
+}
+
+component StepsExample() {
+  Steps(current: 1, steps: ["Address", "Payment", "Confirmation"])
+}
+
+component TimelineExample() {
+  Timeline(items: [
+    { title: "Order placed", time: "Monday, 9:14" }
+    { title: "Packed", time: "Monday, 13:40" }
+    { title: "Delivered", time: "Tuesday, 11:05", tone: "success" }
+  ])
+}
+
+component AvatarExample() {
+  Inline {
+    Avatar(name: "Ada Lovelace")
+    Avatar(name: "Grace Hopper", size: "3.5rem")
+  }
+}

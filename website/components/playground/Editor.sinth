@@ -1,0 +1,20 @@
+import { createEditor } from "../../lib/editor.ts"
+
+component Editor(bind code, str language = "sinth", bool readonly = false, str label = "Code") {
+  var obj host = null
+  var obj? editor
+
+  onMount {
+    editor = createEditor(host, { code: code, language: language, readonly: readonly, label: label, changed: (text) => { code = text } })
+    return () => editor.destroy()
+  }
+  watch code { editor?.setCode(code) }
+  watch readonly { editor?.setReadonly(readonly) }
+
+  Div(ref: host, class: "editor")
+
+  style {
+    .editor { height: "100%"; minHeight: "0"; overflow: "hidden" }
+    .editor .cm-editor { height: "100%" }
+  }
+}

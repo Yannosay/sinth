@@ -1,0 +1,6 @@
+type Line { str name  num amount  num price }
+
+function total(Line[] lines, num discount = 0) -> num {
+  const sum = lines.reduce((sum, line) => sum + line.amount * line.price, 0)
+  return Math.round(sum * (1 - discount) * 100) / 100
+}

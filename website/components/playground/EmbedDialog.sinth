@@ -1,0 +1,64 @@
+import { Checkbox, Field, Modal, NumberField, Segmented, Select } from "sinth:ui"
+import { CopyButton } from "../Copy.sinth"
+import { changedEmbedOptions, EMBED_DEFAULTS, parseEmbedOptions } from "../../lib/embed.ts"
+import { encodeCode } from "../../lib/share.ts"
+
+const str ACCENT = "#c58bff"
+
+function escaped(str text) -> str {
+  return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
+}
+
+component EmbedDialog(bind open, str code) {
+  var obj options = { ...EMBED_DEFAULTS, tabs: EMBED_DEFAULTS.tabs.join(",") }
+  var str accent = ACCENT
+  var num height = 420
+  var str kind = "element"
+  var str encoded = ""
+
+  computed any[] changed = changedEmbedOptions(parseEmbedOptions({ ...options, accent: accent == ACCENT ? "" : accent }))
+  computed str url = location.origin + "/embed" + (changed.length ? "?" + new URLSearchParams(changed) : "") + "#code=" + encoded
+  computed str snippet = kind == "iframe" ? frameSnippet() : elementSnippet()
+
+  function frameSnippet() -> str {
+    return f"<iframe src=\"{escaped(url)}\" title=\"Sinth example\" loading=\"lazy\" style=\"width: 100%; height: {height}px; border: 0; border-radius: 10px\"></iframe>"
+  }
+
+  function elementSnippet() -> str {
+    const attributes = [...changed, ["height", height]].map(([name, value]) => " " + name + "=\"" + escaped(String(value)) + "\"").join("")
+    const loader = "<script async src=\"" + location.origin + "/embed.js\"></" + "script>\n<sinth-embed" + attributes
+    if /<\/script|<!--/i.test(code) { return loader + " code=\"" + escaped(code) + "\"></sinth-embed>" }
+    return loader + ">\n<script type=\"text/sinth\">\n" + code.trimEnd() + "\n</" + "script>\n</sinth-embed>"
+  }
+
+  onMount { encoded = await encodeCode(code) }
+
+  Modal(open: open, title: "Put this on your website", width: "60rem") {
+    Div(class: "options") {
+      Select(label: "Show", value: options.view, options: [{ value: "split", label: "Code and result" }, { value: "preview", label: "Only the result" }, { value: "code", label: "Only the code" }])
+      Select(label: "Colors", value: options.theme, options: [{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }, { value: "auto", label: "Like the visitor's system" }])
+      Select(label: "Look of sinth:ui", value: options.look, options: [{ value: "plain", label: "Plain" }, { value: "facet", label: "Facet" }, { value: "clear", label: "Clear" }, { value: "frosted", label: "Frosted" }])
+      Field(label: "Accent color", type: "color", value: accent)
+      Field(label: "File name", value: options.title)
+      NumberField(label: "Height in pixels", value: height, min: 160, max: 2000, step: 20)
+      Checkbox(label: "Read only", checked: options.readonly)
+      Checkbox(label: "Show the top bar", checked: options.bar)
+    }
+    if encoded {
+      for address in [url] key address { IFrame(src: address, title: "Preview of the embed") }
+    }
+    Segmented(label: "Kind of snippet", value: kind, options: [{ value: "element", label: "HTML element" }, { value: "iframe", label: "Only an iframe" }])
+    Pre(tabindex: 0, role: "region", ariaLabel: "Snippet") { Code { snippet } }
+    Div(class: "foot") {
+      CopyButton(text: snippet, label: "Copy the snippet")
+      Link(href: "/docs/tooling/embedding", target: "_blank") { "All options and events" }
+    }
+  }
+
+  style {
+    .options { display: "grid"; gridTemplateColumns: "repeat(auto-fill, minmax(min(13rem, 100%), 1fr))"; alignItems: "end"; gap: "1rem 1.25rem"; marginBottom: "1.25rem" }
+    iframe { display: "block"; width: "100%"; height: "17rem"; marginBottom: "1.25rem"; background: "var(--code-bg)"; border: "1px solid var(--line)"; borderRadius: "10px" }
+    pre { maxHeight: "14rem"; margin: "1rem 0"; padding: "0.9rem 1rem"; overflow: "auto"; font: "0.84rem/1.6 var(--font-mono)"; whiteSpace: "pre-wrap"; overflowWrap: "anywhere"; background: "var(--code-bg)"; borderRadius: "9px"; &:focus-visible { outline: "2px solid var(--accent)"; outlineOffset: "2px" } }
+    .foot { display: "flex"; flexWrap: "wrap"; alignItems: "center"; gap: "0.8rem 1.4rem"; & a { color: "var(--accent-soft)" } }
+  }
+}

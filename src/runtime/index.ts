@@ -726,9 +726,9 @@ export const model: Binding = (node, get, set, numeric, deps) => {
   (type === "checkbox" || type === "radio" ? checked : node.tagName === "SELECT" ? picked : typed)(node, get, set, numeric, deps);
 };
 
-export function ref(node: Element, set: (el: Element | null) => void, source?: Source): void {
+export function ref(node: Element, set: (el: Element | null, old: Element) => void, source?: Source): void {
   const apply = (el: Element | null): void => {
-    set(el);
+    set(el, node);
     if (source) mark(source);
     else everything = true;
   };

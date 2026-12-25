@@ -8,7 +8,7 @@ import { CodegenOptions, compileModule, collectExports, ModuleExports, ModuleOut
 import { Diagnostic, Loc, SinthError, suggest } from "../compiler/diagnostics";
 import { dataConstants, isPlainData, sharesObjects, usesBrowser } from "../compiler/page-data";
 import { evaluatePaths, prerenderPage, PrerenderHost } from "../compiler/prerender";
-import { MetaValue } from "../compiler/html";
+import { metaError, MetaValue } from "../compiler/html";
 import { parseSinth } from "../compiler/parser";
 import { ScssCompiler } from "../compiler/style";
 import { GENERATED_FILE, runBuildModule } from "./build-module";
@@ -637,7 +637,7 @@ export class Project {
       warnings.push(...pre.accessibility);
       const inst: PageInstance = { page: params ? fillRoute(page, params) : page, prerendered: pre.html, meta: pre.meta, params };
       for (const m of inst.meta) {
-        if (!m.known && !server) throw new SinthError("E0700", `Metadata '${m.key}' must be computable at build time`, m.loc, "Use literals, imported JSON, constants and route params. Values that need the browser (fetch, localStorage, user input) can't go in the page head");
+        if (!m.known && !server) throw metaError(m);
       }
       instances.push(inst);
       constants.push(pre.constants);

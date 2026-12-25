@@ -360,6 +360,33 @@ export function mentions(e: Expr, kind: Expr["k"]): boolean {
   return !eachExpr(e, x => x.k !== kind);
 }
 
+/** The names an expression takes from outside, without the parameters of its own functions. */
+export function freeNames(value: unknown): string[] {
+  const bound = new Set<string>();
+  const names = new Set<string>();
+  eachExpr(value, e => {
+    if (e.k === "id") names.add(e.name);
+    if (e.k === "arrow") for (const p of e.params) bound.add(p.name);
+    if ((e as unknown as Stmt).k === "var") bound.add((e as unknown as Extract<Stmt, { k: "var" }>).decl.name);
+    return true;
+  });
+  return [...names].filter(name => !bound.has(name));
+}
+
+/** Whether running `value` reads `name` at once, not later in a function it creates. */
+export function readsNow(value: unknown, name: string): boolean {
+  if (Array.isArray(value)) return value.some(item => readsNow(item, name));
+  if (!value || typeof value !== "object") return false;
+  const node = value as Expr;
+  if (node.k === "id") return node.name === name;
+  if (node.k === "arrow") return false;
+  if (node.k === "call") {
+    const callback = callbackOf(node);
+    if (callback?.k === "arrow" && !runsLater(callback) && !callback.params.some(p => p.name === name) && readsNow(callback.body, name)) return true;
+  }
+  return Object.entries(node).some(([key, item]) => key !== "loc" && readsNow(item, name));
+}
+
 export function keepsArguments(f: FunctionDecl): boolean {
   const { owned } = localFacts(f.params, f.body);
   const isOwned = (e: Expr): boolean => (e.k === "id" && owned.has(e.name)) || isFresh(e);

@@ -1065,12 +1065,30 @@ component Popover(str label, str variant = "secondary", str align = "start", str
   }
 }
 
+private function rankCommands(obj[] items, str query) -> obj[] {
+  if not query { return items.slice(0, 100) }
+  const words = query.split(/\s+/)
+  const best = new Map()
+  const rows = []
+  for item in items {
+    if words.every((word) => plainText([item.label, item.group, item.hint, item.keywords].filter(Boolean).join(" ")).includes(word)) {
+      const label = plainText(item.label)
+      const num rank = label == query ? 0 : label.startsWith(query) ? 1 : words.every((word) => label.includes(word)) ? 2 : 3
+      const group = item.group ?? ""
+      best.set(group, Math.min(rank, best.get(group) ?? 3))
+      rows.push({ item: item, group: group, rank: rank })
+    }
+  }
+  const groups = [...best.keys()]
+  return rows.sort((a, b) => best.get(a.group) - best.get(b.group) or groups.indexOf(a.group) - groups.indexOf(b.group) or a.rank - b.rank).slice(0, 100).map((row) => row.item)
+}
+
 component CommandMenu(bind open, obj[] items, str placeholder = "Search", str shortcut = "k", str empty = "Nothing found") {
   const str id = uiId("command")
   var str query = ""
   var num active = 0
   var obj root = null
-  computed obj[] found = items.filter((item) => plainText(query).split(/\s+/).every((word) => plainText([item.label, item.group, item.hint, item.keywords].filter(Boolean).join(" ")).includes(word)))
+  computed obj[] found = rankCommands(items, plainText(query).trim())
 
   watch open {
     query = ""

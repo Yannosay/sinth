@@ -1,0 +1,48 @@
+import "../styles/main.scss"
+import { Playground } from "../components/playground/Playground.sinth"
+import { parseEmbedOptions } from "../lib/embed.ts"
+import { EXAMPLES } from "../lib/examples.ts"
+import { codeFromHash } from "../lib/share.ts"
+
+title = "Sinth example"
+robots = "noindex"
+fav = "/favicon.png"
+
+var obj options = parseEmbedOptions({})
+var str code = ""
+var str known = ""
+var bool ready = false
+
+computed obj colors = options.accent ? { "--accent": options.accent, "--accent-dim": f"color-mix(in srgb, {options.accent} 14%, transparent)" } : {}
+
+function send(str type, obj data = {}) {
+  if window.parent != window { window.parent.postMessage({ source: "sinth-embed", type: type, ...data }, "*") }
+}
+
+function receive(event) {
+  if window.parent == window or event.source != window.parent or event.data?.type != "sinth-embed" { return }
+  const next = event.data
+  if next.options and typeof next.options == "object" { options = parseEmbedOptions(next.options) }
+  if typeof next.code == "string" { known = next.code; code = next.code }
+  ready = true
+}
+
+onMount {
+  options = parseEmbedOptions(Object.fromEntries(new URLSearchParams(location.search)))
+  window.addEventListener("message", receive)
+  if location.hash != "#host" {
+    known = (await codeFromHash(location.hash)) ?? EXAMPLES[0].code
+    code = known
+    ready = true
+  }
+  send("ready")
+}
+onDestroy { window.removeEventListener("message", receive) }
+
+watch code {
+  if ready and code != known { known = code; send("change", { code: code }) }
+}
+
+Main(class: "embed-page", dataTheme: options.theme, style: { "--editor-size": options.size + "px", ...colors }) {
+  if ready { Playground(code: code, compact: true, options: options, onStatus: (ok, error) => send("compile", { ok: ok, error: error })) }
+}

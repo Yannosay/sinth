@@ -1,0 +1,5 @@
+[
+  { "id": 1042, "customer": "Ada", "lines": [{ "name": "Desk lamp", "amount": 1, "price": 39.9 }] },
+  { "id": 1041, "customer": "Grace", "lines": [{ "name": "Notebook", "amount": 12, "price": 4.5 }, { "name": "Backpack", "amount": 1, "price": 89 }] },
+  { "id": 1040, "customer": "Margaret", "lines": [{ "name": "Plant pot", "amount": 2, "price": 18.25 }] }
+]

@@ -1,0 +1,8 @@
+title = "Shop"
+
+var int count = 0
+
+Main {
+  Heading(level: 1) { "Shop" }
+  Button(onClick: count += 1) { "In the basket: " + count }
+}

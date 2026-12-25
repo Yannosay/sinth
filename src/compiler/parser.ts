@@ -30,6 +30,11 @@ const RESERVED: ReadonlySet<string> = new Set([
 
 const ASSIGN_OPS: ReadonlySet<string> = new Set(["=", "+=", "-=", "*=", "/=", "%=", "**=", "??=", "&&=", "||="]);
 
+interface DestructuringPattern {
+  array: boolean;
+  items: { name: string; key?: string; index?: number; defaultValue?: Expr; rest: boolean; loc: Loc }[];
+}
+
 type BodyOwner = {
   vars: VarDecl[];
   functions: FunctionDecl[];
@@ -273,7 +278,7 @@ export class Parser {
       owner.lifecycle.push({ kind: t.value === "onMount" ? "mount" : "destroy", body: this.parseStmtBlock(), loc: t.loc });
       return true;
     }
-    if (t.value === "watch" && !this.peek(1).newlineBefore && (this.peek(1).kind !== "punct" || this.isPunct("(", 1))) {
+    if (t.value === "watch" && !this.peek(1).newlineBefore && (this.peek(1).kind !== "punct" || this.isPunct("(", 1) || this.isPunct("[", 1) && this.peek(1).start > t.end)) {
       return this.parseWatch(owner);
     }
     const named = this.peek(1).kind === "ident" && !this.peek(1).newlineBefore;
@@ -551,26 +556,29 @@ export class Parser {
       decls.push({ kind: "const", name: tmp, init, persist: false, loc: start.loc });
       source = { k: "id", name: tmp, loc: start.loc };
     }
-    for (const p of pattern.items) {
+    return [...decls, ...this.partsOf(pattern, source, kind)];
+  }
+
+  private partsOf(pattern: DestructuringPattern, source: Expr, kind: "var" | "const"): VarDecl[] {
+    return pattern.items.map(p => {
       let value: Expr = p.rest
         ? { k: "call", callee: { k: "member", object: source, prop: "slice", optional: false, loc: p.loc }, args: [{ value: { k: "lit", value: p.index ?? 0, loc: p.loc }, spread: false, loc: p.loc }], optional: false, memo: false, loc: p.loc }
         : pattern.array
           ? { k: "index", object: source, index: { k: "lit", value: p.index ?? 0, loc: p.loc }, optional: true, loc: p.loc }
           : { k: "member", object: source, prop: p.key ?? p.name, optional: true, loc: p.loc };
       if (p.defaultValue) value = { k: "binary", op: "??", left: value, right: p.defaultValue, loc: p.loc };
-      decls.push({ kind, name: p.name, init: value, persist: false, loc: p.loc });
-    }
-    return decls;
+      return { kind, name: p.name, init: value, persist: false, loc: p.loc };
+    });
   }
 
   private tempCount = 0;
 
   /** { a, b: renamed, c = 1 } or [first, , third, ...rest] */
-  private parseDestructuringPattern(): { array: boolean; items: { name: string; key?: string; index?: number; defaultValue?: Expr; rest: boolean; loc: Loc }[] } {
+  private parseDestructuringPattern(): DestructuringPattern {
     const open = this.next();
     const array = open.value === "[";
     const close = array ? "]" : "}";
-    const items: { name: string; key?: string; index?: number; defaultValue?: Expr; rest: boolean; loc: Loc }[] = [];
+    const items: DestructuringPattern["items"] = [];
     let index = 0;
     while (!this.isPunct(close) && this.tok.kind !== "eof") {
       if (array && this.isPunct(",")) {
@@ -771,7 +779,18 @@ export class Parser {
     if (t.value.startsWith("$$")) this.fail(`Names starting with '$$' are reserved for the Sinth runtime`, t, undefined, "E0102");
   }
 
-  private parseParams(): Param[] {
+  /** `{ id, name }` or `[first, second]` as a parameter. */
+  private parsePatternParam(parts: Stmt[], type?: TypeRef): Param {
+    const { loc } = this.tok;
+    const name = `destructured${++this.tempCount}`;
+    const names = this.partsOf(this.parseDestructuringPattern(), { k: "id", name, loc }, "var");
+    parts.push(...names.map(decl => ({ k: "var" as const, decl, loc: decl.loc })));
+    if (!type && this.eat(":")) type = this.parseTypeRef();
+    const defaultValue = this.eat("=") ? this.parseExpr() : undefined;
+    return { name, type, defaultValue, optional: !!defaultValue, rest: false, loc };
+  }
+
+  private parseParams(parts?: Stmt[]): Param[] {
     const params: Param[] = [];
     if (!this.eat("(")) return params;
     while (!this.isPunct(")")) {
@@ -780,8 +799,14 @@ export class Parser {
       const bindable = this.isIdent("bind") && this.peek(1).kind === "ident" && !this.isPunct(":", 1);
       if (bindable) this.next();
       let type: TypeRef | undefined;
-      if (this.startsType()) type = this.parseTypeRef();
+      if (this.startsType() || this.tok.kind === "ident" && this.isPunct("{", 1)) type = this.parseTypeRef();
       else this.rejectForeignType();
+      if (!rest && !bindable && (this.isPunct("{") || this.isPunct("["))) {
+        if (!parts) this.fail("A component takes its values by name", start, "List them one by one: component Card(str title, num price)");
+        params.push(this.parsePatternParam(parts, type));
+        if (!this.eat(",")) break;
+        continue;
+      }
       const nameTok = this.expectIdent("a parameter name");
       this.checkName(nameTok);
       let optional = false;
@@ -811,7 +836,8 @@ export class Parser {
     if (/^[A-Z]/.test(nameTok.value)) {
       this.fail(`Function '${nameTok.value}' must start with a lowercase letter`, nameTok, "Use 'component' for reusable UI with a capitalized name");
     }
-    const params = this.parseParams();
+    const parts: Stmt[] = [];
+    const params = this.parseParams(parts);
     let returnType: TypeRef | undefined;
     if (this.eat("->") || this.eat(":")) returnType = this.parseTypeRef();
     const fn: FunctionDecl = { name: nameTok.value, params, returnType, body: [], async: isAsync, loc: start.loc };
@@ -822,9 +848,9 @@ export class Parser {
       fn.end = this.expect("}", "to close the function body").loc;
       const misplaced = owner.provides[0] ?? owner.injects[0];
       if (misplaced) throw new SinthError("E0205", "'provide' and 'inject' belong to a page or component, not to a function", misplaced.loc);
-      fn.body = owner.vars.map(decl => ({ k: "var", decl, loc: decl.loc }));
+      fn.body = [...parts, ...owner.vars.map(decl => ({ k: "var" as const, decl, loc: decl.loc }))];
     } else {
-      fn.body = this.parseStmtBlock();
+      fn.body = [...parts, ...this.parseStmtBlock()];
       fn.end = this.tokens[this.pos - 1].loc;
     }
     return fn;
@@ -947,7 +973,7 @@ export class Parser {
       return after.kind === "ident" && /^[A-Z]/.test(after.value);
     }
     if (CAPITALIZED_JS_CALLABLES.has(t.value) && this.isPunct("(", 1)) return false;
-    return true;
+    return !(this.isPunct("[", 1) && this.peek(1).start === t.end);
   }
 
   private parseNode(owner: BodyOwner): Node[] {
@@ -1484,14 +1510,18 @@ export class Parser {
     const isArrow = after.kind === "punct" && (after.value === "=>" || (after.value === "->" && this.peek(i + 2).kind === "ident" && (TYPE_NAMES.has(this.peek(i + 2).value) || /^[A-Z]/.test(this.peek(i + 2).value))));
     if (!isArrow) return undefined;
     if (isAsync) this.next();
-    const params = this.parseParams();
+    const parts: Stmt[] = [];
+    const params = this.parseParams(parts);
+    const arrow = (body: Expr | Stmt[]): Expr => {
+      const block = Array.isArray(body) ? body : [{ k: "return" as const, value: body, loc: body.loc }];
+      return { k: "arrow", params, body: parts.length ? [...parts, ...block] : body, async: isAsync, loc: start.loc };
+    };
     if (this.eat("->")) {
       this.parseTypeRef();
-      if (this.eat("=>")) return { k: "arrow", params, body: this.parseArrowBody(), async: isAsync, loc: start.loc };
-      return { k: "arrow", params, body: this.parseStmtBlock(), async: isAsync, loc: start.loc };
+      return arrow(this.eat("=>") ? this.parseArrowBody() : this.parseStmtBlock());
     }
     this.expect("=>");
-    return { k: "arrow", params, body: this.parseArrowBody(), async: isAsync, loc: start.loc };
+    return arrow(this.parseArrowBody());
   }
 
   private parseArrowBody(): Expr | Stmt[] {

@@ -12,6 +12,7 @@ import { ERRORS_PATH } from "../server/browser-errors";
 import { headersFile, readsHeadersFile, securityHeaders, writePlatformOutput } from "../deploy/platforms";
 import { headerRulesFile, isPattern, redirectPage, redirectsFile } from "../deploy/redirects";
 import { staticDirPath } from "./config";
+import { sinthFiles } from "./files";
 import { CompiledPage, fontHref, PageInfo, Project, ERRORS_RUNTIME_PATH, PACKAGE_ROOT, PROGRAM_OPTIONS, ROUTER_PATH, TEST_FILE, RUNTIME_PATH, UI_LIBRARY_PATH } from "./project";
 import { checkAddress } from "./remote";
 import { BuildReport, enforcePolicy, externalHosts, gzipSize, sha256, shippedPackages } from "./report";
@@ -173,21 +174,11 @@ export function sinthPlugin(project: Project, entries: Map<string, string>, inje
 }
 
 function findCustomElementFiles(project: Project): string[] {
-  const out: string[] = [];
-  const skip = new Set(["node_modules", ".git", ".sinth", ".wrangler"]);
-  const walk = (dir: string): void => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (!skip.has(e.name) && full !== project.config.outDir) walk(full);
-      } else if (e.name.endsWith(".sinth") && !TEST_FILE.test(e.name)) {
-        const src = fs.readFileSync(full, "utf-8");
-        if (/\bcustom(-element)?\s+[A-Za-z]/.test(src) || /\bcomponent\s+[A-Z]\w*\s*(\([^)]*\))?\s*as\s*</.test(src)) out.push(full);
-      }
-    }
-  };
-  walk(project.root);
-  return out;
+  return sinthFiles(project.root, project.config.outDir).filter(file => {
+    if (TEST_FILE.test(file)) return false;
+    const src = fs.readFileSync(file, "utf-8");
+    return /\bcustom(-element)?\s+[A-Za-z]/.test(src) || /\bcomponent\s+[A-Z]\w*\s*(\([^)]*\))?\s*as\s*</.test(src);
+  });
 }
 
 /**
@@ -671,30 +662,21 @@ function checkProgram(project: Project, file: string): Diagnostic[] {
 
 export function findFetches(project: Project): Map<string, Loc> {
   const found = new Map<string, Loc>();
-  const walk = (dir: string): void => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (e.name !== "node_modules" && !e.name.startsWith(".") && full !== project.config.outDir) walk(full);
-        continue;
-      }
-      if (!e.name.endsWith(".sinth")) continue;
-      const source = fs.readFileSync(full, "utf-8");
-      if (!/\bimport\s+fetch\b/.test(source)) continue;
-      let file: SinthFile;
-      try {
-        file = parseSinth(source, full);
-      } catch {
-        file = parseProgram(source, full);
-      }
-      for (const d of file.imports) {
-        if (!d.fetched) continue;
-        checkAddress(d.source, d.loc);
-        if (!found.has(d.source)) found.set(d.source, d.loc);
-      }
+  for (const full of sinthFiles(project.root, project.config.outDir)) {
+    const source = fs.readFileSync(full, "utf-8");
+    if (!/\bimport\s+fetch\b/.test(source)) continue;
+    let file: SinthFile;
+    try {
+      file = parseSinth(source, full);
+    } catch {
+      file = parseProgram(source, full);
     }
-  };
-  walk(project.root);
+    for (const d of file.imports) {
+      if (!d.fetched) continue;
+      checkAddress(d.source, d.loc);
+      if (!found.has(d.source)) found.set(d.source, d.loc);
+    }
+  }
   return found;
 }
 
@@ -745,19 +727,11 @@ function checkEverything(project: Project): { pages: PageInfo[]; warnings: Diagn
       else throw err;
     }
   }
-  const skip = new Set(["node_modules", ".git", ".sinth", ".wrangler"]);
-  const walk = (dir: string): void => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (!skip.has(e.name) && full !== project.config.outDir) walk(full);
-      } else if (e.name.endsWith(".sinth") && !pageFiles.has(full)) {
-        const result = checkModule(project, full);
-        warnings.push(...result.warnings);
-        if (result.error && !errors.some(x => x.message === result.error?.message && x.loc?.file === result.error.loc?.file)) errors.push(result.error);
-      }
-    }
-  };
-  walk(project.root);
+  for (const file of sinthFiles(project.root, project.config.outDir)) {
+    if (pageFiles.has(file)) continue;
+    const result = checkModule(project, file);
+    warnings.push(...result.warnings);
+    if (result.error && !errors.some(x => x.message === result.error?.message && x.loc?.file === result.error.loc?.file)) errors.push(result.error);
+  }
   return { pages, warnings: dedupeWarnings(warnings), errors };
 }

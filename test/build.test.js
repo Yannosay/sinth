@@ -217,6 +217,12 @@ test("dynamic route errors are reported clearly", async () => {
   await assert.rejects(build({ "pages/x.sinth": 'paths = ["a"]\nMain { "x" }\n' }), e => e.code === "E0713");
   await assert.rejects(build({ "pages/[a-b].sinth": 'paths = ["a"]\nMain { "x" }\n' }), e => e.code === "E0714");
   await assert.rejects(build({ "pages/index.sinth": 'title = localStorage.getItem("t")\nMain { "x" }\n' }), e => e.code === "E0700");
+  const reason = async head => (await build({ "pages/index.sinth": `${head}\nMain { "x" }\n` }).then(() => ({ diagnostic: {} }), e => e)).diagnostic;
+  const own = await reason('descr = "a"\njsonLd = { description: descr }');
+  assert.equal(own.message, "Metadata 'jsonLd' uses 'descr', which does not exist here");
+  assert.match(own.hint, /metadata, not a variable/);
+  assert.equal((await reason('var str t = localStorage.getItem("a")\ntitle = t')).message, "Metadata 'title' uses 't', which has no value while the page is built");
+  assert.equal((await reason('title = [1].map((n) => { const m = n\n return m }).join()')).message, undefined);
 });
 
 test("metadata can be computed from constants", async () => {
