@@ -23,12 +23,12 @@ async function readInput(): Promise<string> {
   return Buffer.concat(parts).toString("utf-8");
 }
 
-function filesToFormat(args: ParsedArgs): string[] {
+function filesToFormat(args: ParsedArgs, cwd: string): string[] {
   const root = projectRoot(args);
-  setDisplayRoot(process.cwd());
+  setDisplayRoot(cwd);
   if (!args.positionals.length) return sinthFiles(root, loadConfig(root, "development").config.outDir);
   return [...new Set(args.positionals.flatMap(name => {
-    const full = path.resolve(name);
+    const full = path.resolve(cwd, name);
     if (!fs.existsSync(full)) throw new SinthError("E1210", `File not found: ${name}`);
     return fs.statSync(full).isDirectory() ? sinthFiles(realRoot(full)) : [full];
   }))];
@@ -40,7 +40,8 @@ async function formatCommand(args: ParsedArgs): Promise<number> {
     return 0;
   }
   const started = Date.now();
-  const files = filesToFormat(args);
+  const cwd = realRoot(process.cwd());
+  const files = filesToFormat(args, cwd);
   const changed: string[] = [];
   let failed = 0;
   for (const file of files) {
@@ -48,7 +49,7 @@ async function formatCommand(args: ParsedArgs): Promise<number> {
     try {
       const after = format(before, file);
       if (after === before) continue;
-      changed.push(path.relative(process.cwd(), file));
+      changed.push(path.relative(cwd, file));
       if (!args.flags.check) fs.writeFileSync(file, after);
     } catch (err) {
       if (!(err instanceof SinthError)) throw err;
