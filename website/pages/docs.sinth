@@ -1,6 +1,6 @@
-import { DocsLayout } from "../../components/docs/DocsLayout.sinth"
-import { PageIntro } from "../../components/PageIntro.sinth"
-import sections from "../../content/navigation.ts?build"
+import { DocsLayout } from "../components/docs/DocsLayout.sinth"
+import { PageIntro } from "../components/PageIntro.sinth"
+import sections from "../content/navigation.ts?build"
 
 title = "Sinth documentation"
 descr = "Learn Sinth: the tutorial, the language, components and sinth:ui, server routes, building, hosting and running it in a company."
