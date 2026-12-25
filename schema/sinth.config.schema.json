@@ -8,6 +8,7 @@
     "options": {
       "type": "object",
       "properties": {
+        "edition": { "enum": [5, 6], "default": 5, "description": "The Sinth version whose defaults the project uses. New projects get 6. It only changes when you change it" },
         "platform": { "enum": ["cloudflare", "cloudflare-workers", "vercel", "netlify", "github-pages", "node", "static"], "description": "Where the site is hosted: decides the host-specific build output and how sinth deploy uploads", "default": "cloudflare" },
         "srcDir": { "type": "string", "description": "Folder holding pages, components, libraries and assets. Defaults to app/ when that folder exists and the root has no pages/ folder or .sinth files, otherwise the project root" },
         "outDir": { "type": "string", "description": "Build output folder", "default": "dist" },
@@ -22,9 +23,9 @@
         "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 3000 },
         "host": { "type": "string", "default": "127.0.0.1" },
         "previewPort": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 4000 },
-        "target": { "type": "array", "items": { "type": "string" }, "description": "esbuild targets" },
+        "target": { "type": "array", "items": { "type": "string" }, "default": ["es2021", "chrome91", "firefox90", "safari15", "edge91"], "description": "Oldest browsers the output is made for, as esbuild targets" },
         "router": { "type": "boolean", "default": true, "description": "Navigate between pages without full reloads" },
-        "pageTransition": { "enum": ["none", "move", "blur", "fade"], "default": "none", "description": "How the content of a page changes when a visitor follows a link: move is a short move, ease and blur. Needs the router" },
+        "pageTransition": { "enum": ["none", "move", "blur", "fade"], "description": "How the content of a page changes when a visitor follows a link: move is a short move, ease and blur. The default is move in edition 6 and none in edition 5. Needs the router" },
         "security": {
           "type": "object",
           "additionalProperties": false,
@@ -123,7 +124,7 @@
   "allOf": [{ "$ref": "#/definitions/options" }],
   "properties": {
     "$schema": { "type": "string" },
-    "platform": {}, "srcDir": {}, "outDir": {}, "pagesDir": {}, "publicDir": {}, "staticDirs": {}, "libraryPaths": {}, "site": {}, "base": {},
+    "edition": {}, "platform": {}, "srcDir": {}, "outDir": {}, "pagesDir": {}, "publicDir": {}, "staticDirs": {}, "libraryPaths": {}, "site": {}, "base": {},
     "minify": {}, "sourcemap": {}, "port": {}, "host": {}, "previewPort": {}, "target": {}, "router": {}, "pageTransition": {}, "security": {},
     "redirects": {}, "headers": {}, "allowedHosts": {}, "server": {}, "budgets": {}, "accessibility": {}, "policy": {}, "errorReporting": {}, "ui": {},
     "cloudflare": {

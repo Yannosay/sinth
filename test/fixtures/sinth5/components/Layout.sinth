@@ -1,0 +1,17 @@
+import { count } from "../stores/cart.sinth"
+
+component Layout(str heading) {
+  Header {
+    Nav(ariaLabel: "Main") {
+      Link(href: "/") { "Shop" }
+      Link(href: "/forms") { "Forms" }
+      Link(href: "/blog/summer") { "Blog" }
+    }
+    Span(class: "count") { "Cart: " + count }
+  }
+  Main {
+    Heading(level: 1) { heading }
+    $slot
+  }
+  Footer { $slot(name: "footer") { "No footer" } }
+}

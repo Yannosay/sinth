@@ -1720,6 +1720,7 @@ class ModuleCompiler {
   }
 
   private unknownName(name: string, loc: Loc, scope: Scope): never {
+    if (name === "slot") this.fail("E0302", "Unknown name 'slot'", loc, "Inside a component, the content of the caller is $slot, and a named part of it $slot(name: \"footer\")");
     const s = suggest(name, scope.all()) ?? [...JS_GLOBALS].find(g => g.toLowerCase() === name.toLowerCase() || levenshtein(g, name) === 1);
     this.fail("E0302", `Unknown name '${name}'`, loc, s ? `Did you mean '${s}'?` : `Declare it with 'var', import it, or declare a browser global with 'extern ${name}'`);
   }

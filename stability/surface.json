@@ -1,0 +1,1504 @@
+{
+  "language": {
+    "elements": {
+      "A": "a",
+      "Abbr": "abbr",
+      "Address": "address",
+      "Animate": "animate",
+      "AnimateMotion": "animateMotion",
+      "AnimateTransform": "animateTransform",
+      "Area": "area",
+      "Article": "article",
+      "Aside": "aside",
+      "Audio": "audio",
+      "Bdi": "bdi",
+      "Bdo": "bdo",
+      "Blockquote": "blockquote",
+      "Bold": "b",
+      "Br": "br",
+      "Button": "button",
+      "Canvas": "canvas",
+      "Caption": "caption",
+      "CardGrid": "div",
+      "Checkbox": "input",
+      "Circle": "circle",
+      "Cite": "cite",
+      "ClipPath": "clipPath",
+      "Code": "code",
+      "Col": "col",
+      "Colgroup": "colgroup",
+      "Column": "div",
+      "Container": "div",
+      "Data": "data",
+      "Datalist": "datalist",
+      "Dd": "dd",
+      "Defs": "defs",
+      "Del": "del",
+      "Details": "details",
+      "Dfn": "dfn",
+      "Dialog": "dialog",
+      "Div": "div",
+      "Dl": "dl",
+      "Dt": "dt",
+      "Ellipse": "ellipse",
+      "Em": "em",
+      "Embed": "embed",
+      "Fieldset": "fieldset",
+      "Figcaption": "figcaption",
+      "Figure": "figure",
+      "Flex": "div",
+      "Footer": "footer",
+      "ForeignObject": "foreignObject",
+      "Form": "form",
+      "G": "g",
+      "Grid": "div",
+      "H1": "h1",
+      "H2": "h2",
+      "H3": "h3",
+      "H4": "h4",
+      "H5": "h5",
+      "H6": "h6",
+      "Header": "header",
+      "Heading": "h1",
+      "Hero": "section",
+      "Hgroup": "hgroup",
+      "Hr": "hr",
+      "IFrame": "iframe",
+      "Iframe": "iframe",
+      "Image": "img",
+      "Img": "img",
+      "Input": "input",
+      "Ins": "ins",
+      "Italic": "i",
+      "Kbd": "kbd",
+      "Label": "label",
+      "Lead": "p",
+      "Legend": "legend",
+      "Li": "li",
+      "Line": "line",
+      "LinearGradient": "linearGradient",
+      "Link": "a",
+      "List": "ul",
+      "ListItem": "li",
+      "Logo": "img",
+      "Main": "main",
+      "Map": "map",
+      "Mark": "mark",
+      "Marker": "marker",
+      "Mask": "mask",
+      "Menu": "menu",
+      "Meter": "meter",
+      "Nav": "nav",
+      "NavLink": "a",
+      "NoScript": "noscript",
+      "Object": "object",
+      "Ol": "ol",
+      "Optgroup": "optgroup",
+      "Option": "option",
+      "Output": "output",
+      "P": "p",
+      "Paragraph": "p",
+      "Path": "path",
+      "Pattern": "pattern",
+      "Picture": "picture",
+      "Polygon": "polygon",
+      "Polyline": "polyline",
+      "Pre": "pre",
+      "Progress": "progress",
+      "Quote": "q",
+      "RadialGradient": "radialGradient",
+      "Radio": "input",
+      "Rect": "rect",
+      "Row": "div",
+      "Rp": "rp",
+      "Rt": "rt",
+      "Ruby": "ruby",
+      "S": "s",
+      "Samp": "samp",
+      "Search": "search",
+      "Section": "section",
+      "Select": "select",
+      "Slot": "slot",
+      "Small": "small",
+      "Source": "source",
+      "Span": "span",
+      "Stack": "div",
+      "Stop": "stop",
+      "Strong": "strong",
+      "Sub": "sub",
+      "SubHeading": "p",
+      "SubmitButton": "button",
+      "Summary": "summary",
+      "Sup": "sup",
+      "Svg": "svg",
+      "Symbol": "symbol",
+      "TSpan": "tspan",
+      "Table": "table",
+      "Tbody": "tbody",
+      "Td": "td",
+      "Template": "template",
+      "Text": "text",
+      "TextArea": "textarea",
+      "TextPath": "textPath",
+      "Textarea": "textarea",
+      "Tfoot": "tfoot",
+      "Th": "th",
+      "Thead": "thead",
+      "Time": "time",
+      "Tr": "tr",
+      "Track": "track",
+      "Ul": "ul",
+      "Underline": "u",
+      "Use": "use",
+      "Var": "var",
+      "Video": "video",
+      "Wbr": "wbr",
+      "Fragment": "",
+      "Head": "",
+      "Html": "",
+      "Portal": "",
+      "RawHTML": ""
+    },
+    "keywords": [
+      "and",
+      "async",
+      "await",
+      "bind",
+      "break",
+      "catch",
+      "component",
+      "computed",
+      "const",
+      "continue",
+      "elif",
+      "else",
+      "extern",
+      "fetch",
+      "finally",
+      "for",
+      "from",
+      "function",
+      "if",
+      "import",
+      "in",
+      "inject",
+      "key",
+      "lazy",
+      "match",
+      "not",
+      "onDestroy",
+      "onMount",
+      "or",
+      "persist",
+      "provide",
+      "return",
+      "script",
+      "slot",
+      "style",
+      "then",
+      "throw",
+      "transition",
+      "try",
+      "type",
+      "var",
+      "watch",
+      "while",
+      "with"
+    ],
+    "types": [
+      "any",
+      "bool",
+      "fn",
+      "num",
+      "obj",
+      "str",
+      "ui",
+      "void"
+    ],
+    "metadata": [
+      "appleTouchIcon",
+      "author",
+      "base",
+      "bodyClass",
+      "canonical",
+      "colorScheme",
+      "descr",
+      "fav",
+      "htmlClass",
+      "jsonLd",
+      "keywords",
+      "lang",
+      "manifest",
+      "ogImage",
+      "ogUrl",
+      "paths",
+      "robots",
+      "themeColor",
+      "title",
+      "twitterSite",
+      "viewport"
+    ],
+    "attributes": [
+      "alt",
+      "ariaHidden",
+      "ariaLabel",
+      "autocomplete",
+      "bind",
+      "checked",
+      "class",
+      "delay",
+      "disabled",
+      "for",
+      "height",
+      "hide",
+      "href",
+      "html",
+      "id",
+      "key",
+      "level",
+      "loading",
+      "max",
+      "min",
+      "model",
+      "name",
+      "placeholder",
+      "readonly",
+      "ref",
+      "rel",
+      "required",
+      "role",
+      "show",
+      "src",
+      "step",
+      "style",
+      "tabIndex",
+      "target",
+      "title",
+      "type",
+      "value",
+      "width"
+    ],
+    "modifiers": [
+      "alt",
+      "capture",
+      "ctrl",
+      "delete",
+      "down",
+      "enter",
+      "esc",
+      "left",
+      "meta",
+      "once",
+      "passive",
+      "prevent",
+      "right",
+      "self",
+      "shift",
+      "space",
+      "stop",
+      "tab",
+      "up"
+    ]
+  },
+  "libraries": {
+    "sinth:ui": {
+      "components": {
+        "Accordion": {
+          "params": {
+            "title": "str required",
+            "open": "bool"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "Alert": {
+          "params": {
+            "tone": "str",
+            "title": "str?"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "Avatar": {
+          "params": {
+            "name": "str required",
+            "src": "str?",
+            "size": "str"
+          },
+          "slots": {}
+        },
+        "Badge": {
+          "params": {
+            "tone": "str"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "Breadcrumbs": {
+          "params": {
+            "items": "obj[] required"
+          },
+          "slots": {}
+        },
+        "Button": {
+          "params": {
+            "variant": "str",
+            "size": "str",
+            "href": "str?",
+            "disabled": "bool",
+            "type": "str",
+            "block": "bool",
+            "loading": "bool"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "Card": {
+          "params": {
+            "title": "str?",
+            "subtitle": "str?",
+            "interactive": "bool"
+          },
+          "slots": {
+            "default": [],
+            "footer": []
+          }
+        },
+        "Checkbox": {
+          "params": {
+            "label": "str required",
+            "checked": "any bind required",
+            "hint": "str?",
+            "disabled": "bool",
+            "required": "bool",
+            "name": "str?"
+          },
+          "slots": {}
+        },
+        "Columns": {
+          "params": {
+            "min": "str",
+            "gap": "str"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "Combobox": {
+          "params": {
+            "label": "str required",
+            "value": "any bind required",
+            "options": "any[] required",
+            "placeholder": "str",
+            "hint": "str?",
+            "error": "str?",
+            "required": "bool",
+            "disabled": "bool",
+            "name": "str?",
+            "empty": "str"
+          },
+          "slots": {}
+        },
+        "CommandMenu": {
+          "params": {
+            "open": "any bind required",
+            "items": "obj[] required",
+            "placeholder": "str",
+            "shortcut": "str",
+            "empty": "str"
+          },
+          "slots": {}
+        },
+        "Content": {
+          "params": {
+            "width": "str"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "DatePicker": {
+          "params": {
+            "label": "str required",
+            "value": "any bind required",
+            "min": "str?",
+            "max": "str?",
+            "placeholder": "str",
+            "hint": "str?",
+            "error": "str?",
+            "required": "bool",
+            "disabled": "bool",
+            "name": "str?",
+            "locale": "str?"
+          },
+          "slots": {}
+        },
+        "Dialogs": {
+          "params": {},
+          "slots": {}
+        },
+        "Divider": {
+          "params": {
+            "label": "str?"
+          },
+          "slots": {}
+        },
+        "Dropdown": {
+          "params": {
+            "label": "str required",
+            "variant": "str",
+            "align": "str"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "EmptyState": {
+          "params": {
+            "title": "str required",
+            "description": "str?"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "Field": {
+          "params": {
+            "label": "str required",
+            "value": "any bind required",
+            "type": "str",
+            "placeholder": "str",
+            "hint": "str?",
+            "error": "str?",
+            "required": "bool",
+            "disabled": "bool",
+            "name": "str?",
+            "autocomplete": "str?"
+          },
+          "slots": {}
+        },
+        "FileUpload": {
+          "params": {
+            "label": "str required",
+            "files": "any bind required",
+            "accept": "str?",
+            "multiple": "bool",
+            "maxSize": "num?",
+            "hint": "str?",
+            "error": "str?",
+            "disabled": "bool",
+            "name": "str?"
+          },
+          "slots": {}
+        },
+        "Inline": {
+          "params": {
+            "gap": "str",
+            "align": "str",
+            "justify": "str",
+            "wrap": "bool"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "Kbd": {
+          "params": {},
+          "slots": {
+            "default": []
+          }
+        },
+        "Modal": {
+          "params": {
+            "open": "any bind required",
+            "title": "str?",
+            "label": "str?",
+            "width": "str",
+            "dismissible": "bool",
+            "placement": "str"
+          },
+          "slots": {
+            "default": [],
+            "footer": []
+          }
+        },
+        "Navbar": {
+          "params": {
+            "brand": "str?",
+            "brandHref": "str"
+          },
+          "slots": {
+            "brand": [],
+            "default": []
+          }
+        },
+        "NumberField": {
+          "params": {
+            "label": "str required",
+            "value": "any bind required",
+            "min": "num?",
+            "max": "num?",
+            "step": "num",
+            "hint": "str?",
+            "error": "str?",
+            "required": "bool",
+            "disabled": "bool",
+            "name": "str?"
+          },
+          "slots": {}
+        },
+        "Pagination": {
+          "params": {
+            "page": "any bind required",
+            "total": "num required",
+            "label": "str"
+          },
+          "slots": {}
+        },
+        "Panel": {
+          "params": {
+            "title": "str?"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "Popover": {
+          "params": {
+            "label": "str required",
+            "variant": "str",
+            "align": "str",
+            "title": "str?"
+          },
+          "slots": {
+            "default": [
+              "close"
+            ]
+          }
+        },
+        "ProgressBar": {
+          "params": {
+            "value": "num?",
+            "max": "num",
+            "label": "str"
+          },
+          "slots": {}
+        },
+        "RadioGroup": {
+          "params": {
+            "label": "str required",
+            "value": "any bind required",
+            "options": "any[] required",
+            "disabled": "bool",
+            "required": "bool",
+            "name": "str?"
+          },
+          "slots": {}
+        },
+        "Segmented": {
+          "params": {
+            "label": "str required",
+            "value": "any bind required",
+            "options": "any[] required",
+            "disabled": "bool",
+            "name": "str?"
+          },
+          "slots": {}
+        },
+        "Select": {
+          "params": {
+            "label": "str required",
+            "value": "any bind required",
+            "options": "any[] required",
+            "placeholder": "str?",
+            "hint": "str?",
+            "error": "str?",
+            "required": "bool",
+            "disabled": "bool",
+            "name": "str?"
+          },
+          "slots": {}
+        },
+        "Skeleton": {
+          "params": {
+            "width": "str",
+            "height": "str",
+            "radius": "str"
+          },
+          "slots": {}
+        },
+        "Slider": {
+          "params": {
+            "label": "str required",
+            "value": "any bind required",
+            "min": "num",
+            "max": "num",
+            "step": "num",
+            "format": "fn?",
+            "disabled": "bool",
+            "name": "str?"
+          },
+          "slots": {}
+        },
+        "Spinner": {
+          "params": {
+            "size": "str",
+            "label": "str"
+          },
+          "slots": {}
+        },
+        "Stat": {
+          "params": {
+            "label": "str required",
+            "value": "any required",
+            "change": "str?",
+            "trend": "str",
+            "hint": "str?"
+          },
+          "slots": {}
+        },
+        "Steps": {
+          "params": {
+            "steps": "any[] required",
+            "current": "num",
+            "label": "str"
+          },
+          "slots": {}
+        },
+        "Table": {
+          "params": {
+            "columns": "obj[] required",
+            "rows": "obj[] required",
+            "caption": "str?",
+            "sortable": "bool",
+            "empty": "str",
+            "striped": "bool"
+          },
+          "slots": {}
+        },
+        "Tabs": {
+          "params": {
+            "tabs": "str[] required",
+            "selected": "any bind",
+            "label": "str?"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "TagInput": {
+          "params": {
+            "label": "str required",
+            "value": "any bind required",
+            "placeholder": "str",
+            "hint": "str?",
+            "error": "str?",
+            "max": "num?",
+            "disabled": "bool",
+            "name": "str?"
+          },
+          "slots": {}
+        },
+        "Timeline": {
+          "params": {
+            "items": "obj[] required"
+          },
+          "slots": {
+            "default": [
+              "item"
+            ]
+          }
+        },
+        "Toaster": {
+          "params": {
+            "position": "str"
+          },
+          "slots": {}
+        },
+        "Toggle": {
+          "params": {
+            "checked": "any bind required",
+            "label": "str?",
+            "disabled": "bool"
+          },
+          "slots": {}
+        },
+        "Tooltip": {
+          "params": {
+            "text": "str required",
+            "placement": "str"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "VStack": {
+          "params": {
+            "gap": "str",
+            "align": "str"
+          },
+          "slots": {
+            "default": []
+          }
+        },
+        "VirtualList": {
+          "params": {
+            "items": "any[] required",
+            "rowHeight": "num",
+            "height": "str",
+            "label": "str",
+            "extra": "num"
+          },
+          "slots": {
+            "default": [
+              "index",
+              "item"
+            ]
+          }
+        }
+      },
+      "functions": {
+        "ask": {
+          "message": "str required",
+          "options": "obj"
+        },
+        "dismissToast": {
+          "id": "num required"
+        },
+        "toast": {
+          "message": "str required",
+          "tone": "str",
+          "duration": "num"
+        }
+      },
+      "values": {},
+      "types": []
+    },
+    "sinth:data": {
+      "components": {},
+      "functions": {
+        "live": {
+          "url": "str required",
+          "onData": "any required",
+          "onStatus": "any"
+        },
+        "query": {
+          "url": "str required",
+          "options": "obj"
+        },
+        "request": {
+          "url": "str required",
+          "options": "obj"
+        }
+      },
+      "values": {},
+      "types": []
+    },
+    "sinth:system": {
+      "components": {},
+      "functions": {
+        "appendText": {
+          "path": "str required",
+          "text": "str required"
+        },
+        "ask": {
+          "question": "str required",
+          "fallback": "str"
+        },
+        "copy": {
+          "from": "str required",
+          "to": "str required"
+        },
+        "env": {
+          "name": "str required",
+          "fallback": "str?"
+        },
+        "exists": {
+          "path": "str required"
+        },
+        "exit": {
+          "code": "num"
+        },
+        "list": {
+          "folder": "str",
+          "deep": "bool"
+        },
+        "makeFolder": {
+          "path": "str required"
+        },
+        "move": {
+          "from": "str required",
+          "to": "str required"
+        },
+        "readInput": {},
+        "readJson": {
+          "path": "str required"
+        },
+        "readLines": {
+          "path": "str required"
+        },
+        "readText": {
+          "path": "str required"
+        },
+        "remove": {
+          "path": "str required"
+        },
+        "run": {
+          "command": "str required",
+          "args": "str[]",
+          "options": "obj"
+        },
+        "sleep": {
+          "ms": "num required"
+        },
+        "writeJson": {
+          "path": "str required",
+          "value": "any required"
+        },
+        "writeText": {
+          "path": "str required",
+          "text": "str required"
+        }
+      },
+      "values": {},
+      "types": [
+        "Command"
+      ]
+    },
+    "sinth:test": {
+      "components": {},
+      "functions": {
+        "afterEach": {
+          "body": "fn required"
+        },
+        "beforeEach": {
+          "body": "fn required"
+        },
+        "expect": {
+          "value": "any required"
+        },
+        "group": {
+          "name": "str required",
+          "body": "fn required"
+        },
+        "render": {
+          "component": "any required",
+          "props": "obj"
+        },
+        "skip": {
+          "name": "str required",
+          "body": "fn required"
+        },
+        "spy": {
+          "body": "fn?"
+        },
+        "test": {
+          "name": "str required",
+          "body": "fn required"
+        }
+      },
+      "values": {},
+      "types": []
+    },
+    "sinth:desktop": {
+      "components": {},
+      "functions": {
+        "confirmDialog": {
+          "message": "str required",
+          "title": "str"
+        },
+        "isDesktop": {},
+        "notify": {
+          "title": "str required",
+          "body": "str"
+        },
+        "openExternal": {
+          "url": "str required"
+        },
+        "pickFile": {
+          "accept": "str"
+        },
+        "saveFile": {
+          "name": "str required",
+          "contents": "str required"
+        },
+        "setTitle": {
+          "title": "str required"
+        }
+      },
+      "values": {},
+      "types": []
+    }
+  },
+  "config": {
+    "accessibility": {
+      "accepts": [
+        "warn",
+        "error",
+        false
+      ],
+      "default": "warn"
+    },
+    "allowedHosts": {
+      "accepts": "object"
+    },
+    "base": {
+      "accepts": "string",
+      "default": "/"
+    },
+    "budgets": {
+      "accepts": "object"
+    },
+    "budgets.css": {
+      "accepts": "number"
+    },
+    "budgets.html": {
+      "accepts": "number"
+    },
+    "budgets.js": {
+      "accepts": "number"
+    },
+    "cloudflare": {
+      "accepts": "object"
+    },
+    "cloudflare.accountId": {
+      "accepts": "string"
+    },
+    "cloudflare.domains": {
+      "accepts": "array"
+    },
+    "cloudflare.productionBranch": {
+      "accepts": "string",
+      "default": "main"
+    },
+    "cloudflare.projectName": {
+      "accepts": "string"
+    },
+    "edition": {
+      "accepts": [
+        5,
+        6
+      ],
+      "default": 5
+    },
+    "errorReporting": {
+      "accepts": [
+        "boolean",
+        "string"
+      ],
+      "default": false
+    },
+    "headers": {
+      "accepts": "object"
+    },
+    "host": {
+      "accepts": "string",
+      "default": "127.0.0.1"
+    },
+    "libraryPaths": {
+      "accepts": "array",
+      "default": [
+        "libraries"
+      ]
+    },
+    "minify": {
+      "accepts": "boolean"
+    },
+    "outDir": {
+      "accepts": "string",
+      "default": "dist"
+    },
+    "pageTransition": {
+      "accepts": [
+        "none",
+        "move",
+        "blur",
+        "fade"
+      ]
+    },
+    "pagesDir": {
+      "accepts": "string",
+      "default": "pages"
+    },
+    "platform": {
+      "accepts": [
+        "cloudflare",
+        "cloudflare-workers",
+        "vercel",
+        "netlify",
+        "github-pages",
+        "node",
+        "static"
+      ],
+      "default": "cloudflare"
+    },
+    "policy": {
+      "accepts": "object"
+    },
+    "policy.hosts": {
+      "accepts": "array"
+    },
+    "policy.licenseExceptions": {
+      "accepts": "array"
+    },
+    "policy.licenses": {
+      "accepts": "array"
+    },
+    "port": {
+      "accepts": "integer",
+      "default": 3000
+    },
+    "previewPort": {
+      "accepts": "integer",
+      "default": 4000
+    },
+    "publicDir": {
+      "accepts": "string",
+      "default": "public"
+    },
+    "redirects": {
+      "accepts": "object"
+    },
+    "router": {
+      "accepts": "boolean",
+      "default": true
+    },
+    "security": {
+      "accepts": "object"
+    },
+    "security.csp": {
+      "accepts": [
+        "boolean",
+        "string"
+      ],
+      "default": true
+    },
+    "security.headers": {
+      "accepts": "boolean",
+      "default": true
+    },
+    "security.hsts": {
+      "accepts": "boolean",
+      "default": false
+    },
+    "server": {
+      "accepts": "object"
+    },
+    "server.drainSeconds": {
+      "accepts": "number",
+      "default": 0
+    },
+    "server.external": {
+      "accepts": "array"
+    },
+    "server.host": {
+      "accepts": "string",
+      "default": "0.0.0.0"
+    },
+    "server.maxBodyMb": {
+      "accepts": "number",
+      "default": 10
+    },
+    "server.port": {
+      "accepts": "integer",
+      "default": 3000
+    },
+    "server.trustProxy": {
+      "accepts": "boolean",
+      "default": false
+    },
+    "site": {
+      "accepts": "string"
+    },
+    "sourcemap": {
+      "accepts": "boolean"
+    },
+    "srcDir": {
+      "accepts": "string"
+    },
+    "staticDirs": {
+      "accepts": "array",
+      "default": [
+        "assets"
+      ]
+    },
+    "target": {
+      "accepts": "array",
+      "default": [
+        "es2021",
+        "chrome91",
+        "firefox90",
+        "safari15",
+        "edge91"
+      ]
+    },
+    "ui": {
+      "accepts": "object"
+    },
+    "ui.look": {
+      "accepts": [
+        "plain",
+        "facet",
+        "clear",
+        "frosted"
+      ],
+      "default": "plain"
+    },
+    "ui.theme": {
+      "accepts": "object"
+    },
+    "ui.theme.accent": {
+      "accepts": "object"
+    },
+    "ui.theme.density": {
+      "accepts": [
+        "compact",
+        "normal",
+        "spacious"
+      ],
+      "default": "normal"
+    },
+    "ui.theme.font": {
+      "accepts": "string"
+    },
+    "ui.theme.headingFont": {
+      "accepts": "string"
+    },
+    "ui.theme.mode": {
+      "accepts": [
+        "auto",
+        "light",
+        "dark",
+        "switch"
+      ],
+      "default": "dark"
+    },
+    "ui.theme.monoFont": {
+      "accepts": "string"
+    },
+    "ui.theme.neutral": {
+      "accepts": "object"
+    },
+    "ui.theme.radius": {
+      "accepts": "string"
+    },
+    "ui.theme.tokens": {
+      "accepts": "object"
+    }
+  },
+  "commands": {
+    "build": [
+      "locked",
+      "minify",
+      "out",
+      "platform",
+      "report",
+      "root",
+      "sourcemap",
+      "verbose"
+    ],
+    "check": [
+      "json",
+      "max-warnings",
+      "root"
+    ],
+    "compile": [
+      "out"
+    ],
+    "completion": [],
+    "create": [
+      "force",
+      "template",
+      "yes"
+    ],
+    "deploy": [
+      "branch",
+      "create",
+      "platform",
+      "preview",
+      "project",
+      "root",
+      "skip-build"
+    ],
+    "desktop": [
+      "debug",
+      "force",
+      "identifier",
+      "name",
+      "root"
+    ],
+    "dev": [
+      "host",
+      "open",
+      "port",
+      "root",
+      "strict-port"
+    ],
+    "doctor": [
+      "json",
+      "offline",
+      "root"
+    ],
+    "explain": [],
+    "fetch": [
+      "check",
+      "root"
+    ],
+    "fmt": [
+      "check",
+      "root"
+    ],
+    "info": [
+      "json",
+      "root"
+    ],
+    "lsp": [
+      "stdio"
+    ],
+    "new": [
+      "root"
+    ],
+    "openapi": [
+      "api-version",
+      "out",
+      "root",
+      "title"
+    ],
+    "preview": [
+      "host",
+      "open",
+      "out",
+      "port",
+      "root"
+    ],
+    "repl": [],
+    "routes": [
+      "json",
+      "root"
+    ],
+    "run": [
+      "eval",
+      "watch"
+    ],
+    "serve": [
+      "host",
+      "log",
+      "out",
+      "port",
+      "root",
+      "trust-proxy"
+    ],
+    "skill": [
+      "agents",
+      "claude",
+      "global",
+      "root"
+    ],
+    "test": [
+      "json",
+      "only",
+      "root",
+      "timeout",
+      "watch"
+    ],
+    "upgrade": [
+      "root",
+      "write"
+    ]
+  },
+  "packages": {
+    "@yannosay/sinth": [
+      "Parser",
+      "Project",
+      "SinthError",
+      "buildProject",
+      "checkProject",
+      "collectExports",
+      "compileFiles",
+      "compileModule",
+      "compileStyle",
+      "explain",
+      "format",
+      "formatDiagnostic",
+      "loadConfig",
+      "parseSinth",
+      "tokenize"
+    ],
+    "@yannosay/sinth/server": [
+      "HttpError",
+      "bool",
+      "channel",
+      "cookieSession",
+      "cors",
+      "eventStream",
+      "int",
+      "list",
+      "live",
+      "num",
+      "oneOf",
+      "rateLimit",
+      "route",
+      "sameOrigin",
+      "shape",
+      "str",
+      "validate"
+    ]
+  },
+  "codes": [
+    "1501",
+    "1502",
+    "1503",
+    "1504",
+    "1505",
+    "1506",
+    "1507",
+    "1508",
+    "1509",
+    "E0001",
+    "E0003",
+    "E0100",
+    "E0102",
+    "E0103",
+    "E0104",
+    "E0201",
+    "E0202",
+    "E0203",
+    "E0205",
+    "E0210",
+    "E0301",
+    "E0302",
+    "E0303",
+    "E0310",
+    "E0311",
+    "E0312",
+    "E0313",
+    "E0314",
+    "E0315",
+    "E0316",
+    "E0317",
+    "E0320",
+    "E0330",
+    "E0331",
+    "E0332",
+    "E0333",
+    "E0334",
+    "E0336",
+    "E0340",
+    "E0341",
+    "E0350",
+    "E0351",
+    "E0352",
+    "E0360",
+    "E0370",
+    "E0371",
+    "E0372",
+    "E0380",
+    "E0390",
+    "E0391",
+    "E0392",
+    "E0393",
+    "E0394",
+    "E0400",
+    "E0401",
+    "E0402",
+    "E0403",
+    "E0404",
+    "E0405",
+    "E0406",
+    "E0500",
+    "E0501",
+    "E0600",
+    "E0601",
+    "E0602",
+    "E0603",
+    "E0604",
+    "E0605",
+    "E0606",
+    "E0607",
+    "E0608",
+    "E0609",
+    "E0610",
+    "E0611",
+    "E0612",
+    "E0613",
+    "E0614",
+    "E0615",
+    "E0616",
+    "E0617",
+    "E0618",
+    "E0619",
+    "E0700",
+    "E0701",
+    "E0710",
+    "E0711",
+    "E0712",
+    "E0713",
+    "E0714",
+    "E0715",
+    "E0716",
+    "E0717",
+    "E0718",
+    "E0800",
+    "E0801",
+    "E0802",
+    "E0803",
+    "E0805",
+    "E0806",
+    "E0807",
+    "E0808",
+    "E0899",
+    "E0900",
+    "E0901",
+    "E0902",
+    "E0903",
+    "E1000",
+    "E1100",
+    "E1101",
+    "E1102",
+    "E1103",
+    "E1104",
+    "E1105",
+    "E1106",
+    "E1107",
+    "E1108",
+    "E1200",
+    "E1201",
+    "E1202",
+    "E1210",
+    "E1211",
+    "E1220",
+    "E1300",
+    "E1301",
+    "E1302",
+    "E1303",
+    "E1304",
+    "E1305",
+    "E1310",
+    "E1400",
+    "E1401",
+    "E1402",
+    "E1403",
+    "E1404",
+    "E1405",
+    "W0101",
+    "W0201",
+    "W0202",
+    "W0301",
+    "W0302",
+    "W0310",
+    "W0311",
+    "W0331",
+    "W0401",
+    "W0402",
+    "W0403",
+    "W0800",
+    "W0810",
+    "W0811",
+    "W0812",
+    "W0813"
+  ]
+}

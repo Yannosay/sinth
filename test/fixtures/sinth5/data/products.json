@@ -1,0 +1,5 @@
+[
+  { "id": 1, "name": "Lamp", "price": 40, "tags": ["light", "home"], "stock": 3 },
+  { "id": 2, "name": "Chair", "price": 120, "tags": ["home"], "stock": 0 },
+  { "id": 3, "name": "Desk", "price": 300, "tags": ["work", "home"], "stock": 7 }
+]

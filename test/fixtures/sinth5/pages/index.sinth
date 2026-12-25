@@ -1,0 +1,51 @@
+title = "Shop"
+descr = "A small shop"
+lang = "en"
+ogImage = "/share.png"
+
+import products from "../data/products.json"
+import { Layout } from "../components/Layout.sinth"
+import { ProductCard, Stepper } from "../components/ProductCard.sinth"
+import { items, total, add, clear } from "../stores/cart.sinth"
+
+var str query = ""
+var num amount = 2
+var bool cheapest = false
+computed obj[] shown = products.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())).sort((a, b) => cheapest ? a.price - b.price : a.id - b.id)
+
+function label(num n, str one = "item", str many = "items") -> str {
+  if n == 1 { return "1 " + one }
+  return n + " " + many
+}
+
+Layout(heading: "Shop") {
+  Label(for: "q") { "Search" }
+  Input(id: "q", type: "search", model: query)
+  Label { Input(id: "cheapest", type: "checkbox", model: cheapest) " Cheapest first" }
+  Paragraph(id: "found") { label(shown.length, "product", "products") }
+  for product, i in shown key product.id {
+    ProductCard(product: product, featured: i == 0, onAdd: (p) => add(p)) {
+      Em { "No. " + (i + 1) }
+    }
+  } else {
+    Paragraph(id: "nothing") { "Nothing found" }
+  }
+  Stepper(value: amount, max: 4)
+  Paragraph(id: "amount", show: amount > 1) { "Amount " + amount }
+  if items.length {
+    Section(id: "cart") {
+      for item in items { Paragraph { item.name + ": " + item.price } }
+      Strong { "Total " + total }
+      Button(id: "clear", onClick: clear()) { "Clear" }
+    }
+  } elif query {
+    Paragraph { "Looking for " + query }
+  } else {
+    Paragraph(id: "empty") { "Your cart is empty" }
+  }
+  slot(name: "footer") { Small { "(c) Shop" } }
+}
+
+style {
+  #found { color: "gray"; marginBlock: "1rem" }
+}

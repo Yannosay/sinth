@@ -1,0 +1,62 @@
+title = "Forms"
+robots = "noindex"
+
+import { Layout } from "../components/Layout.sinth"
+
+var str name = ""
+var num age = 30
+var str color = "red"
+var str[] extras = []
+var str size = "m"
+var str note = ""
+var obj sent = null
+var num saves = 0
+persist var num visits = 0
+
+const str[] COLORS = ["red", "green", "blue"]
+
+onMount { visits += 1 }
+
+watch name {
+  saves += 1
+}
+
+function submit() {
+  sent = { name: name, age: age, color: color, extras: [...extras], size, note }
+}
+
+async function later() {
+  await Promise.resolve()
+  note = "later"
+}
+
+Layout(heading: "Forms") {
+  Form(onSubmit.prevent: submit()) {
+    Label(for: "name") { "Name" }
+    Input(id: "name", model: name, required, onKeyDown.enter: note = "enter")
+    Label(for: "age") { "Age" }
+    Input(id: "age", type: "number", model: age)
+    Label(for: "color") { "Color" }
+    Select(id: "color", model: color) { for c in COLORS { Option(value: c) { c } } }
+    for extra in ["gift", "fast"] {
+      Label { Input(type: "checkbox", value: extra, model: extras) extra }
+    }
+    for s in ["s", "m"] {
+      Label { Input(type: "radio", name: "size", value: s, model: size) s }
+    }
+    Label(for: "note") { "Note" }
+    Textarea(id: "note", model: note)
+    Button(type: "submit") { "Send" }
+  }
+  Button(id: "later", onClick: later()) { "Later" }
+  Paragraph(id: "saves") { "Saves " + saves }
+  Paragraph(id: "visits") { "Visits " + visits }
+  match size {
+    "s" => Paragraph(id: "size") { "Small" }
+    "m" => Paragraph(id: "size") { "Medium" }
+    else => Paragraph(id: "size") { "?" }
+  }
+  if sent {
+    Pre(id: "sent") { JSON.stringify(sent) }
+  }
+}

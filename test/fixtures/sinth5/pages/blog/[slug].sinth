@@ -1,0 +1,16 @@
+import posts from "../../data/posts.json"
+import { Layout } from "../../components/Layout.sinth"
+
+paths = posts.map((p) => p.slug)
+const obj post = posts.find((p) => p.slug == slug)
+
+title = f"{post.title} | Shop"
+descr = post.text
+
+var num likes = 0
+
+Layout(heading: post.title) {
+  Paragraph { post.text }
+  Button(id: "like", onClick: likes += 1) { f"{likes} likes" }
+  Paragraph(style: { opacity: likes ? 1 : 0.5 }) { "Thanks" }
+}

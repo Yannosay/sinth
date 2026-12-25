@@ -1,0 +1,6 @@
+{
+  "site": "https://shop.example.com",
+  "platform": "netlify",
+  "redirects": { "/old": "/", "/sale": { "to": "/blog/summer", "status": 302 } },
+  "headers": { "/data/*": { "Cache-Control": "no-store" } }
+}

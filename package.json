@@ -60,7 +60,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.runtime.json --noEmit && tsc -p test/types",
     "test": "npm run build && node scripts/test.js && node scripts/check-docs.js",
     "prepublishOnly": "npm run clean && npm run build && npm run lint && node scripts/test.js && node scripts/check-docs.js",
-    "check:docs": "node scripts/check-docs.js"
+    "check:docs": "node scripts/check-docs.js",
+    "surface": "npm run build && node scripts/surface.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

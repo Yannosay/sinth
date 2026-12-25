@@ -1,0 +1,35 @@
+import { euro } from "../lib/format.ts"
+
+component ProductCard(obj product, bool featured = false, fn onAdd) {
+  var bool open = false
+  computed bool available = product.stock > 0
+
+  Article(class: { card: true, featured: featured, "sold-out": !available }) {
+    Heading(level: 3) { product.name }
+    Paragraph(class: "price") { euro(product.price) }
+    $slot
+    Button(class: "more", onClick: open = !open, ariaExpanded: open) { open ? "Less" : "More" }
+    if open {
+      List { for tag in product.tags { ListItem { tag } } }
+    }
+    if available {
+      Button(class: "add", onClick: onAdd(product)) { "Add" }
+    } else {
+      Span(class: "none") { "Sold out" }
+    }
+  }
+}
+
+component Stepper(bind num value = 1, num min = 0, num max = 5) {
+  Div(class: "stepper") {
+    Button(class: "minus", disabled: value <= min, onClick: value -= 1) { "-" }
+    Output { value }
+    Button(class: "plus", disabled: value >= max, onClick: value += 1) { "+" }
+  }
+}
+
+style {
+  .card { padding: "1rem"; border: "1px solid #ccc" }
+  .card.featured { borderColor: "gold" }
+  .stepper { display: "flex"; gap: "0.5rem" }
+}

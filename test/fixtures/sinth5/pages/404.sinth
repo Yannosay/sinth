@@ -1,0 +1,6 @@
+title = "Not found"
+
+Main {
+  Heading(level: 1) { "Not found" }
+  Link(href: "/") { "Home" }
+}
