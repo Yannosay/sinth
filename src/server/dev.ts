@@ -217,11 +217,11 @@ export async function startDevServer(project: Project, opts: DevServerOptions): 
   });
   const url = `http://${displayHost(opts.host)}:${port}${cfg.base}`;
   const onNetwork = opts.host === "0.0.0.0" || opts.host === "::";
-  console.log(`  ${c.gray("Local")}    ${c.cyan(url)}`);
-  if (!onNetwork) console.log(`  ${c.gray("Network")}  ${c.gray("off, turn on with --host")}`);
-  else for (const address of networkAddresses()) console.log(`  ${c.gray("Network")}  ${c.cyan(`http://${address}:${port}${cfg.base}`)}`);
+  console.log(`  ${c.gray("Local:")}   ${c.cyan(url)}`);
+  if (!onNetwork) console.log(`  ${c.gray("Network:")} ${c.gray("off, turn on with --host")}`);
+  else for (const address of networkAddresses()) console.log(`  ${c.gray("Network:")} ${c.cyan(`http://${address}:${port}${cfg.base}`)}`);
   const initial = output as BuildOutput | null;
-  console.log(`  ${c.gray("Ready")}    ${c.gray(`${initial ? `${count(initial.pages.length, "page")} ` : ""}in ${formatMs(Date.now() - started)}`)}`);
+  console.log(`  ${c.gray("Ready:")}   ${c.gray(`${initial ? `${count(initial.pages.length, "page")} ` : ""}in ${formatMs(Date.now() - started)}`)}`);
   log.blank();
   if (port !== opts.port) log.warn(`Port ${opts.port} is in use, using ${port} instead`);
 

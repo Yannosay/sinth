@@ -1,5 +1,9 @@
 # Changelog
 
+## 6.0.3
+
+- The preview of Sinth IDE works again. `sinth dev` and `sinth preview` print the address as `Local: http://localhost:3000/`, as in Sinth 5, so that editors and scripts find it.
+
 ## 6.0.2
 
 - `clear` is the look of every new project. Before, only the starter template set it, and projects from the minimal and blank templates began with `plain`. Existing projects keep their look.

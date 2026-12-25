@@ -100,7 +100,7 @@ component IdeShowcase() {
             Pre(class: "ide__term") {
               "  ◆ Sinth " + version
               "\n\n"
-              Span(class: "t-dim") { "  Local    " }
+              Span(class: "t-dim") { "  Local:   " }
               Span(class: "t-cyan") { "http://localhost:3000/" }
               "\n"
               Span(class: "t-green") { "✓ " }

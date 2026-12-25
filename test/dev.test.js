@@ -27,7 +27,7 @@ test("the dev server starts again with a changed config, on the same address", a
   let out = "";
   child.stdout.on("data", d => (out += d));
   child.stderr.on("data", d => (out += d));
-  const url = await until(() => /Local +(http:\S+)/.exec(out)?.[1], "the address");
+  const url = await until(() => /Local: +(http:\S+)/.exec(out)?.[1], "the address");
   const page = async () => (await fetch(url)).text();
   await until(async () => (await page()).includes("first"), "the first page");
   assert.doesNotMatch(await page(), /<html lang="de"/);
@@ -38,8 +38,8 @@ test("the dev server starts again with a changed config, on the same address", a
   assert.match(await page(), /first/, "the old server keeps running");
 
   fs.writeFileSync(path.join(root, "sinth.config.json"), "{ \"edition\": 6, \"headers\": { \"/*\": { \"X-Try\": \"1\" } }, \"redirects\": { \"/old\": \"/\" } }");
-  await until(() => /changed, starting again[\s\S]*Local +http/.test(out), "the restart");
-  assert.equal([...out.matchAll(/Local +(http:\S+)/g)].at(-1)[1], url);
+  await until(() => /changed, starting again[\s\S]*Local: +http/.test(out), "the restart");
+  assert.equal([...out.matchAll(/Local: +(http:\S+)/g)].at(-1)[1], url);
   assert.equal((await fetch(new URL("old", url), { redirect: "manual" })).status, 301);
 
   fs.writeFileSync(path.join(root, "pages/index.sinth"), "title = \"a\"\nMain { \"second\" }");
