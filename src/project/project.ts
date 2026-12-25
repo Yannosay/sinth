@@ -62,6 +62,12 @@ export interface CompiledPage {
   warnings: Diagnostic[];
 }
 
+interface Snapshot {
+  files: Map<string, SinthFile>;
+  found: Map<string, string | undefined>;
+  folders: Map<string, Set<string>>;
+}
+
 export class Project {
   private readonly parsed = new Map<string, { mtime: number; file: SinthFile }>();
   private compiled = new Map<string, ModuleOutput>();
@@ -69,6 +75,8 @@ export class Project {
   private readonly buildModules = new Map<string, BuildModuleResult>();
   private readonly pageResults = new Map<string, CompiledPage>();
   private readonly unsaved = new Map<string, { text: string; version: number }>();
+  private readonly exports = new WeakMap<SinthFile, ModuleExports>();
+  private snapshot: Snapshot | undefined;
   private edited: string[] | undefined;
   private edits = 0;
   private scssCompiler: ScssCompiler | undefined | null = null;
@@ -93,6 +101,16 @@ export class Project {
     this.pageResults.clear();
     if (!this.dev) this.buildModules.clear();
     if (!this.dev) this.remote.forget();
+  }
+
+  steady<T>(run: () => T): T {
+    if (this.snapshot) return run();
+    this.snapshot = { files: new Map(), found: new Map(), folders: new Map() };
+    try {
+      return run();
+    } finally {
+      this.snapshot = undefined;
+    }
   }
 
   onlyEdited(files: string[]): void {
@@ -155,6 +173,14 @@ export class Project {
 
   getFile(file: string): SinthFile {
     const abs = path.resolve(file);
+    const known = this.snapshot?.files.get(abs);
+    if (known) return known;
+    const parsed = this.readFile(abs);
+    this.snapshot?.files.set(abs, parsed);
+    return parsed;
+  }
+
+  private readFile(abs: string): SinthFile {
     let stat: fs.Stats;
     try {
       stat = fs.statSync(abs);
@@ -183,7 +209,22 @@ export class Project {
   /** The file with `load` next to a page, which makes it a page that is rendered for each request. */
   serverFile(page: string): string | undefined {
     const base = path.resolve(page).replace(/\.sinth$/, ".server.");
-    return ["ts", "js", "mjs"].map(ext => base + ext).find(f => fs.existsSync(f));
+    return ["ts", "js", "mjs"].map(ext => base + ext).find(f => this.exists(f));
+  }
+
+  private exists(file: string): boolean {
+    if (!this.snapshot) return fs.existsSync(file);
+    const dir = path.dirname(file);
+    let names = this.snapshot.folders.get(dir);
+    if (!names) {
+      try {
+        names = new Set(fs.readdirSync(dir));
+      } catch {
+        names = new Set();
+      }
+      this.snapshot.folders.set(dir, names);
+    }
+    return names.has(path.basename(file));
   }
 
   /** Why a file must not be bundled for the browser, when it is the server file of a page. */
@@ -272,6 +313,14 @@ export class Project {
   }
 
   private resolveFile(candidate: string, exts: string[]): string | undefined {
+    const found = this.snapshot?.found;
+    if (!found) return this.lookUp(candidate, exts);
+    const key = [candidate, ...exts].join("\n");
+    if (!found.has(key)) found.set(key, this.lookUp(candidate, exts));
+    return found.get(key);
+  }
+
+  private lookUp(candidate: string, exts: string[]): string | undefined {
     const tries = [candidate, ...exts.map(e => candidate + e), ...exts.map(e => path.join(candidate, "index" + e))];
     for (const t of tries) {
       try {
@@ -453,7 +502,8 @@ export class Project {
   private sinthImport(decl: ImportDecl, target: string): ResolvedImport {
     const other = this.getFile(target);
     if (other.isPage) throw new SinthError("E0608", `Cannot import page '${decl.source}'; pages are entry points`, decl.loc, "Pages are entry points. Move shared components to components/ (or a file starting with '_') and import that");
-    const exports: ModuleExports = collectExports(other);
+    let exports = this.exports.get(other);
+    if (!exports) this.exports.set(other, (exports = collectExports(other)));
     return { decl: { ...decl, kind: "sinth" }, kind: "sinth", specifier: target, exports };
   }
 

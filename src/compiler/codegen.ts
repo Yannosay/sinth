@@ -1236,7 +1236,7 @@ class ModuleCompiler {
           const s = suggest(a.name, KNOWN_EVENTS);
           if (s) this.diagnostics.warn("W0302", `Unknown event '${a.name}'`, a.loc, `Did you mean '${s}'? Other names listen for custom events`);
         }
-        lines.push(`$$.on(${v}, ${JSON.stringify(eventName(a.name))}, ${this.genHandler(a, scope)}${a.modifiers.length ? ", " + JSON.stringify(a.modifiers) : ""});`);
+        lines.push(`$$.on(${v}, ${JSON.stringify(eventName(a.name))}, ${this.genHandler(a, scope)}${a.modifiers.length ? `, $$.only(${JSON.stringify(a.modifiers)})` : ""});`);
         continue;
       }
       if (a.name === "...") this.fail("E0333", "Spread attributes are only supported on components", a.loc);

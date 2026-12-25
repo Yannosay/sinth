@@ -24,7 +24,7 @@ interface Effect {
 interface Owner {
   parent: Owner | null;
   effects: Effect[];
-  children: Set<Owner>;
+  children?: Set<Owner>;
   cleanups: Cleanup[];
   disposed: boolean;
   paused: boolean;
@@ -81,8 +81,8 @@ const queue = new Set<Effect>();
 const always = new Set<Effect>();
 
 function createOwner(parent: Owner | null): Owner {
-  const owner: Owner = { parent, effects: [], children: new Set(), cleanups: [], disposed: false, paused: false };
-  parent?.children.add(owner);
+  const owner: Owner = { parent, effects: [], children: undefined, cleanups: [], disposed: false, paused: false };
+  if (parent) (parent.children ??= new Set()).add(owner);
   return owner;
 }
 
@@ -90,7 +90,7 @@ function disposeOwner(owner: Owner): void {
   if (owner.disposed) return;
   setPaused(owner, false);
   owner.disposed = true;
-  for (const child of owner.children) disposeOwner(child);
+  if (owner.children) for (const child of owner.children) disposeOwner(child);
   for (const fn of owner.cleanups) {
     try {
       fn();
@@ -102,10 +102,10 @@ function disposeOwner(owner: Owner): void {
     if (e.sources) for (const s of e.sources) s.subs?.delete(e);
     else always.delete(e);
   }
-  owner.children.clear();
+  owner.children = undefined;
   owner.effects.length = 0;
   owner.cleanups.length = 0;
-  owner.parent?.children.delete(owner);
+  owner.parent?.children?.delete(owner);
 }
 
 function setPaused(owner: Owner, paused: boolean): void {
@@ -168,6 +168,8 @@ function collect(deps: Deps, out: Set<Source>, seen: Set<DepsThunk>): boolean {
 }
 
 function sourcesOf(deps: Deps): readonly Source[] | null {
+  if (deps === 0) return null;
+  if (typeof deps === "object" && !Array.isArray(deps)) return [deps as Source];
   const out = new Set<Source>();
   return collect(deps, out, new Set()) ? [...out] : null;
 }
@@ -198,7 +200,7 @@ function runOwner(owner: Owner): void {
     if (owner.disposed) return;
     run(e);
   }
-  for (const child of [...owner.children]) runOwner(child);
+  if (owner.children) for (const child of [...owner.children]) runOwner(child);
 }
 
 function pass(): void {
@@ -598,19 +600,36 @@ const KEY_ALIASES: Record<string, string[]> = {
 
 const LISTENER_OPTIONS = new Set(["capture", "passive", "once"]);
 
-export function on(node: EventTarget, event: string, handler: (e: Event) => unknown, modifiers: string[] = []): void {
+interface Guard {
+  options: AddEventListenerOptions;
+  accepts(e: Event): boolean;
+}
+
+export function only(modifiers: string[]): Guard {
   const keys = modifiers.filter(m => KEY_ALIASES[m] || /^key[A-Z0-9]/.test(m));
   const systemKeys = modifiers.filter(m => m === "ctrl" || m === "shift" || m === "alt" || m === "meta");
+  const options: AddEventListenerOptions = {};
+  for (const m of modifiers) if (LISTENER_OPTIONS.has(m)) options[m as "capture"] = true;
+  return {
+    options,
+    accepts(e) {
+      if (modifiers.includes("self") && e.target !== e.currentTarget) return false;
+      if (keys.length) {
+        const key = (e as KeyboardEvent).key;
+        const ok = keys.some(k => (KEY_ALIASES[k] ? KEY_ALIASES[k].includes(key) : key.toLowerCase() === k.slice(3).toLowerCase()));
+        if (!ok) return false;
+      }
+      for (const sk of systemKeys) if (!(e as KeyboardEvent)[`${sk}Key` as "ctrlKey"]) return false;
+      if (modifiers.includes("prevent")) e.preventDefault();
+      if (modifiers.includes("stop")) e.stopPropagation();
+      return true;
+    },
+  };
+}
+
+export function on(node: EventTarget, event: string, handler: (e: Event) => unknown, guard?: Guard): void {
   const listener = (e: Event): void => {
-    if (modifiers.includes("self") && e.target !== e.currentTarget) return;
-    if (keys.length) {
-      const key = (e as KeyboardEvent).key;
-      const ok = keys.some(k => (KEY_ALIASES[k] ? KEY_ALIASES[k].includes(key) : key.toLowerCase() === k.slice(3).toLowerCase()));
-      if (!ok) return;
-    }
-    for (const sk of systemKeys) if (!(e as KeyboardEvent)[`${sk}Key` as "ctrlKey"]) return;
-    if (modifiers.includes("prevent")) e.preventDefault();
-    if (modifiers.includes("stop")) e.stopPropagation();
+    if (guard && !guard.accepts(e)) return;
     let result: unknown;
     const outer = evaluating;
     evaluating = false;
@@ -626,11 +645,8 @@ export function on(node: EventTarget, event: string, handler: (e: Event) => unkn
     flush();
     settle(result);
   };
-  const options: AddEventListenerOptions = {};
-  for (const m of modifiers) if (LISTENER_OPTIONS.has(m)) options[m as "capture"] = true;
-  node.addEventListener(event, listener, options);
-  const owner = current;
-  if (node === window || node === document) owner.cleanups.push(() => node.removeEventListener(event, listener, options));
+  node.addEventListener(event, listener, guard?.options);
+  if (node === window || node === document) current.cleanups.push(() => node.removeEventListener(event, listener, guard?.options));
 }
 
 export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void, numeric = false, deps?: Deps): void {
@@ -735,6 +751,10 @@ function makeRange(parent: ParentNode, label: string): [Comment, Comment] {
 function clearRange(start: Node, end: Node): void {
   const parent = end.parentNode;
   if (!parent) return;
+  if (!start.previousSibling && !end.nextSibling && parent.childNodes.length > 2) {
+    parent.replaceChildren(start, end);
+    return;
+  }
   while (start.nextSibling && start.nextSibling !== end) parent.removeChild(start.nextSibling);
 }
 
@@ -1018,7 +1038,13 @@ export function each(
       next.set(key, row);
       order.push(row);
     });
+    const sweep = !motion && !order.length && rows.size > 0;
+    if (sweep) clearRange(start, end);
     for (const row of rows.values()) {
+      if (sweep) {
+        disposeOwner(row.owner);
+        continue;
+      }
       const nodes = motion ? nodesOf(row) : [];
       const time = motion ? motion.leave(nodes) : 0;
       if (time > 0) {
@@ -1461,6 +1487,7 @@ export interface PageModule {
   state?: () => Record<string, unknown>;
   restore?: (state: Record<string, unknown>) => void;
   dev?: boolean;
+  keep?: (target: Element) => () => () => void;
 }
 
 export function mount(target: Element, render: Render): MountedApp {
@@ -1515,37 +1542,47 @@ function editOf(node: Element): Restore | undefined {
   };
 }
 
-function keepingEdits(target: Element, replace: () => void): void {
-  const before = Array.from(target.querySelectorAll("*"));
-  const edits = new Map<Element, Restore>();
-  for (const node of before) {
+function twinIn(target: Element, node: Element): () => Element | undefined {
+  const peers = (): Element[] => Array.from(target.querySelectorAll(node.tagName));
+  const before = peers();
+  const at = before.indexOf(node);
+  return () => {
+    const after = peers();
+    return after.length === before.length ? after[at] : undefined;
+  };
+}
+
+export function keepEdits(target: Element): () => () => void {
+  const edits: [() => Element | undefined, Restore][] = [];
+  for (const node of Array.from(target.querySelectorAll("input,textarea,select,details"))) {
     const restore = editOf(node);
-    if (restore) edits.set(node, restore);
+    if (restore) edits.push([twinIn(target, node), restore]);
   }
-  const focused = document.activeElement;
-  if (focused && before.includes(focused)) {
-    const edit = edits.get(focused);
-    let from: number | null = null;
-    let to: number | null = null;
-    if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) {
-      from = focused.selectionStart;
-      to = focused.selectionEnd;
+  const field = document.activeElement as HTMLInputElement | null;
+  const from = field?.selectionStart ?? null;
+  const to = field?.selectionEnd ?? null;
+  return () => {
+    for (const [find, restore] of edits) {
+      const node = find();
+      if (node) restore(node);
     }
-    edits.set(focused, node => {
-      edit?.(node);
-      if (document.activeElement !== node) (node as HTMLElement).focus({ preventScroll: true });
-      if (from !== null) (node as HTMLInputElement).setSelectionRange(from, to);
-    });
-  }
-  replace();
-  if (!edits.size) return;
-  const after = Array.from(target.querySelectorAll("*"));
-  const sameTag = (nodes: Element[], tag: string): Element[] => nodes.filter(node => node.tagName === tag);
-  for (const [node, restore] of edits) {
-    const old = sameTag(before, node.tagName);
-    const now = sameTag(after, node.tagName);
-    if (old.length === now.length) restore(now[old.indexOf(node)]);
-  }
+    return () => {
+      const now = document.activeElement as HTMLInputElement | null;
+      if (from !== null && now?.tagName === field?.tagName) now?.setSelectionRange(from, to);
+    };
+  };
+}
+
+function replaceBody(content: DocumentFragment, keep: PageModule["keep"]): void {
+  const { body, activeElement } = document;
+  const restore = keep?.(body);
+  const find = activeElement && activeElement !== body ? twinIn(body, activeElement) : undefined;
+  body.replaceChildren(content);
+  const select = restore?.();
+  const twin = find?.();
+  if (!twin) return;
+  if (document.activeElement !== twin) (twin as HTMLElement).focus({ preventScroll: true });
+  select?.();
 }
 
 interface HotGlobal {
@@ -1581,7 +1618,7 @@ export function boot(page: PageModule): void {
       }
       if (!waiting.length) {
         app = owner;
-        keepingEdits(document.body, () => document.body.replaceChildren(frag));
+        replaceBody(frag, page.keep);
         return;
       }
       discarding = true;

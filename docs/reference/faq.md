@@ -20,7 +20,7 @@ Yes. Pages are rendered when you build, and a page with a `.server.ts` file next
 Sinth 5 is stable and follows semantic versioning. It is maintained by one person, without paid support. [Using Sinth in a company](../production/company-use.md) lists what to check before you decide.
 
 **Which browsers does it support?**
-Chrome, Edge and Firefox from version 90 and Safari from 15. Change this with [`target`](../tooling/configuration.md).
+Chrome and Edge from version 91, Firefox from 90 and Safari from 15. Change this with [`target`](../tooling/configuration.md).
 
 ## Building
 

@@ -24,7 +24,7 @@ description: All sinth.config.json options.
   "port": 3000,
   "host": "127.0.0.1",
   "previewPort": 4000,
-  "target": ["es2020", "chrome90", "firefox90", "safari15", "edge90"],
+  "target": ["es2021", "chrome91", "firefox90", "safari15", "edge91"],
   "router": true,
   "security": { "headers": true, "hsts": false, "csp": true },
   "redirects": { "/old": "/new", "/blog/:slug": "/posts/:slug" },
@@ -57,7 +57,7 @@ description: All sinth.config.json options.
 | `sourcemap` | `true` in dev | Emit source maps |
 | `port` / `host` | `3000` / `127.0.0.1` | Dev server address |
 | `previewPort` | `4000` | Preview server port |
-| `target` | `es2020`, `chrome90`, `firefox90`, `safari15`, `edge90` | Oldest browsers the output is compiled for (esbuild targets for JS and CSS) |
+| `target` | `es2021`, `chrome91`, `firefox90`, `safari15`, `edge91` | Oldest browsers the output is compiled for (esbuild targets for JS and CSS) |
 | `router` | `true` | [Client-side navigation](../getting-started/pages-and-routing.md#client-side-navigation) between pages; `false` uses full page loads |
 | `security.headers` | `true` | Security and caching headers (`_headers`, or the Vercel config on `platform: "vercel"`) |
 | `security.hsts` | `false` | Send `Strict-Transport-Security` for one year, including subdomains. Turn it on once the whole domain runs on HTTPS |

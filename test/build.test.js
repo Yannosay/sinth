@@ -10,9 +10,10 @@ const { buildProject } = require("../dist/project/build");
 
 test("static pages are fully prerendered and only load the router", async () => {
   const { out, text } = await build({
+    "pages/about.sinth": 'title = "About"\nMain { "a" }\n',
     "pages/index.sinth": 'title = "Home"\nvar str[] items = ["a", "b"]\nconst num year = 2026\nMain {\n  Heading(level: 1) { "Hi " + year }\n  for item, i in items { Paragraph { (i + 1) + ". " + item } }\n}\n',
   });
-  const page = out.pages[0];
+  const page = out.pages.find(p => p.page.route === "/");
   assert.equal(page.interactive, false);
   const html = text("index.html");
   assert.match(html, /<h1>Hi 2026<\/h1><p>1\. a<\/p><p>2\. b<\/p>/);
@@ -21,6 +22,26 @@ test("static pages are fully prerendered and only load the router", async () => 
   const bundle = [...out.files.keys()].filter(k => k.endsWith(".js")).map(text).join("\n");
   assert.match(bundle, /__sinth_router__/);
   assert.doesNotMatch(bundle, /defineElement|replaceChildren\(frag\)/);
+});
+
+const scripts = async files => {
+  const { out, text } = await build(files);
+  return [...out.files.keys()].filter(k => k.endsWith(".js")).map(text).join("\n");
+};
+
+test("a page only loads the parts of the runtime it uses", async () => {
+  const counter = "var num n = 0\nMain { Button(onClick: n += 1) { n } }";
+  const single = await scripts({ "pages/index.sinth": counter, "pages/404.sinth": "Main { \"gone\" }" });
+  assert.match(single, /replaceChildren/);
+  for (const part of [/__sinth_router__/, /defaultChecked/, /ArrowUp/, /translateY/]) assert.doesNotMatch(single, part);
+  assert.equal(await scripts({ "pages/index.sinth": "Main { \"a\" }" }), "");
+  assert.match(await scripts({ "pages/index.sinth": `${counter}\nInput(label: "a")` }), /defaultChecked/);
+  assert.match(await scripts({ "pages/index.sinth": "var num n = 0\nMain { Button(onKeyDown.enter: n += 1) { n } }" }), /ArrowUp/);
+  const two = { "pages/index.sinth": counter, "pages/b.sinth": "Main { \"b\" }" };
+  assert.match(await scripts(two), /__sinth_router__/);
+  assert.doesNotMatch(await scripts(two), /translateY/);
+  assert.match(await scripts({ ...two, "sinth.config.json": "{ \"edition\": 6 }" }), /translateY/);
+  assert.match(await scripts({ "pages/[slug].sinth": "paths = [\"a\", \"b\"]\nMain { slug }" }), /__sinth_router__/);
 });
 
 test("router: false ships static pages without JavaScript", async () => {

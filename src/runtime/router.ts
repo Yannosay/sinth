@@ -30,37 +30,43 @@ const PAGE_MOTION: Record<string, Keyframe> = {
 const LEAVE_TIME = 110;
 const ENTER_TIME = 280;
 
-let pageMotion: Keyframe | undefined;
-let leaving: Animation | undefined;
-
-export function animatePages(name: string): void {
-  pageMotion = PAGE_MOTION[name];
+interface Entered {
+  startedAt: number;
+  part: Element;
 }
+
+let motion: { leave(): Promise<void>; enter(before?: Entered): Entered } | undefined;
 
 function movingPart(): Element {
   return document.querySelector("[data-transition]") ?? document.querySelector("main") ?? document.body;
 }
 
 function movesPages(): boolean {
-  return !!pageMotion && !document.hidden && typeof Element.prototype.animate === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return !document.hidden && typeof Element.prototype.animate === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-async function leavePage(): Promise<void> {
-  if (!pageMotion || !movesPages()) return;
-  const { transform: _moved, ...hidden } = pageMotion;
-  const animation = leaving = movingPart().animate([{}, hidden], { duration: LEAVE_TIME, easing: "ease-in", fill: "forwards" });
-  await Promise.race([animation.finished.catch(() => undefined), new Promise(resolve => setTimeout(resolve, LEAVE_TIME + 40))]);
-}
-
-function enterPage(startedAt = performance.now(), previous?: Element): { startedAt: number; part: Element } {
-  leaving?.cancel();
-  leaving = undefined;
-  const part = movingPart();
-  if (pageMotion && part !== previous && movesPages()) {
-    const animation = part.animate([pageMotion, {}], { duration: ENTER_TIME, easing: EASE });
-    animation.currentTime = performance.now() - startedAt;
-  }
-  return { startedAt, part };
+export function animatePages(name: string): void {
+  const from = PAGE_MOTION[name];
+  let leaving: Animation | undefined;
+  motion = {
+    async leave() {
+      if (!movesPages()) return;
+      const { transform: _moved, ...hidden } = from;
+      const animation = leaving = movingPart().animate([{}, hidden], { duration: LEAVE_TIME, easing: "ease-in", fill: "forwards" });
+      await Promise.race([animation.finished.catch(() => undefined), new Promise(resolve => setTimeout(resolve, LEAVE_TIME + 40))]);
+    },
+    enter(before) {
+      leaving?.cancel();
+      leaving = undefined;
+      const startedAt = before?.startedAt ?? performance.now();
+      const part = movingPart();
+      if (part !== before?.part && movesPages()) {
+        const animation = part.animate([from, {}], { duration: ENTER_TIME, easing: EASE });
+        animation.currentTime = performance.now() - startedAt;
+      }
+      return { startedAt, part };
+    },
+  };
 }
 
 const g = globalThis as unknown as RouterGlobal;
@@ -215,7 +221,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
     history.pushState({ sinth: true, scroll: 0 } satisfies HistoryState, "", url.href);
   }
   else if (res.redirected) history.replaceState(history.state, "", url.href);
-  await Promise.all([syncHead(doc), leavePage()]);
+  await Promise.all([syncHead(doc), motion?.leave()]);
   if (id !== token) return;
   g.__sinth_app__?.dispose(false);
   g.__sinth_app__ = undefined;
@@ -225,7 +231,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
   document.body.replaceChildren(...Array.from(doc.body.childNodes).map(n => document.importNode(n, true)));
   shown = pageKey(url);
   scrollTo(url, restore);
-  const { startedAt, part } = enterPage();
+  const entered = motion?.enter();
   const entry = entryOf(doc);
   if (entry) {
     const src = executed.has(entry) ? `${entry}${entry.includes("?") ? "&" : "?"}v=${id}` : entry;
@@ -236,7 +242,7 @@ async function navigate(url: URL, mode: "push" | "pop", restore?: number): Promi
       location.href = url.href;
       return;
     }
-    if (id === token) enterPage(startedAt, part);
+    if (id === token && entered) motion?.enter(entered);
   }
   window.dispatchEvent(new CustomEvent("sinth:navigate", { detail: { url: url.href } }));
 }

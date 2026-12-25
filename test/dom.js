@@ -10,7 +10,7 @@ async function run(source, extra = {}, before = () => {}) {
   const file = path.join(p.root, "pages/index.sinth");
   p.compile(file);
   const result = await esbuild.build({
-    stdin: { contents: `import * as page from ${JSON.stringify(file)}; import { boot } from "sinth-runtime"; boot({ render: page.render, state: page.state, restore: page.restore });`, resolveDir: p.root },
+    stdin: { contents: `import * as page from ${JSON.stringify(file)}; import { boot, keepEdits } from "sinth-runtime"; boot({ render: page.render, state: page.state, restore: page.restore, keep: keepEdits });`, resolveDir: p.root },
     bundle: true, format: "iife", write: false, logLevel: "silent",
     plugins: [{
       name: "sinth",

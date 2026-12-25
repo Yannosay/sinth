@@ -133,7 +133,7 @@ export const DEFAULT_CONFIG: SinthConfig = {
   port: 3000,
   host: "127.0.0.1",
   previewPort: 4000,
-  target: ["es2020", "chrome90", "firefox90", "safari15", "edge90"],
+  target: ["es2021", "chrome91", "firefox90", "safari15", "edge91"],
   router: true,
   pageTransition: "none",
   security: { headers: true, hsts: false, csp: true },

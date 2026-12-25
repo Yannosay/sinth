@@ -336,10 +336,15 @@ function originOf(url: string): string {
   }
 }
 
-export async function buildProject(project: Project, options: BuildOptions): Promise<BuildOutput> {
-  const started = Date.now();
+const EDITABLE = /<(?:input|textarea|select|details)\b/i;
+
+function leadsToPages(compiled: CompiledPage[]): boolean {
+  const pages = compiled.filter(c => c.page.route !== "/404");
+  return pages.length > 1 || pages.some(c => c.instances.length > 1 || !!c.server);
+}
+
+function compilePages(project: Project): CompiledPage[] {
   const cfg = project.config;
-  project.invalidate();
   const pages = project.findPages();
   if (!pages.length && !findCustomElementFiles(project).length) {
     const rel = (p: string): string => path.relative(project.root, p).split(path.sep).join("/");
@@ -349,7 +354,15 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       ? `Every .sinth file in this folder is a page (files starting with '_' are skipped). Add markup to ${pagesRel}/index.sinth, for example: Main { Heading { "Hello" } }`
       : `Create ${pagesRel}/index.sinth with some markup, for example: Main { Heading { "Hello" } }`);
   }
-  const compiled = pages.map(p => project.compilePage(p));
+  return pages.map(p => project.compilePage(p));
+}
+
+export async function buildProject(project: Project, options: BuildOptions): Promise<BuildOutput> {
+  const started = Date.now();
+  const cfg = project.config;
+  project.invalidate();
+  const compiled = project.steady(() => compilePages(project));
+  const router = cfg.router && leadsToPages(compiled);
   const entries = new Map<string, string>();
   const entryPoints: Record<string, string> = {};
   for (const c of compiled) {
@@ -360,13 +373,14 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       const target = cfg.base + (cfg.errorReporting === true ? ERRORS_PATH : cfg.errorReporting).slice(1);
       lines.push(`import { reportErrors } from "sinth-errors";`, `reportErrors(${JSON.stringify(target)});`);
     }
-    if (cfg.router && cfg.pageTransition !== "none") lines.push(`import { animatePages } from "sinth-router";`, `animatePages(${JSON.stringify(cfg.pageTransition)});`);
-    else if (cfg.router) lines.push(`import "sinth-router";`);
+    if (router && cfg.pageTransition !== "none") lines.push(`import { animatePages } from "sinth-router";`, `animatePages(${JSON.stringify(cfg.pageTransition)});`);
+    else if (router) lines.push(`import "sinth-router";`);
     if (c.interactive) {
       for (const f of project.lazyFiles(c.graph)) if (project.compile(f).css) lines.push(`import ${JSON.stringify("sinth-css:" + f)};`);
       lines.push(`import * as page from ${JSON.stringify(c.page.file)};`);
-      lines.push(`import { boot } from "sinth-runtime";`);
-      lines.push(`boot({ render: page.render, state: page.state, restore: page.restore, dev: ${project.dev} });`);
+      const editable = !!c.server || c.instances.some(i => EDITABLE.test(i.prerendered));
+      lines.push(`import { boot${editable ? ", keepEdits" : ""} } from "sinth-runtime";`);
+      lines.push(`boot({ render: page.render, state: page.state, restore: page.restore, dev: ${project.dev}${editable ? ", keep: keepEdits" : ""} });`);
     } else {
       for (const f of c.graph) if (project.compile(f).css) lines.push(`import ${JSON.stringify("sinth-css:" + f)};`);
     }
@@ -461,7 +475,7 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       else styles.push(toUrl(cssOut));
     }
     const scripts = c.externalScripts.map(s => ({ src: s.src, module: false, attrs: s.attrs }));
-    const shipsJs = !!jsOut && (c.interactive || cfg.router);
+    const shipsJs = !!jsOut && (c.interactive || router);
     if (shipsJs && jsOut) scripts.push({ src: toUrl(jsOut), module: true, attrs: { "data-sinth-entry": true } });
     if (options.devClient) inlineHead.push(`<script type="module" src="${options.devClient}"></script>`);
     if (!shipsJs && jsOut) files.delete(path.relative(cfg.outDir, path.resolve(project.root, jsOut)).replace(/\\/g, "/"));
@@ -715,6 +729,10 @@ export function checkFile(project: Project, file: string): Diagnostic[] {
 
 export function checkProject(project: Project): { pages: PageInfo[]; warnings: Diagnostic[]; errors: SinthError[] } {
   project.invalidate();
+  return project.steady(() => checkEverything(project));
+}
+
+function checkEverything(project: Project): { pages: PageInfo[]; warnings: Diagnostic[]; errors: SinthError[] } {
   const pages = project.findPages(true);
   const errors: SinthError[] = [];
   const warnings: Diagnostic[] = [];
