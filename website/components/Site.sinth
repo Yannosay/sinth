@@ -61,7 +61,7 @@ component SiteHeader(str current) {
   Header(class: "bar") {
     Div(class: "bar__inner") {
       Link(href: "/", class: "bar__logo", ariaLabel: "Sinth home") {
-        Img(src: "/assets/images/logo/sinth-logo.png", alt: "", width: 114, height: 36)
+        Img(src: "/assets/images/logo/sinth-logo.webp", alt: "", width: 114, height: 36)
       }
       Nav(class: { bar__links: true, "bar__links--open": menu }, id: "site-links", ariaLabel: "Primary") {
         for link in LINKS {
@@ -112,7 +112,7 @@ component SiteFooter() {
   Footer(class: "foot") {
     Div(class: "foot__inner") {
       Div(class: "foot__brand") {
-        Img(src: "/assets/images/logo/sinth-logo.png", alt: "Sinth", width: 86, height: 27, loading: "lazy")
+        Img(src: "/assets/images/logo/sinth-logo.webp", alt: "Sinth", width: 86, height: 27, loading: "lazy")
         Paragraph { "This site is written in Sinth " + version + ". "; Link(href: GITHUB + "/tree/main/website") { "Read its source" } }
       }
       for group in FOOTER {
