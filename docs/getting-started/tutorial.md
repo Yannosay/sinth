@@ -195,7 +195,38 @@ Main {
 
 Component styles are scoped: `.done` here does not affect other components.
 
-## 6. Build and deploy
+## 6. Motion and a test
+
+`transition` lets entries appear and leave smoothly. In step 4, change the loop to:
+
+```sinth
+for todo, i in todos if visible(todo) transition(slide) {
+  Li { todo.text }
+}
+```
+
+Logic is easy to test when it is in a file of its own. Create `lib/todos.sinth` and a test next to it:
+
+```sinth
+-- lib/todos.sinth
+function remaining(obj[] todos) -> num {
+  return todos.filter((t) => not t.done).length
+}
+```
+
+```sinth
+-- lib/todos.test.sinth
+import { expect, test } from "sinth:test"
+import { remaining } from "./todos.sinth"
+
+test("only open entries are counted", () => {
+  expect(remaining([{ done: true }, { done: false }])).toBe(1)
+})
+```
+
+`npx sinth test` runs it. See [Tests](../programs/testing.md).
+
+## 7. Build and deploy
 
 ```bash
 npm run check     # type-check everything
@@ -209,5 +240,6 @@ The build prerenders the page, so the list markup is already in the HTML, and sh
 
 - [Pages and routing](pages-and-routing.md) for multi-page sites and dynamic routes
 - [Components](../components/components.md) and [slots](../components/slots.md)
-- [Server functions](../full-stack/functions.md) to add an API
+- [Typed API routes](../full-stack/api-routes.md) to add an API
+- [Waiting and errors](../language/async-content.md) for pages that load data
 - [The sinth:ui library](../components/sinth-ui.md) for ready-made components

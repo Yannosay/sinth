@@ -17,7 +17,7 @@ var str? nickname          -- nullable, starts as null
 var any data = null
 ```
 
-Types: `str`, `num`, `bool`, `obj`, `any`, plus `[]` for arrays and `?` for nullable. `int` still works but is deprecated (use `num`). `ui`, `void` and `fn` are used in function signatures.
+Types: `str`, `num`, `bool`, `obj`, `any`, plus `[]` for arrays and `?` for nullable. `ui`, `void` and `fn` are used in function signatures. `int` is the old name of `num` and still works.
 
 The type can be omitted when there is an initial value:
 
@@ -41,6 +41,9 @@ persist var str theme = "dark"             -- saved in localStorage
 - **`const`**: assigning to it is a compile error.
 - **`computed`**: an expression that stays up to date. It cannot be assigned.
 - **`persist var`**: survives reloads (stored in `localStorage` under `sinth:<file>:<name>`) and stays the same in every open tab. It works in pages, components and stores.
+- **`private`** in front of a declaration, a function or a component keeps it inside the file: `private const LIMIT = 20`. Other files that import it get an error (E0602), so you can change it freely.
+
+Changes to variables always reach the page. Values that belong to the browser or to foreign code, such as `document.title` or a field of a map library, are read again at every update. When only such a value changes, outside of a Sinth event handler, call `sinth.update()`.
 
 ## Type checking
 
@@ -62,6 +65,36 @@ error[E0302]: Unknown name 'cuont'
      |                           ^^^^^
   hint: Did you mean 'count'?
 ```
+
+## Your own types
+
+`type` gives a name to a set of allowed texts or to the shape of an object:
+
+```sinth
+type Status = "open" | "paid" | "void"
+
+type Order {
+  num id
+  str customer
+  Status status
+  str? note
+  num[] amounts
+}
+
+var Order[] orders = [{ id: 1, customer: "Ada", status: "paid", amounts: [20, 5] }]
+
+function isOpen(Order order) -> bool {
+  return order.status == "open"
+}
+
+Main {
+  for order in orders { Paragraph { order.customer + ": " + (isOpen(order) ? "open" : order.status) } }
+}
+```
+
+The compiler then finds misspelled fields (E0405), missing ones (E0406) and texts that are not in the set (E0404), in functions, components, loops and [imported data](../full-stack/data-fetching.md#check-the-data). Fields with `?` may be left out. Import a type like any other name: `import { Order } from "../lib/orders.sinth"`.
+
+Types exist only while Sinth compiles. They add nothing to the page and do not check data that arrives in the browser; for the input of your API there are [rules](../full-stack/api-routes.md).
 
 ## Destructuring
 

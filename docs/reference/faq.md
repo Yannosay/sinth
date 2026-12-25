@@ -8,16 +8,22 @@ description: What Sinth can and cannot do, how it compares, and how it is licens
 ## Choosing Sinth
 
 **How does Sinth differ from React, Vue or Svelte?**
-Those are for building interfaces; you add a router, prerendering, a component library and deployment yourself or with a framework on top. Sinth is a language with all of that in one compiler, which also checks types, accessibility, licenses and external hosts. In return, their ecosystems are far larger: more ready-made components, more answers online and more developers who know them.
+Those are libraries for interfaces; a router, prerendering, a component library, a server, tests and deployment come from other packages or a framework on top. Sinth is a language with all of that in one tool, so the parts fit together, update together and are checked together: types across pages, components, data and API routes, plus accessibility, licenses and external hosts. Their ecosystems are larger, with more ready-made components and more developers who already know them. Plain JavaScript packages and web components from npm work in Sinth as well.
 
-**What is Sinth not made for?**
-Projects that depend on the React or Vue ecosystem, and native phone apps. Teams that need paid support or many developers who already know the tool are better served elsewhere, too.
+**What do people build with it?**
+Company websites, documentation, blogs, shops, dashboards, internal tools, [desktop apps](../full-stack/desktop.md) and [command-line programs](../programs/running.md).
+
+**When is something else a better fit?**
+When a project has to use React or Vue components, or when it should become a native app for phones.
 
 **Can pages be different for each visitor?**
 Yes. Pages are rendered when you build, and a page with a `.server.ts` file next to it is rendered on the server for each request. See [Pages on request](../full-stack/pages-on-request.md).
 
 **Is it ready for production?**
-Sinth 5 is stable and follows semantic versioning. It is maintained by one person, without paid support. [Using Sinth in a company](../production/company-use.md) lists what to check before you decide.
+Yes. Sinth 6 has a [stability promise](stability.md) that is tested before every release, an [upgrade command](../tooling/cli.md#keep-it-healthy), security headers by default and a production server with health checks and metrics. It is maintained by one person. [Using Sinth in a company](../production/company-use.md) answers what legal, security and operations teams ask.
+
+**Will an update break my site?**
+Within Sinth 6, code that works keeps working. New defaults come as [editions](stability.md#editions) that you switch on yourself.
 
 **Which browsers does it support?**
 Chrome and Edge from version 91, Firefox from 90 and Safari from 15. Change this with [`target`](../tooling/configuration.md).
@@ -28,7 +34,10 @@ Chrome and Edge from version 91, Firefox from 90 and Safari from 15. Change this
 Yes, import both directly. Only the parts you use are bundled. Your editor or `tsc` checks the types inside `.ts` files; the Sinth build only compiles them.
 
 **Can I use React, Vue or Svelte components?**
-Not as Sinth components. Plain JavaScript libraries and web components work.
+As [web components](../components/custom-elements.md), which all three can export. Plain JavaScript libraries work directly.
+
+**Can I use Sinth without a website?**
+Yes. `sinth run` starts a `.sinth` file as a program, with access to files and other programs. See [Programs](../programs/running.md).
 
 **Can I use Sinth in a website I already have?**
 Yes. Export a component as a [custom element](../components/custom-elements.md) and use it as an HTML tag in any page, CMS or framework.
@@ -37,7 +46,7 @@ Yes. Export a component as a [custom element](../components/custom-elements.md) 
 Yes, when you build. A module imported with `?build` loads the content, and a [dynamic route](../getting-started/pages-and-routing.md#dynamic-routes) makes a page for each entry. New content appears after the next build. See [Content](../components/imports.md#content-from-markdown-a-cms-or-a-database).
 
 **Why does my page load JavaScript when nothing on it is interactive?**
-It is the navigation script (2 kB gzipped), which makes links open without a full reload. Set `"router": false` to leave it out. See [Rendering and performance](../production/performance.md).
+It is the navigation script (2 to 2.5 kB gzipped), which makes links open without a full reload. Sites with a single page do not have it. Set `"router": false` to leave it out. See [Rendering and performance](../production/performance.md).
 
 ## Hosting
 
@@ -53,7 +62,7 @@ Yes. Set `"base": "/docs/"` in `sinth.config.json`.
 No. A [runtime exception](https://github.com/Yannosay/sinth/blob/main/RUNTIME-EXCEPTION.md) lets you use everything Sinth generates under any license, including the Sinth code inside your pages and your server. The AGPL applies when you change or redistribute Sinth itself.
 
 **Does Sinth collect data?**
-No. The command line only asks the npm registry for new versions; `SINTH_NO_UPDATE_CHECK=1` turns that off.
+No. The command line only asks the npm registry for new versions, at most once a day; `SINTH_NO_UPDATE_CHECK=1` turns that off.
 
 **Where do I report a bug?**
 In the [GitHub issues](https://github.com/Yannosay/sinth/issues), with the output of `sinth info`. Report security problems [privately](https://github.com/Yannosay/sinth/blob/main/SECURITY.md) instead.

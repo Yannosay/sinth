@@ -31,7 +31,39 @@ The [playground](https://sinth.yannosay.com/playground) runs the real Sinth comp
 
 ## Other editors
 
-Run `sinth check --json` for machine-readable diagnostics in any tool:
+`sinth lsp` is a language server, so every editor that speaks the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) knows Sinth: errors while you type, completions, hover documentation, go to definition, an outline of the file and formatting.
+
+Neovim (0.11 or newer), in `init.lua`:
+
+```lua
+vim.filetype.add({ extension = { sinth = "sinth" } })
+vim.lsp.config("sinth", { cmd = { "npx", "sinth", "lsp" }, filetypes = { "sinth" }, root_markers = { "package.json" } })
+vim.lsp.enable("sinth")
+```
+
+Helix, in `languages.toml`:
+
+```toml
+[language-server.sinth]
+command = "npx"
+args = ["sinth", "lsp"]
+
+[[language]]
+name = "sinth"
+scope = "source.sinth"
+file-types = ["sinth"]
+language-servers = ["sinth"]
+```
+
+For Zed, Sublime Text, Emacs and others, set the command `npx sinth lsp` for files ending in `.sinth`.
+
+## Formatting
+
+`sinth fmt` gives every file the same indentation and spacing, without options to discuss. `sinth fmt --check` fails in CI when a file is not formatted, and `sinth fmt -` formats text from standard input for editors.
+
+## Other tools
+
+Run `sinth check --json` for machine-readable diagnostics:
 
 ```json
 { "version": 1, "errors": [{ "code": "E0302", "message": "Unknown name 'cuont'", "loc": { "file": "...", "line": 12, "col": 20 } }], "warnings": [] }

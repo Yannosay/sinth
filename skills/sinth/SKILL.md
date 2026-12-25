@@ -1,11 +1,11 @@
 ---
 name: sinth
-description: Build, debug and deploy websites and web apps written in Sinth, the compiled, type-checked web language (.sinth files, npm package @yannosay/sinth). Use when a project has .sinth files or a sinth.config.json, when the user mentions Sinth, or asks for a new Sinth site, page, component, form, dashboard, server function, redirect, environment variable or deploy (Cloudflare Pages or Workers, Vercel, Netlify, GitHub Pages).
+description: Build, debug and deploy websites and web apps written in Sinth, the compiled, type-checked web language (.sinth files, npm package @yannosay/sinth). Use when a project has .sinth files or a sinth.config.json, when the user mentions Sinth, or asks for a new Sinth site, page, component, form, dashboard, API route, server function, command-line program, test, redirect, environment variable or deploy (Cloudflare Pages or Workers, Vercel, Netlify, GitHub Pages).
 ---
 
 # Sinth
 
-Sinth compiles `.sinth` files (markup, reactive state, functions and scoped styles in one file) to prerendered HTML and a runtime of at most 6 kB gzipped. The compiler type-checks the whole project, so most mistakes surface in `sinth check` before anything runs.
+Sinth compiles `.sinth` files (markup, reactive state, functions and scoped styles in one file) to prerendered HTML plus only the script a page needs. The compiler type-checks the whole project, so most mistakes surface in `sinth check` before anything runs. The same language also runs programs and tests.
 
 Docs: https://sinth.yannosay.com/docs · All docs in one file: https://sinth.yannosay.com/llms-full.txt
 
@@ -13,9 +13,10 @@ Docs: https://sinth.yannosay.com/docs · All docs in one file: https://sinth.yan
 
 1. **Orient.** Pages live in `pages/` (or `app/pages/` when the project uses an `app/` folder). `npx sinth info` prints the source folder, page count and output folder.
 2. **New project:** `npx @yannosay/sinth create my-site --yes`, then `npm install` in it. In the current folder (even one with `.git/`, `.claude/` or a README): `create . --yes`. Use `--template minimal` (one page, no `sinth:ui`) or `--template blank` when the user does not want the starter layout.
-3. **Edit, then check.** After each change run `npx sinth check --json` and fix every error before moving on. Each diagnostic has a `code`, `message`, `loc` (file, line, col) and usually a `hint` with the fix. Codes: https://sinth.yannosay.com/docs/reference/errors
-4. **Run it:** `npx sinth dev` serves http://localhost:3000 with hot reload. `npx sinth build` and `npx sinth preview` show the production build.
-5. **Deploy only when asked:** `npx sinth deploy` (target from `"platform"` in `sinth.config.json`). Read [references/project-and-deploy.md](references/project-and-deploy.md) first.
+3. **Edit, then check.** After each change run `npx sinth check --json` and fix every error before moving on. Each diagnostic has a `code`, `message`, `loc` (file, line, col) and usually a `hint` with the fix. `npx sinth explain E0302` tells what a code means, with an example.
+4. **Test logic.** Put functions with rules into `lib/` and a test next to them (`lib/price.test.sinth`), then run `npx sinth test`. Format with `npx sinth fmt`.
+5. **Run it:** `npx sinth dev` serves http://localhost:3000 with hot reload. `npx sinth build` and `npx sinth preview` show the production build.
+6. **Deploy only when asked:** `npx sinth deploy` (target from `"platform"` in `sinth.config.json`). Read [references/project-and-deploy.md](references/project-and-deploy.md) first.
 
 New files: `npx sinth new page <path>`, `npx sinth new component <Name>`.
 
@@ -37,6 +38,14 @@ Sinth code is short when it uses the language instead of working around it. Befo
 | State shared across pages | a module file with top-level `var`s (a store) | passing values through many components |
 | Navigation | files in `pages/` and `Link(href: ...)` | a router package or `onClick` + `location` |
 | Config values for the browser | `import { PUBLIC_API } from "sinth:env"` | hard-coded URLs |
+| Show something while data loads | `await loadOrders(page) { "Loading" } then orders { ... } catch err, retry { ... }` in markup | `loading` and `error` variables with `if` chains |
+| Keep an error in one part of the page | `try { Chart(data) } catch err, retry { ... }` in markup | nothing, or a page that breaks |
+| Animate what appears, leaves or moves | `if open transition { ... }`, `for item in items key item.id transition(slide) { ... }` | CSS classes switched with timers |
+| A value many components below need | `provide user = user` above, `inject user` below | passing it through every component |
+| A list whose rows the caller designs | `$slot(item: item)` in the component, `List(items: rows) with item { ... }` | functions that return markup |
+| A fixed set of texts, or the shape of an object | `type Status = "open" \| "paid"`, `type Order { num id  Status status  str? note }` | `str` and `obj` with comments |
+| Data that is the same for everyone | `import fetch rates from "https://..."` or a `?build` module, loaded while building | `fetch` in the browser |
+| Input of an API route | `route({ body: { name: str({ min: 1 }) } }, ({ body }) => ...)` from `@yannosay/sinth/server` | hand-written `if` checks on `request.json()` |
 | Load JSON with loading and error states, send a request | `import { query, request } from "sinth:data"`: `var obj users = query("/api/users")` gives `users.data`, `users.error`, `users.loading`, `users.reload()`; `await request(url, { method: "POST", body: { ... } })` | hand-written `fetch` with loading flags |
 | Updates pushed from the server | `channel()` from `@yannosay/sinth/server` and `live()` from `sinth:data` ([references/project-and-deploy.md](references/project-and-deploy.md)) | polling timers, WebSocket libraries |
 | Native file dialogs, notifications, window title in a desktop app | `import { pickFile, saveFile, notify } from "sinth:desktop"` ([references/project-and-deploy.md](references/project-and-deploy.md)) | Electron, custom Tauri commands, or browser-only file inputs |

@@ -30,18 +30,12 @@ match view {
 Modifiers go between the condition and the block:
 
 ```sinth
-if open persist { Settings }              -- keep the branch alive while hidden (state, scroll, focus)
-if visible delay(300) { Toast }           -- remove it 300ms later (exit animations)
-if visible transition("fade") { Toast }   -- adds fade-enter / fade-leave classes
+if open transition { Help }               -- appears and leaves with a short move, ease and blur
+if open transition(fade, 200) { Help }    -- another effect, in 200 ms
+if open persist { Settings }              -- stays alive while hidden (state, scroll, focus)
+if visible delay(300) { Toast }           -- removed 300 ms later
 ```
 
-With `transition("fade")`, the element gets `fade-enter` when it appears (removed on the next frame) and `fade-leave` before it is removed (after 200ms, or `delay`):
-
-```sinth
-style global {
-  .fade-enter, .fade-leave { opacity: 0 }
-  .toast { transition: "opacity 0.2s" }
-}
-```
+[Transitions](transitions.md) lists the effects and shows how to use your own CSS.
 
 Inline conditionals: `Paragraph { done ? "Done" : "Pending" }`.

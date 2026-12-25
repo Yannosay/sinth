@@ -23,15 +23,18 @@ dist/
 
 `dist/` is standard HTML, CSS and JavaScript and needs no server code, so it runs on Cloudflare Pages, Netlify, Vercel, GitHub Pages, S3, nginx or any other static host. Only [`functions/`](#server-functions) need a host that runs them. Pages are written as `about.html`; most hosts serve them at `/about` (on GitHub Pages and nginx, links to `/about.html` or a rewrite rule may be needed).
 
-The build prints what a visitor downloads to open each page, gzipped. This is the starter project:
+The build prints what a visitor downloads to open each page, gzipped. This is the starter project, with a menu, cards and an interactive form from `sinth:ui`:
 
 ```
-  /       index.html  html 1.0 kB  js 8.8 kB      css 2.8 kB
-  /404    404.html    html 641 B   router 2.1 kB  css 2.8 kB
-  /about  about.html  html 635 B   router 2.1 kB  css 2.8 kB
+  Page      HTML       JS     CSS    Total
+  /       1.0 kB  11.3 kB  3.1 kB  15.4 kB  ████████████
+  /404     642 B   2.5 kB  3.0 kB   6.2 kB  ████▊         links only
+  /about   639 B   2.5 kB  3.0 kB   6.2 kB  ████▊         links only
 ```
 
-`router` means the page has no interactive code of its own and only loads the shared navigation script.
+`links only` means the page has no interactive code of its own and only loads the shared navigation script. On large sites the list shows the biggest pages; `--verbose` shows all.
+
+The same project gives the same files, byte for byte, on every computer and in every folder.
 
 ## Build report
 
@@ -46,6 +49,12 @@ The build prints what a visitor downloads to open each page, gzipped. This is th
 Keep it as an artifact of your pipeline. To stop a build instead of reading a report, set a [`policy`](../tooling/configuration.md#policy).
 
 Every page includes `<meta name="generator" content="Sinth">` unless you set `generator` yourself. Sinth uses it to recognize its own output folder, so a rebuild never deletes files it did not write.
+
+## Repeatable builds
+
+- `npm ci` installs the exact versions of `package-lock.json`.
+- `sinth build --locked` stops when data from [`import fetch`](../full-stack/data-fetching.md#from-an-address) is not saved in the repository, so a build never depends on somebody else's server.
+- The checksums in the build report show that two builds are the same.
 
 ## Server functions
 

@@ -13,7 +13,6 @@ import Card from "./components/Card.sinth"            -- default: the component 
 import * as UI from "./components/ui.sinth"           -- namespace: UI.Card { ... }
 import "./components/Navbar.sinth"                    -- all components of the file
 import { Button } from "sinth:ui"                     -- built-in library
-import * as UI from "sinth:ui"                        -- all of it, as UI.Button, UI.Card, ...
 import { Chart } from "charts/Chart"                  -- from a library folder (libraryPaths)
 import { Map } from "sinth-maps"                      -- npm package with a "sinth" field
 

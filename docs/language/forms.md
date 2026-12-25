@@ -31,6 +31,8 @@ Select(multiple: true, model: toppings) { ... }
 
 Bindings also work on object fields and array items: `Checkbox(model: todo.done)`, `Input(model: rows[i].name)`.
 
+What visitors type before the script of the page has loaded is kept, together with the focus and the selection.
+
 ## Focus
 
 `autofocus: true` focuses a field when it appears, also inside `if` and `for`, where browsers on their own only honor it while the page loads. That makes edit-in-place a few lines:

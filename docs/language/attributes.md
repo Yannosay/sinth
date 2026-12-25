@@ -53,5 +53,6 @@ Paragraph(color: "gray", fontSize: "1.2rem", marginTop: "0") { "..." }
 | `html: str` | sets trusted inner HTML |
 | `level: 1..6` | heading level for `Heading` |
 | `key` | reserved for loops |
+| `dataTransition: true` | the part that moves when the [page changes](transitions.md#between-pages) |
 
 Lowercase inline handlers like `onclick: "..."` are rejected (E0334); use `onClick:` with a Sinth handler.

@@ -1,11 +1,11 @@
 ---
 title: Naming conventions
-description: The official naming conventions for Sinth 5 projects.
+description: The official naming conventions for Sinth projects.
 ---
 
 # Naming conventions
 
-These are the conventions for Sinth 5. The compiler accepts more than this; following them keeps projects consistent, reads well in reviews, and matches what `sinth create`, `sinth:ui` and the Sinth skill for AI agents produce.
+These are the official conventions. The compiler accepts more than this; following them keeps projects consistent, reads well in reviews, and matches what `sinth create`, `sinth:ui` and the Sinth skill for AI agents produce.
 
 ## Summary
 
@@ -22,6 +22,8 @@ These are the conventions for Sinth 5. The compiler accepts more than this; foll
 | CSS classes | kebab-case | `.order-row`, `.is-active` |
 | Custom properties | kebab-case | `--brand-color` |
 | Environment variables | SCREAMING_SNAKE_CASE, `PUBLIC_` for pages | `PUBLIC_API_URL`, `STRIPE_SECRET` |
+| Types | PascalCase, singular | `type Order { ... }`, `type Status = "open" \| "paid"` |
+| Tests | the file they test, ending in `.test.sinth` | `lib/format-money.test.sinth` |
 | Server routes | kebab-case paths in `functions/` | `functions/api/order-items/[id].ts` |
 | Modules of functions | kebab-case files | `lib/format-money.sinth` |
 
@@ -67,7 +69,8 @@ A hyphen joins a name only where that exact name is declared in the file (or imp
 |---|---|
 | Names starting with `$$` | The Sinth runtime |
 | `Html.` before a name | The built-in element of that name |
-| `sinth:` imports | Built-in libraries (`sinth:ui`, `sinth:env`, `sinth:desktop`) |
+| `sinth:` imports | Built-in libraries (`sinth:ui`, `sinth:data`, `sinth:env`, `sinth:desktop`, `sinth:system`, `sinth:test`) |
 | `PUBLIC_` environment variables | Values that may reach the browser |
 | `ui-` classes, `--ui-` properties | `sinth:ui` |
 | `_sinth/`, `.sinth/` | Build output and caches |
+| `fetched/`, `sinth.lock.json` | Data that `sinth fetch` saved |

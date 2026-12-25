@@ -115,7 +115,7 @@ Layout(current: "/about") {
 
 ## Client-side navigation
 
-Links between pages of your site load without a full page reload. When a visitor clicks a link, Sinth fetches the next page's prerendered HTML, updates the title, meta tags and stylesheets, swaps the content and starts the page's interactive code. Pages are prefetched when a link is hovered or focused, so most navigations feel instant.
+Links between pages of your site load without a full page reload. When a visitor clicks a link, Sinth fetches the next page's prerendered HTML, updates the title, meta tags and stylesheets, changes the content with a short [transition](../language/transitions.md#between-pages) and starts the page's interactive code. Pages are fetched ahead when a link is hovered or focused, so most navigations feel instant.
 
 - Back and forward buttons, scroll positions and `#anchors` work as expected.
 - Every page stays real HTML: search engines, link previews and visitors without JavaScript get the full page.
@@ -132,12 +132,14 @@ Link(href: "/legacy", dataReload: true) { "Old page" }
 { "router": false }
 ```
 
-With `"router": false`, pages without interactivity ship no JavaScript at all.
+With `"router": false`, and on a site with a single page, pages without interactivity ship no JavaScript at all.
 
 After each navigation Sinth dispatches a `sinth:navigate` event on `window`, for example for analytics:
 
 ```sinth
 onMount {
-  window.addEventListener("sinth:navigate", (e) => console.log("now at", e.detail.url))
+  const log = (e) => console.log("now at", e.detail.url)
+  window.addEventListener("sinth:navigate", log)
+  return () => window.removeEventListener("sinth:navigate", log)
 }
 ```

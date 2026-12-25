@@ -16,13 +16,13 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`, edit `pages/index.sinth` and save. The page updates instantly and keeps its state.
+Open `http://localhost:3000`, edit `pages/index.sinth` and save. The page updates instantly and keeps its state. Press `h` in the terminal for shortcuts, such as `o` to open the site.
 
 `create` asks for a template:
 
 | Template | Contents |
 |---|---|
-| `starter` | A layout component, two pages, a 404 page and the `sinth:ui` library |
+| `starter` | A layout component, two pages, a 404 page, the `sinth:ui` library and a first test |
 | `minimal` | One page with a counter |
 | `blank` | Configuration and empty folders |
 
@@ -39,8 +39,10 @@ Inside a project, the scripts in `package.json` use the project's own Sinth vers
 
 ## Editor setup
 
-- **VS Code**: install the extension from the [latest release](https://github.com/Yannosay/sinth/releases/latest) (`sinth-vscode-*.vsix`, then **Extensions: Install from VSIX**). It adds highlighting, completions, hover docs, go to definition and inline errors.
+- **VS Code**: install the extension from the [latest release](https://github.com/Yannosay/sinth/releases/latest) (`sinth-vscode-*.vsix`, then **Extensions: Install from VSIX**). It adds highlighting, completions, hover docs, go to definition, formatting and inline errors.
 - **Sinth IDE**: a desktop editor built for Sinth, with a setup that gets Node.js and Sinth ready. [Download it](https://sinth.yannosay.com/download) for Windows, macOS or Linux.
+
+- **Other editors**: Neovim, Helix, Zed, Sublime Text and others get the same help from the built-in [language server](../tooling/editors.md#other-editors).
 
 See [Editor support](../tooling/editors.md) for details.
 
@@ -51,6 +53,7 @@ npm run dev       # dev server with hot reload
 npm run build     # production build in dist/
 npm run preview   # serve dist/ locally with production headers
 npm run check     # type-check without building
+npm test          # run the tests of the starter template
 npm run deploy    # deploy (Cloudflare Pages by default, see Deploying)
 ```
 

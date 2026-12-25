@@ -102,7 +102,8 @@ function complete(files, main) {
     if (error.code === "E0601" && name) {
       const [target] = name.split("?");
       const place = path.posix.join(target.startsWith("/") ? "" : path.posix.dirname(file), target).replace(/^(\.\.\/)+/, "");
-      const contents = /\.json$/.test(place) ? JSON.stringify([ENTRY]) : /\.(ts|js|mjs)$/.test(place) ? (name.includes("?build") ? `export default () => (${JSON.stringify([ENTRY])});` : [...text.matchAll(/import \{([^}]*)\} from/g)].flatMap(m => m[1].split(",")).map(n => `export const ${n.trim().split(/\s+as\s+/)[0]} = () => null;`).join("\n")) : /\.(scss|css|txt)$/.test(place) ? "" : stubModule([...files.values()], name);
+      const picked = [...text.matchAll(/import \{([^}]*)\} from "([^"]+\.json)"/g)].filter(m => m[2] === name).flatMap(m => m[1].split(",").map(n => n.trim().split(/\s+as\s+/)[0]));
+      const contents = /\.json$/.test(place) ? JSON.stringify(picked.length ? Object.fromEntries(picked.map(n => [n, [ENTRY]])) : [ENTRY]) : /\.(ts|js|mjs)$/.test(place) ? (name.includes("?build") ? `export default () => (${JSON.stringify([ENTRY])});` : [...text.matchAll(/import \{([^}]*)\} from/g)].flatMap(m => m[1].split(",")).map(n => `export const ${n.trim().split(/\s+as\s+/)[0]} = () => null;`).join("\n")) : /\.(scss|css|txt)$/.test(place) ? "" : stubModule([...files.values()], name);
       files.set(/\.\w+$/.test(place) ? place : `${place}.sinth`, contents);
       continue;
     }
