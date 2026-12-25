@@ -179,7 +179,6 @@ import confetti from "canvas-confetti"         -- npm packages are bundled
 import data from "./data.json"                 -- inlined at build time
 import posts from "./posts.ts?build"           -- default export (data or async function) run at build time: Markdown, CMS, database
 import text from "./notes.txt?raw"             -- file as text
-import Rate[] rates from "./rates.json"        -- checked against the type while building
 import "./styles/reset.css"
 import font "Inter:400,600"                     -- Google Fonts
 extern Chart                                   -- a global from an external script
@@ -220,7 +219,7 @@ Main { Heading(level: 1) { post.title } }
 
 Links between pages navigate instantly (no full reload). Add `dataReload: true` to a link to opt out.
 
-`import fetch rates from "https://example.com/rates.json"` (also `import fetch Rate[] rates from ...`) loads data while building; `npx sinth fetch` saves it in the repository.
+`import fetch rates from "https://example.com/rates.json"` loads data while building; `npx sinth fetch` saves it in the repository. A type before the name checks the data: `import Rate[] rates from "./rates.json"`, also after `import fetch`.
 
 ## Programs and tests
 
