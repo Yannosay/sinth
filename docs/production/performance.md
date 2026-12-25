@@ -9,7 +9,7 @@ description: How Sinth renders pages and keeps them fast.
 
 - **Finished HTML.** Every page is rendered when you build, or on the server for [pages on request](../full-stack/pages-on-request.md), so its content is visible before any script runs and readable for search engines.
 - **No framework code when none is needed.** A page without events, bindings, scripts or values that only a browser knows ships no runtime. It loads the navigation script (2 kB gzipped, 2.5 kB with animated page changes), or nothing with `"router": false` and on sites with a single page.
-- **Only the parts you use.** The compiler takes the pieces of the runtime that a page needs. A counter is 2.3 kB of script, the whole runtime 10 kB.
+- **Only the parts you use.** The compiler takes the pieces of the runtime that a page needs. A counter is 2.4 kB of script, the whole runtime 10 kB.
 - **Shared code once.** Code that several pages use is split into files of its own, loaded early with `modulepreload` and cached for a year. File names contain a checksum, so a new version is always fetched.
 - **Large parts later.** [`import lazy`](../language/async-content.md#load-a-component-later) loads a component when it is first shown.
 

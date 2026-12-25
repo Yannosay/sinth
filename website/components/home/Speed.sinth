@@ -26,7 +26,7 @@ component Speed() {
   Part(id: "speed", title: "Pages arrive finished", file: "Speed.sinth", raised: true) {
     slot(name: "text") {
       Paragraph {
-        "Every page is rendered before a visitor asks for it. Where nothing moves, no framework code is sent. Where something does, the compiler takes only the parts it needs: a counter is 2.3 kB of script, the whole runtime 10 kB."
+        "Every page is rendered before a visitor asks for it. Where nothing moves, no framework code is sent. Where something does, the compiler takes only the parts it needs: a counter is 2.4 kB of script, the whole runtime 10 kB."
       }
       if loaded > 0 { Paragraph(class: "speed__live") { "This page, with all its demos, has loaded " Strong { loaded + " kB" } " of JavaScript so far." } }
     }

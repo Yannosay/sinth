@@ -1514,6 +1514,7 @@ export interface PageModule {
   restore?: (state: Record<string, unknown>) => void;
   dev?: boolean;
   keep?: (target: Element) => () => () => void;
+  look?: (target: Element, content: DocumentFragment) => () => void;
 }
 
 export function mount(target: Element, render: Render): MountedApp {
@@ -1599,11 +1600,57 @@ export function keepEdits(target: Element): () => () => void {
   };
 }
 
-function replaceBody(content: DocumentFragment, keep: PageModule["keep"]): void {
+function childPath(node: Element, top: Element): number[] | undefined {
+  const path: number[] = [];
+  for (let at = node; at !== top;) {
+    const parent = at.parentElement;
+    if (!parent) return undefined;
+    path.unshift(Array.prototype.indexOf.call(parent.children, at));
+    at = parent;
+  }
+  return path;
+}
+
+function styleAnimations(): { animation: CSSAnimation; target: Element; id: string }[] {
+  if (typeof CSSAnimation === "undefined" || !document.getAnimations) return [];
+  return document.getAnimations().flatMap(animation => {
+    const effect = animation.effect as KeyframeEffect | null;
+    if (!(animation instanceof CSSAnimation) || animation.timeline !== document.timeline || !effect?.target) return [];
+    return [{ animation, target: effect.target, id: `${effect.pseudoElement ?? ""} ${animation.animationName}` }];
+  });
+}
+
+export function keepLook(target: Element, content: DocumentFragment): () => void {
+  const drawn = new Set(Array.from(target.querySelectorAll("img"), img => (img.complete ? img.src : "")));
+  for (const img of Array.from(content.querySelectorAll("img"))) if (drawn.has(img.src)) img.decoding = "sync";
+  const before = new Map<Element, Map<string, Animation>>();
+  for (const { animation, target: node, id } of styleAnimations()) {
+    if (!before.has(node)) before.set(node, new Map());
+    before.get(node)!.set(id, animation);
+  }
+  const times = new Map(Array.from(before, ([node, own]) => [node, new Map(Array.from(own, ([id, a]) => [id, a.currentTime]))]));
+  const top = Array.from(target.children);
+  return () => {
+    for (const { animation, target: node, id } of styleAnimations()) {
+      const [first, ...rest] = childPath(node, target) ?? [];
+      if (first === undefined) continue;
+      const twin = rest.reduce<Element | undefined>((at, i) => at?.children[i], top[first]);
+      if (!twin || twin.tagName !== node.tagName || twin.getAttribute("class") !== node.getAttribute("class")) continue;
+      const time = times.get(twin)?.get(id);
+      if (time !== undefined) animation.currentTime = time;
+      else if (animation.effect?.getTiming().iterations !== Infinity) animation.finish();
+    }
+  };
+}
+
+function replaceBody(content: DocumentFragment, { keep, look }: PageModule): void {
   const { body, activeElement } = document;
   const restore = keep?.(body);
+  const settle = look?.(body, content);
   const find = activeElement && activeElement !== body ? twinIn(body, activeElement) : undefined;
   body.replaceChildren(content);
+  settle?.();
+  (globalThis as unknown as HotGlobal).__sinth_shown__?.();
   const select = restore?.();
   const twin = find?.();
   if (!twin) return;
@@ -1614,6 +1661,7 @@ function replaceBody(content: DocumentFragment, keep: PageModule["keep"]): void 
 interface HotGlobal {
   __sinth_app__?: { dispose(keepState?: boolean): void };
   __sinth_hmr_state__?: Record<string, unknown>;
+  __sinth_shown__?: () => void;
   sinthRender?: () => void;
   sinth?: { update(): void; schedule(): void; navigate(to: string, options?: { replace?: boolean }): void };
 }
@@ -1653,7 +1701,7 @@ export function boot(page: PageModule): void {
       }
       if (!waiting.length) {
         app = owner;
-        replaceBody(frag, page.keep);
+        replaceBody(frag, page);
         return;
       }
       discarding = true;

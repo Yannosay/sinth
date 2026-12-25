@@ -54,7 +54,7 @@ You need Node.js 20.19 or newer.
 **Under the hood**
 
 - An update touches only what depends on the changed variable, instead of comparing every value on the page
-- Every part of the runtime is optional. A site with a single page no longer loads the navigation script, so a page with a counter went from 3.7 to 2.3 kB of script. On sites with several pages, an interactive page has 0.5 to 1.5 kB more than before, which is what precise updates cost
+- Every part of the runtime is optional. A site with a single page no longer loads the navigation script, so a page with a counter went from 3.7 to 2.4 kB of script. On sites with several pages, an interactive page has 0.5 to 1.5 kB more than before, which is what precise updates cost
 - Checking a site with 300 pages takes about a third less time
 - The same project gives the same files on every computer
 

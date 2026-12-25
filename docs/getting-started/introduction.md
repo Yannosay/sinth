@@ -27,7 +27,7 @@ style {
 - **One file per page or component.** Markup, state, functions and scoped styles live together, without boilerplate, hooks or a virtual DOM.
 - **Precise updates.** Assigning to a `var` updates the page. The compiler works out which parts of the page use which variables, so a change touches those parts and nothing else.
 - **Mistakes found early.** Unknown names, wrong types, missing parameters, misspelled fields and unhandled cases are errors with the line, the reason and a suggestion, before anything reaches a browser.
-- **Pages that are there at once.** Every page is finished HTML. Pages without interactivity load no framework code at all, and a page with a counter loads 2.3 kB.
+- **Pages that are there at once.** Every page is finished HTML. Pages without interactivity load no framework code at all, and a page with a counter loads 2.4 kB.
 - **Smooth navigation.** Links open without a full reload, with a short move, ease and blur between pages, while every page stays a real HTML file.
 - **45 accessible components.** [`sinth:ui`](../components/sinth-ui.md) covers forms, dialogs, tables, menus, date and file fields, command palettes and long lists, in four looks and your own brand color.
 - **A server when you need one.** [Typed API routes](../full-stack/api-routes.md), [pages rendered on request](../full-stack/pages-on-request.md), encrypted sessions, live data, metrics and health checks run on your own server, in a container, on Cloudflare, Vercel or Netlify.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 6.0.1
+
+Page changes no longer flash.
+
+- The page you leave keeps its styles until the next one is shown. Before, they were removed while it was still fading out.
+- Everything the next page needs is loaded first, then the transition starts. On a slow connection the content no longer disappears while it waits, and the address changes together with the page.
+- Sites with `scroll-behavior: smooth` open the next page at the right place instead of scrolling there.
+- CSS animations continue when the script takes over a finished page. Before, they started again shortly after the first load.
+- The transition starts with the first frame that is shown, also on large pages.
+- A click on another link, or Back, while a page is still loading ends that navigation cleanly.
+- `sinth fmt` names files correctly in folders that are links.
+
 ## 6.0.0
 
 Sinth 6 is the version to build on for years. The syntax is the same, most projects update without changing a line, and what stays stable is written down and tested.
@@ -54,7 +66,7 @@ npx sinth upgrade
 ### Speed and size
 
 - An update touches only what depends on the changed variable. With 1,000 rows, selecting one takes 0.3 instead of 0.6 ms, creating all of them 4.8 instead of 5.6 ms, and a change elsewhere on the page less than 0.1 instead of 0.4 ms (median in Chrome on one desktop computer).
-- A page loads only the parts of the runtime it uses. A site with one page and a counter went from 3.7 to 2.3 kB of script. On sites with several pages, an interactive page has 0.5 to 1.5 kB more than before, which pays for precise updates and page transitions.
+- A page loads only the parts of the runtime it uses. A site with one page and a counter went from 3.7 to 2.4 kB of script. On sites with several pages, an interactive page has 0.5 to 1.5 kB more than before, which pays for precise updates and page transitions.
 - Checking a site with 300 pages takes about a third less time.
 
 ### Fixed

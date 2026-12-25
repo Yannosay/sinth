@@ -9,6 +9,7 @@
 interface RouterGlobal {
   __sinth_router__?: boolean;
   __sinth_app__?: { dispose(keepState?: boolean): void };
+  __sinth_shown__?: () => void;
 }
 
 interface HistoryState {
@@ -31,11 +32,11 @@ const LEAVE_TIME = 110;
 const ENTER_TIME = 280;
 
 interface Entered {
-  startedAt: number;
   part: Element;
+  animation?: Animation;
 }
 
-let motion: { leave(): Promise<void>; enter(before?: Entered): Entered } | undefined;
+let motion: { leave(): Promise<void>; stay(): void; enter(before?: Entered): Entered } | undefined;
 
 function movingPart(): Element {
   return document.querySelector("[data-transition]") ?? document.querySelector("main") ?? document.body;
@@ -55,16 +56,23 @@ export function animatePages(name: string): void {
       const animation = leaving = movingPart().animate([{}, hidden], { duration: LEAVE_TIME, easing: "ease-in", fill: "forwards" });
       await Promise.race([animation.finished.catch(() => undefined), new Promise(resolve => setTimeout(resolve, LEAVE_TIME + 40))]);
     },
+    stay() {
+      const animation = leaving;
+      leaving = undefined;
+      if (!animation) return;
+      animation.onfinish = () => animation.cancel();
+      animation.reverse();
+    },
     enter(before) {
       leaving?.cancel();
       leaving = undefined;
-      const startedAt = before?.startedAt ?? performance.now();
       const part = movingPart();
-      if (part !== before?.part && movesPages()) {
-        const animation = part.animate([from, {}], { duration: ENTER_TIME, easing: EASE });
-        animation.currentTime = performance.now() - startedAt;
-      }
-      return { startedAt, part };
+      if (part === before?.part) return before;
+      const passed = before ? before.animation?.currentTime ?? 0 : 0;
+      if (!movesPages() || Number(passed) >= ENTER_TIME || before && !before.animation) return { part };
+      const animation = part.animate([from, {}], { duration: ENTER_TIME, easing: EASE });
+      if (passed) animation.currentTime = passed;
+      return { part, animation };
     },
   };
 }
@@ -125,16 +133,33 @@ function headKey(node: Element): string | null {
   }
 }
 
-/** Brings the live head in line with the next document. New stylesheets load before the swap to avoid a flash of unstyled content. */
-async function syncHead(next: Document): Promise<void> {
-  document.title = next.title;
+interface NextHead {
+  ready: Promise<unknown>;
+  apply(): void;
+  discard(): void;
+}
+
+function settled(link: HTMLLinkElement): Promise<unknown> {
+  return new Promise(resolve => { link.onload = link.onerror = resolve; });
+}
+
+/** Loads what the next page needs without touching the shown one: its stylesheets stay switched off until `apply`. */
+function prepareHead(next: Document, entry: string | null): NextHead {
   const current = new Map<string, Element>();
   for (const node of Array.from(document.head.children)) {
     const key = headKey(node);
     if (key) current.set(key, node);
   }
   const loading: Promise<unknown>[] = [];
+  const early: Element[] = [];
+  const steps: (() => void)[] = [];
   const keep = new Set<Element>();
+  const add = (link: HTMLLinkElement): void => {
+    early.push(link);
+    loading.push(settled(link));
+    document.head.appendChild(link);
+  };
+  const preloads = document.createElement("link").relList?.supports?.("modulepreload") ?? false;
   for (const node of Array.from(next.head.children)) {
     const key = headKey(node);
     if (!key) continue;
@@ -145,18 +170,40 @@ async function syncHead(next: Document): Promise<void> {
     }
     if (node.tagName === "SCRIPT" && (node as HTMLScriptElement).type === "module" && node.hasAttribute(ENTRY_ATTR)) continue;
     const clone = node.tagName === "SCRIPT" ? recreateScript(node as HTMLScriptElement) : document.importNode(node, true);
-    if (clone instanceof HTMLLinkElement && clone.rel === "stylesheet") {
-      loading.push(new Promise(resolve => { clone.onload = clone.onerror = resolve; }));
-    }
-    document.head.appendChild(clone);
     keep.add(clone);
+    if (clone instanceof HTMLLinkElement && clone.rel === "stylesheet") {
+      const media = clone.getAttribute("media");
+      clone.media = "not all";
+      add(clone);
+      steps.push(() => {
+        if (media === null) clone.removeAttribute("media");
+        else clone.media = media;
+      });
+    } else if (clone instanceof HTMLLinkElement && clone.rel === "modulepreload" && preloads) add(clone);
+    else steps.push(() => document.head.appendChild(clone));
   }
-  await Promise.all(loading);
-  for (const node of current.values()) {
-    if (keep.has(node) || (node.tagName === "STYLE" && node.id.startsWith("sinth-"))) continue;
-    if (node.tagName === "SCRIPT" && (node as HTMLScriptElement).src.includes("/__sinth/")) continue;
-    node.remove();
+  if (entry && preloads) {
+    const link = document.createElement("link");
+    link.rel = "modulepreload";
+    link.href = entry;
+    add(link);
+    steps.push(() => link.remove());
   }
+  return {
+    ready: Promise.all(loading),
+    apply() {
+      document.title = next.title;
+      for (const step of steps) step();
+      for (const node of current.values()) {
+        if (keep.has(node) || (node.tagName === "STYLE" && node.id.startsWith("sinth-"))) continue;
+        if (node.tagName === "SCRIPT" && (node as HTMLScriptElement).src.includes("/__sinth/")) continue;
+        node.remove();
+      }
+    },
+    discard() {
+      for (const node of early) node.remove();
+    },
+  };
 }
 
 function recreateScript(source: HTMLScriptElement): HTMLScriptElement {
@@ -173,7 +220,7 @@ function entryOf(doc: Document): string | null {
 
 function scrollTo(url: URL, restore?: number): void {
   if (restore !== undefined) {
-    window.scrollTo(0, restore);
+    window.scrollTo({ left: 0, top: restore, behavior: "instant" });
     return;
   }
   let target: HTMLElement | null = null;
@@ -184,8 +231,8 @@ function scrollTo(url: URL, restore?: number): void {
       target = document.getElementById(url.hash.slice(1));
     }
   }
-  if (target) target.scrollIntoView();
-  else window.scrollTo(0, 0);
+  if (target) target.scrollIntoView({ behavior: "instant" });
+  else window.scrollTo({ left: 0, top: 0, behavior: "instant" });
 }
 
 function saveScroll(): void {
@@ -194,6 +241,7 @@ function saveScroll(): void {
 
 async function navigate(url: URL, mode: "push" | "replace" | "pop", restore?: number): Promise<void> {
   const id = ++token;
+  motion?.stay();
   const res = await load(url);
   if (res && isPrivate(res)) cache.delete(pageKey(url));
   if (id !== token) return;
@@ -216,34 +264,43 @@ async function navigate(url: URL, mode: "push" | "replace" | "pop", restore?: nu
     location.href = url.href;
     return;
   }
+  const page = entryOf(doc);
+  const entry = page && executed.has(page) ? `${page}${page.includes("?") ? "&" : "?"}v=${id}` : page;
+  const head = prepareHead(doc, entry);
+  await head.ready;
+  if (id === token) await motion?.leave();
+  if (id !== token) {
+    head.discard();
+    return;
+  }
   if (mode === "push") {
     saveScroll();
     history.pushState({ sinth: true, scroll: 0 } satisfies HistoryState, "", url.href);
   }
   else if (mode === "replace") history.replaceState({ sinth: true, scroll: 0 } satisfies HistoryState, "", url.href);
   else if (res.redirected) history.replaceState(history.state, "", url.href);
-  await Promise.all([syncHead(doc), motion?.leave()]);
-  if (id !== token) return;
   g.__sinth_app__?.dispose(false);
   g.__sinth_app__ = undefined;
+  head.apply();
   document.documentElement.lang = doc.documentElement.lang;
   document.documentElement.className = doc.documentElement.className;
   document.body.className = doc.body.className;
   document.body.replaceChildren(...Array.from(doc.body.childNodes).map(n => document.importNode(n, true)));
   shown = pageKey(url);
   scrollTo(url, restore);
-  const entered = motion?.enter();
-  const entry = entryOf(doc);
-  if (entry) {
-    const src = executed.has(entry) ? `${entry}${entry.includes("?") ? "&" : "?"}v=${id}` : entry;
-    executed.add(entry);
+  let entered = motion?.enter();
+  g.__sinth_shown__ = () => {
+    if (id === token && entered) entered = motion?.enter(entered);
+  };
+  if (page && entry) {
+    executed.add(page);
     try {
-      await import(/* @vite-ignore */ src);
+      await import(/* @vite-ignore */ entry);
     } catch {
       location.href = url.href;
       return;
     }
-    if (id === token && entered) motion?.enter(entered);
+    if (id !== token) return;
   }
   window.dispatchEvent(new CustomEvent("sinth:navigate", { detail: { url: url.href } }));
 }
@@ -282,7 +339,11 @@ function start(): void {
 
   window.addEventListener("popstate", e => {
     const url = new URL(location.href);
-    if (pageKey(url) === shown) return;
+    if (pageKey(url) === shown) {
+      token++;
+      motion?.stay();
+      return;
+    }
     void navigate(url, "pop", (e.state as HistoryState | null)?.scroll ?? 0);
   });
   window.addEventListener("pagehide", saveScroll);

@@ -15,7 +15,7 @@ Main {
 }
 ```
 
-A visitor downloads 0.3 kB of HTML and 2.3 kB of JavaScript for this page (gzipped, runtime included).
+A visitor downloads 0.3 kB of HTML and 2.4 kB of JavaScript for this page (gzipped, runtime included).
 
 [Playground](https://sinth.yannosay.com/playground) · [Documentation](https://sinth.yannosay.com/docs) · [Tutorial](https://sinth.yannosay.com/docs/getting-started/tutorial)
 

@@ -327,6 +327,7 @@ function originOf(url: string): string {
   }
 }
 
+const MOVING = /animation|@(?:use|import|include|forward)\b/;
 const EDITABLE = /<(?:input|textarea|select|details)\b/i;
 
 function leadsToPages(compiled: CompiledPage[]): boolean {
@@ -370,8 +371,9 @@ export async function buildProject(project: Project, options: BuildOptions): Pro
       for (const f of project.lazyFiles(c.graph)) if (project.compile(f).css) lines.push(`import ${JSON.stringify("sinth-css:" + f)};`);
       lines.push(`import * as page from ${JSON.stringify(c.page.file)};`);
       const editable = !!c.server || c.instances.some(i => EDITABLE.test(i.prerendered));
-      lines.push(`import { boot${editable ? ", keepEdits" : ""} } from "sinth-runtime";`);
-      lines.push(`boot({ render: page.render, state: page.state, restore: page.restore, dev: ${project.dev}${editable ? ", keep: keepEdits" : ""} });`);
+      const drawn = c.instances.some(i => /<img\b/i.test(i.prerendered)) || c.graph.some(f => MOVING.test(project.compile(f).css)) || c.styleImports.some(f => !fs.existsSync(f) || MOVING.test(fs.readFileSync(f, "utf-8")));
+      lines.push(`import { boot${editable ? ", keepEdits" : ""}${drawn ? ", keepLook" : ""} } from "sinth-runtime";`);
+      lines.push(`boot({ render: page.render, state: page.state, restore: page.restore, dev: ${project.dev}${editable ? ", keep: keepEdits" : ""}${drawn ? ", look: keepLook" : ""} });`);
     } else {
       for (const f of c.graph) if (project.compile(f).css) lines.push(`import ${JSON.stringify("sinth-css:" + f)};`);
     }
