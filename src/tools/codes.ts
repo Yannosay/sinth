@@ -143,6 +143,7 @@ export const CODES: Readonly<Record<string, CodeInfo>> = {
   W0311: entry("A plain element in a file that uses `sinth:ui` components with the same name", "Import the component as well, or write `Html.Button`. This is a hint and never fails a check."),
   W0331: entry("Children in an element that cannot have any; they are ignored", "Put them next to the element."),
   W0401: entry("`null` for a type that does not allow it", "Write the type with `?`.", "var str name = null", "var str? name = null"),
+  W0403: entry("A default value that does not fit the type of its parameter", "Change the default or the type."),
   W0402: entry("A `match` that does not handle every value of the type", "Add the missing arms, or an `else` arm."),
   W0800: entry("A warning of the bundler", "The message names the place."),
   W0810: entry("`functions/` on a platform that cannot run it", "Choose a `platform` with server code."),

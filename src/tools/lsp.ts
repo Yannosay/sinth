@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { Diagnostic, Loc, SinthError } from "../compiler/diagnostics";
-import { loadConfig } from "../project/config";
+import { loadConfig, realRoot } from "../project/config";
 import { Project } from "../project/project";
 import { explain } from "./codes";
 import { format } from "./format";
@@ -24,8 +24,13 @@ interface Range {
   end: Position;
 }
 
-interface Document {
+interface Located {
+  root: string;
   file: string;
+}
+
+interface Document {
+  opened: string;
   text: string;
   timer?: NodeJS.Timeout;
 }
@@ -49,6 +54,7 @@ function projectRootOf(file: string, workspace: string[]): string {
 export class LanguageServer {
   private readonly documents = new Map<string, Document>();
   private readonly services = new Map<string, LanguageService>();
+  private readonly linked = new Map<string, string>();
   private workspace: string[] = [];
   private stopping = false;
 
@@ -100,22 +106,23 @@ export class LanguageServer {
     if (!HANDLED.has(method)) throw new UnknownMethod(`Unknown request '${method}'`);
     if (!doc) return null;
     if (method === "textDocument/formatting") return this.formatting(doc, params.options as { tabSize?: number; insertSpaces?: boolean } | undefined);
-    if (!fs.existsSync(doc.file)) return null;
-    const service = this.serviceFor(doc.file);
+    if (!fs.existsSync(doc.opened)) return null;
+    const { root, file } = this.locate(doc);
+    const service = this.serviceFor(root);
     const at = params.position ? toPlace(params.position as Position) : { line: 1, col: 1 };
     switch (method) {
       case "textDocument/definition": {
-        const loc = service.definition(doc.file, at);
-        return loc ? { uri: pathToFileURL(loc.file).href, range: this.wordRange(service, loc) } : null;
+        const loc = service.definition(file, at);
+        return loc ? { uri: this.uriOf(loc.file), range: this.wordRange(service, loc) } : null;
       }
       case "textDocument/hover": {
-        const hover = service.hover(doc.file, at);
+        const hover = service.hover(file, at);
         return hover ? { contents: { kind: "markdown", value: [hover.code && `\`\`\`sinth\n${hover.code}\n\`\`\``, hover.text].filter(Boolean).join("\n\n") } } : null;
       }
-      case "textDocument/completion": return service.complete(doc.file, at).map(s => ({
+      case "textDocument/completion": return service.complete(file, at).map(s => ({
         label: s.name, kind: COMPLETION_KINDS[s.kind], detail: s.detail, documentation: s.doc ? { kind: "markdown", value: s.doc } : undefined, insertText: s.insert,
       }));
-      default: return service.symbols(doc.file).map(s => ({
+      default: return service.symbols(file).map(s => ({
         name: s.name, detail: s.detail, kind: SYMBOL_KINDS[s.kind], range: this.wordRange(service, s.loc), selectionRange: this.wordRange(service, s.loc),
       }));
     }
@@ -137,25 +144,38 @@ export class LanguageServer {
     };
   }
 
-  private serviceFor(file: string): LanguageService {
-    const root = projectRootOf(file, this.workspace);
+  private locate(doc: Document): Located {
+    const opened = projectRootOf(doc.opened, this.workspace);
+    const root = realRoot(opened);
+    if (root !== opened) this.linked.set(root, opened);
+    return { root, file: path.join(root, path.relative(opened, doc.opened)) };
+  }
+
+  private uriOf(file: string): string {
+    const root = [...this.linked.keys()].find(r => file.startsWith(r + path.sep));
+    return pathToFileURL(root ? path.join(this.linked.get(root)!, path.relative(root, file)) : file).href;
+  }
+
+  private serviceFor(root: string): LanguageService {
     let service = this.services.get(root);
     if (!service) {
       const { config } = loadConfig(root, "development");
       service = new LanguageService(new Project(root, config, true));
       this.services.set(root, service);
-      for (const doc of this.documents.values()) if (projectRootOf(doc.file, this.workspace) === root) service.project.setUnsaved(doc.file, doc.text);
+      for (const doc of this.documents.values()) {
+        const place = this.locate(doc);
+        if (place.root === root) service.project.setUnsaved(place.file, doc.text);
+      }
     }
     return service;
   }
 
   private changed(uri: string, text: string): void {
     if (!uri.startsWith("file:")) return;
-    const file = fileURLToPath(uri);
-    const doc = this.documents.get(uri) ?? { file, text };
+    const doc = this.documents.get(uri) ?? { opened: fileURLToPath(uri), text };
     doc.text = text;
     this.documents.set(uri, doc);
-    this.guard(() => fs.existsSync(file) && this.serviceFor(file).update(file, text));
+    this.guard(() => this.update(doc, text));
     clearTimeout(doc.timer);
     doc.timer = setTimeout(() => this.guard(() => this.checkAll()), CHECK_DELAY);
   }
@@ -188,7 +208,13 @@ export class LanguageServer {
     clearTimeout(doc.timer);
     this.documents.delete(uri);
     this.write({ jsonrpc: "2.0", method: "textDocument/publishDiagnostics", params: { uri, diagnostics: [] } });
-    if (fs.existsSync(doc.file)) this.serviceFor(doc.file).update(doc.file, undefined);
+    this.update(doc, undefined);
+  }
+
+  private update(doc: Document, text: string | undefined): void {
+    if (!fs.existsSync(doc.opened)) return;
+    const { root, file } = this.locate(doc);
+    this.serviceFor(root).update(file, text);
   }
 
   private filesChanged(changes: { uri: string }[]): void {
@@ -206,24 +232,25 @@ export class LanguageServer {
 
   private check(uri: string, doc: Document): void {
     let found: Diagnostic[];
+    const { root, file } = this.locate(doc);
     try {
-      if (fs.existsSync(doc.file)) found = this.serviceFor(doc.file).diagnostics(doc.file);
+      if (fs.existsSync(file)) found = this.serviceFor(root).diagnostics(file);
       else {
-        format(doc.text, doc.file);
+        format(doc.text, file);
         found = [];
       }
     } catch (err) {
       if (!(err instanceof SinthError)) throw err;
       found = [err.diagnostic];
     }
-    this.write({ jsonrpc: "2.0", method: "textDocument/publishDiagnostics", params: { uri, diagnostics: found.map(d => this.diagnostic(d, doc)) } });
+    this.write({ jsonrpc: "2.0", method: "textDocument/publishDiagnostics", params: { uri, diagnostics: found.map(d => this.diagnostic(d, doc.text, file)) } });
   }
 
-  private diagnostic(d: Diagnostic, doc: Document): object {
-    const own = d.loc && path.resolve(d.loc.file) === path.resolve(doc.file);
+  private diagnostic(d: Diagnostic, text: string, file: string): object {
+    const own = d.loc && path.resolve(d.loc.file) === path.resolve(file);
     const start = own && d.loc ? toPosition(d.loc) : { line: 0, character: 0 };
-    const line = doc.text.split(/\r?\n/)[start.line] ?? "";
-    const word = own && d.loc ? wordAt(doc.text, d.loc) : undefined;
+    const line = text.split(/\r?\n/)[start.line] ?? "";
+    const word = own && d.loc ? wordAt(text, d.loc) : undefined;
     const length = d.loc?.length ?? (word && word.from === d.loc?.col ? word.to - word.from : 1);
     const elsewhere = d.loc && !own ? `${path.basename(d.loc.file)}:${d.loc.line}: ` : "";
     const hint = d.hint ? `\n${d.hint}` : "";
@@ -243,7 +270,7 @@ export class LanguageServer {
   private formatting(doc: Document, options: { tabSize?: number; insertSpaces?: boolean } | undefined): object[] {
     let text: string;
     try {
-      text = format(doc.text, doc.file, { indent: options?.insertSpaces === false ? "\t" : " ".repeat(options?.tabSize ?? 2) });
+      text = format(doc.text, doc.opened, { indent: options?.insertSpaces === false ? "\t" : " ".repeat(options?.tabSize ?? 2) });
     } catch (err) {
       if (err instanceof SinthError) return [];
       throw err;

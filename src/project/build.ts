@@ -640,6 +640,7 @@ function dedupeWarnings(list: Diagnostic[]): Diagnostic[] {
 
 function isProgram(project: Project, file: string, problem?: SinthError): boolean {
   if (problem && (problem.loc?.file !== file || !/^E01|^E0302/.test(problem.code))) return false;
+  if (problem?.code === "E0302" && !project.getFile(file).body.length) return false;
   try {
     return !!parseProgram(project.sourceOf(file), file).program?.length;
   } catch {

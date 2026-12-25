@@ -4,7 +4,7 @@ import {
 } from "./ast";
 import { DiagnosticBag, levenshtein, Loc, mangleName, SinthError, suggest } from "./diagnostics";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, SPECIAL_ELEMENTS, VOID_TAGS } from "./elements";
-import { callbackOf, isCollection, isFresh, isInlineCallback, isSteadyGlobal, isSteadyMember, INERT_METHODS, keepsArguments, localFacts, LocalFacts, MUTATING_METHODS, PURE_METHODS, readsCollection, runsLater, writesArgument } from "./flow";
+import { callbackOf, isCollection, isFresh, isInlineCallback, isSteadyGlobal, isSteadyMember, INERT_METHODS, keepsArguments, localFacts, LocalFacts, mentions, MUTATING_METHODS, PURE_METHODS, readsCollection, runsLater, writesArgument } from "./flow";
 import { JS_GLOBALS, RUNTIME_GLOBALS } from "./globals";
 import { isStatementExpr, Parser } from "./parser";
 import { tokenize } from "./lexer";
@@ -114,6 +114,7 @@ interface Binding {
   fn?: FunctionSig;
   comp?: ComponentSig;
   defaultValue?: Expr;
+  fallback?: { js: string; deps: string; used: boolean };
   bindable?: boolean;
   ref?: string;
   loc?: Loc;
@@ -838,6 +839,7 @@ class ModuleCompiler {
     return params.map((p, i) => {
       scope.define(p.name, { kind: "local", js: p.name, type: p.type ?? types[i], captured: this.facts ? this.facts.captured.has(p.name) : true });
       if (p.rest) return `...${p.name}`;
+      this.checkDefault(p, scope);
       return p.defaultValue ? `${p.name} = ${this.expr(p.defaultValue, scope)}` : p.name;
     }).join(", ");
   }
@@ -848,6 +850,7 @@ class ModuleCompiler {
     for (const p of c.params) {
       this.checkDuplicate(scope, p.name, p.loc);
       scope.define(p.name, { kind: "param", js: `$$p.${p.name}`, type: p.type, defaultValue: p.defaultValue, bindable: p.bindable, prop: p.name });
+      if (p.defaultValue && mentions(p.defaultValue, "id")) (scope.lookup(p.name) as Binding).fallback = { js: `$$v_${p.name}`, deps: `$$d_${p.name}`, used: false };
     }
     for (const f of c.functions) {
       scope.define(f.name, { kind: "function", js: f.name, fn: functionSig(f), deps: `$$d_${f.name}` });
@@ -888,7 +891,31 @@ class ModuleCompiler {
     const roots: string[] = [];
     lines.push(this.genNodes(c.body, "$$parent", ctx, roots));
     lines.push(rootHook(roots));
+    lines.unshift(...this.genDefaults(c.params, scope));
     return `export function ${c.name}($$parent, $$p, $$s, $$a) {\n${indent(pruneUnused(lines.filter(Boolean).join("\n")))}\n}`;
+  }
+
+  private checkDefault(p: Param, scope: Scope): void {
+    const value = p.defaultValue;
+    if (!p.type || !value || (value.k === "lit" && value.value === null)) return;
+    try {
+      this.checkAssignable(p.type, value, scope, value.loc, `'${p.name}'`);
+    } catch (err) {
+      if (!(err instanceof SinthError) || p.type.name) throw err;
+      this.diagnostics.warn("W0403", `The default of '${p.name}' does not fit its type ${typeName(p.type)}`, value.loc, err.diagnostic.hint);
+    }
+  }
+
+  private genDefaults(params: Param[], scope: Scope): string[] {
+    const accessors = params.map(p => {
+      if (!p.defaultValue) return [];
+      const value = p.defaultValue;
+      this.checkDefault(p, scope);
+      const { js, deps } = this.track(() => this.expr(value, scope), mentions(value, "arrow") ? "code" : "effect");
+      const b = scope.lookup(p.name) as Binding;
+      return [b, [`const $$d_${p.name} = () => ${deps};`, `const $$v_${p.name} = () => (${b.js} === undefined ? ${js} : ${b.js});`]] as const;
+    });
+    return accessors.flatMap(([b, code]) => (b?.fallback?.used ? code : []));
   }
 
   private genInject(i: Inject, scope: Scope): string {
@@ -1711,6 +1738,11 @@ class ModuleCompiler {
     if (b.foreign || b.kind === "import") this.reads.opaque = true;
     if (b.kind === "param") this.reads.atoms.add(`$$.d($$p, ${JSON.stringify(b.prop)})`);
     else if (b.source ?? b.deps) this.reads.atoms.add((b.source ?? b.deps) as string);
+    if (b.kind === "param" && b.fallback) {
+      b.fallback.used = true;
+      this.reads.atoms.add(b.fallback.deps);
+      return `${b.fallback.js}()`;
+    }
     if (b.kind === "param" && b.defaultValue) {
       return `(${b.js} === undefined ? ${this.expr(b.defaultValue, scope)} : ${b.js})`;
     }

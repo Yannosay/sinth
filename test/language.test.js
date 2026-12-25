@@ -190,3 +190,36 @@ Div(id: "o") {
   assert.doesNotMatch(text("index.html"), /Number: <\/p>/);
   assert.match(text("index.html"), /d \(0\)/);
 });
+
+test("a default value means the same everywhere in its component", async () => {
+  const source = `title = "a"
+var num n = 7
+component Box(num size = n, num big = size * 2, fn act = () => { n += 10 }) {
+  var num total = 0
+  for n in [1, 2] { P { f"{size}:{big}" } }
+  Button(onClick: { const n = 100 total = size + n * 0 }) { total }
+  Button(onClick: act()) { "act" }
+}
+Main { Box Button(onClick: n += 1) { "n" } }`;
+  const { doc, flush } = await run(source);
+  const shown = () => [...doc.querySelectorAll("p")].map(p => p.textContent).join();
+  const [total, act, more] = doc.querySelectorAll("button");
+  assert.equal(shown(), "7:14,7:14");
+  more.click();
+  await flush();
+  assert.equal(shown(), "8:16,8:16");
+  total.click();
+  act.click();
+  await flush();
+  assert.equal(total.textContent, "8");
+  assert.equal(shown(), "18:36,18:36");
+  const { text } = await build({ "pages/index.sinth": source });
+  assert.equal(text("index.html").match(/7:14/g).length, 2);
+});
+
+test("a mistake in a default value is found even when the parameter is not used", () => {
+  const { loc } = expectError(() => compilePage("component Card(bool open = missing) { Div { \"a\" } }\nMain { Card }"), "E0302");
+  assert.deepEqual([loc.line, loc.col], [1, 28]);
+  const { diagnostics } = compilePage("component A(num n = \"a\", str s = null, any[] l = []) { P { n } }\nfunction f(bool b = 1) -> bool { return b }\nMain { A(n: 1) f() }");
+  assert.deepEqual(diagnostics.warnings.map(w => [w.code, w.message]), [["W0403", "The default of 'b' does not fit its type bool"], ["W0403", "The default of 'n' does not fit its type num"]]);
+});

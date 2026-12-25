@@ -197,6 +197,7 @@ A comment turns a warning off for the next line: `-- sinth-ignore W0301: the tex
 | W0311 | A plain element in a file that uses `sinth:ui` components with the same name | Import the component as well, or write `Html.Button`. This is a hint and never fails a check. [More](../components/sinth-ui.md) |
 | W0331 | Children in an element that cannot have any; they are ignored | Put them next to the element. |
 | W0401 | `null` for a type that does not allow it | Write the type with `?`. |
+| W0403 | A default value that does not fit the type of its parameter | Change the default or the type. |
 | W0402 | A `match` that does not handle every value of the type | Add the missing arms, or an `else` arm. [More](../language/conditionals.md) |
 | W0800 | A warning of the bundler | The message names the place. |
 | W0810 | `functions/` on a platform that cannot run it | Choose a `platform` with server code. [More](../full-stack/functions.md) |

@@ -24,12 +24,13 @@ const PAGE = [
   "",
 ].join("\n");
 
-function open(files) {
+function open(files, seenAs = root => fs.realpathSync.native(root)) {
   const root = makeProject(files);
+  const shown = seenAs(root);
   const sent = [];
   let id = 0;
   const server = new LanguageServer(message => sent.push(message), "6.0.0", () => undefined);
-  const uriOf = rel => pathToFileURL(path.join(fs.realpathSync.native(root), rel)).href;
+  const uriOf = rel => pathToFileURL(path.join(shown, rel)).href;
   const ask = (method, params) => {
     server.receive({ id: ++id, method, params });
     const answer = sent.find(m => m.id === id);
@@ -37,7 +38,7 @@ function open(files) {
     return answer.result;
   };
   const tell = (method, params) => server.receive({ method, params });
-  ask("initialize", { workspaceFolders: [{ uri: pathToFileURL(fs.realpathSync.native(root)).href, name: "p" }] });
+  ask("initialize", { workspaceFolders: [{ uri: pathToFileURL(shown).href, name: "p" }] });
   const texts = new Map();
   const show = (rel, text = files[rel]) => {
     texts.set(rel, text);
@@ -55,6 +56,21 @@ function open(files) {
 }
 
 const FILES = { "pages/index.sinth": PAGE, "components/Card.sinth": CARD, "sinth.config.json": "{ \"edition\": 6 }" };
+
+const link = root => {
+  const shown = path.join(makeProject({}), "linked");
+  fs.symlinkSync(fs.realpathSync.native(root), shown, "junction");
+  return shown;
+};
+
+test("a project opened through a link works, and answers point into the link", async () => {
+  const s = open(FILES, link);
+  s.show("pages/index.sinth");
+  assert.deepEqual(await s.problems("pages/index.sinth"), []);
+  assert.equal(s.ask("textDocument/definition", s.at("pages/index.sinth", "Card(title", 1)).uri, s.uriOf("components/Card.sinth"));
+  s.show("components/Card.sinth", CARD.replace("bool open = false", "bool open = missing"));
+  assert.match((await s.problems("components/Card.sinth"))[0].message, /missing/);
+});
 
 test("definitions lead to the declaration, also in other files", () => {
   const s = open(FILES);

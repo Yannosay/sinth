@@ -1,8 +1,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
 const { project } = require("./helpers");
-const { checkProject } = require("../dist/project/build");
+const { checkFile, checkProject } = require("../dist/project/build");
 
 const LIB = `private var num secret = 1
 private function hidden() -> num { return secret }
@@ -27,6 +28,16 @@ test("other files cannot use them", () => {
   }
   const { errors } = checkProject(page("import * as A from \"../lib/a.sinth\"", "A.hidden()"));
   assert.equal(errors[0].code, "E0602");
+});
+
+test("private works in a program, and a mistake in a component file is reported where it is", () => {
+  const check = (name, source) => {
+    const p = project({ [name]: source });
+    return checkFile(p, path.join(p.root, name)).map(d => [d.message, d.loc.line, d.loc.col]);
+  };
+  const helpers = "private function twice(num n) -> num { return n * 2 }\nprivate component Inner() { Small { \"i\" } }\n";
+  assert.deepEqual(check("tool.sinth", `${helpers}private var num a = 1\na += twice(a)\nprint(a)\n`), []);
+  assert.deepEqual(check("lib/card.sinth", `component Card(bool open = missing) { Div { "a" } }\n${helpers}`), [["Unknown name 'missing'", 1, 28]]);
 });
 
 test("private stays usable as a name where it was one", () => {

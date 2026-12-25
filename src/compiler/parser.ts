@@ -147,7 +147,7 @@ export class Parser {
     const program: Stmt[] = file.program = [];
     while (this.tok.kind !== "eof") {
       const t = this.tok;
-      if (this.isIdent("export") && ["function", "async", "var", "const", "type", "component"].some(k => this.isIdent(k, 1))) this.next();
+      if (this.startsPrivate() || (["export", "private"].includes(t.value) && t.kind === "ident" && ["function", "async", "var", "const", "type", "component"].some(k => this.isIdent(k, 1)))) this.next();
       if (this.isIdent("import") && !this.isPunct("(", 1)) file.imports.push(this.parseImport());
       else if (this.isIdent("component")) file.components.push(this.parseComponent());
       else if (this.isIdent("type") && this.peek(1).kind === "ident" && !this.peek(1).newlineBefore && (this.isPunct("{", 2) || this.isPunct("=", 2))) file.types.push(this.parseTypeDecl());

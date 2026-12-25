@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { SinthError } from "../compiler/diagnostics";
 import { checkProject, findFetches } from "../project/build";
-import { CURRENT_EDITION, loadConfig, SinthConfig } from "../project/config";
+import { CURRENT_EDITION, loadConfig, realRoot, SinthConfig } from "../project/config";
 import { PACKAGE_ROOT, Project } from "../project/project";
 import { LOCK_FILE, LOCK_FOLDER, readLock } from "../project/remote";
 import { isNewer } from "./versions";
@@ -91,7 +91,8 @@ function checkSite(root: string, config: SinthConfig, project: Project): Finding
   return found;
 }
 
-export function diagnose(root: string, running: string, latest: string | null): Finding[] {
+export function diagnose(folder: string, running: string, latest: string | null): Finding[] {
+  const root = realRoot(folder);
   const found = checkInstallation(root, running, latest);
   try {
     const { config, warnings, file } = loadConfig(root, "production");

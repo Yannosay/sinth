@@ -356,6 +356,10 @@ function eachExpr(value: unknown, visit: (e: Expr) => boolean): boolean {
   return Object.entries(node).every(([key, item]) => key === "loc" || eachExpr(item, visit));
 }
 
+export function mentions(e: Expr, kind: Expr["k"]): boolean {
+  return !eachExpr(e, x => x.k !== kind);
+}
+
 export function keepsArguments(f: FunctionDecl): boolean {
   const { owned } = localFacts(f.params, f.body);
   const isOwned = (e: Expr): boolean => (e.k === "id" && owned.has(e.name)) || isFresh(e);

@@ -9,7 +9,7 @@ import { Diagnostic, SinthError } from "../compiler/diagnostics";
 import { parseProgram } from "../compiler/parser";
 import { withMap } from "../compiler/source-map";
 import { esbuildErrorToSinth, sinthPlugin } from "./build";
-import { DEFAULT_CONFIG, loadConfig } from "./config";
+import { DEFAULT_CONFIG, loadConfig, realRoot } from "./config";
 import { loadEnv } from "./env";
 import { Project, PROGRAM_OPTIONS } from "./project";
 
@@ -24,7 +24,7 @@ export function programProject(file: string): Project {
     if (fs.existsSync(path.join(dir, "sinth.config.json"))) return new Project(dir, loadConfig(dir, "development").config, false);
     if (fs.existsSync(path.join(dir, "package.json")) || path.dirname(dir) === dir) break;
   }
-  const root = path.dirname(path.resolve(file));
+  const root = realRoot(path.dirname(path.resolve(file)));
   const config = { ...DEFAULT_CONFIG, sourcemap: true, srcDir: root, outDir: path.join(root, "dist"), pagesDir: path.join(root, "pages"), publicDir: path.join(root, "public"), libraryPaths: [path.join(root, "libraries")] };
   return new Project(root, config, false);
 }

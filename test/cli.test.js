@@ -164,6 +164,9 @@ test("doctor finds what is wrong with a project", () => {
     "Sinth is not installed in this project", "Sinth 99.0.0 is available", "1 error in the code", "The project uses the defaults of Sinth 5",
     "The config has no \"site\" address", ".env is in the git repository", ".gitignore does not cover .env, dist/",
   ]);
+  const shown = path.join(makeProject({}), "linked");
+  fs.symlinkSync(fs.realpathSync.native(root), shown, "junction");
+  assert.deepEqual(diagnose(shown, version, "99.0.0").filter(f => f.state !== "ok").map(f => f.title), titles);
   const r = sinth(root, ["doctor", "--json"]);
   assert.equal(r.code, 1);
   assert.equal(JSON.parse(r.out).findings.filter(f => f.state === "problem").length, 3);
