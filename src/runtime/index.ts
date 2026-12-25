@@ -2,16 +2,36 @@ type Getter<T = unknown> = () => T;
 type Cleanup = () => void;
 type Render = (parent: ParentNode) => void;
 
+export interface Source {
+  v: number;
+  subs?: Set<Effect>;
+}
+
+export type Deps = Source | 0 | 1 | readonly Deps[] | DepsThunk;
+
+interface DepsThunk {
+  (): Deps;
+  all?: ReadonlySet<Source> | 0;
+}
+
+interface Effect {
+  id: number;
+  owner: Owner;
+  fn: () => void;
+  sources: readonly Source[] | null;
+}
+
 interface Owner {
   parent: Owner | null;
-  effects: (() => void)[];
-  children: Owner[];
+  effects: Effect[];
+  children: Set<Owner>;
   cleanups: Cleanup[];
   disposed: boolean;
   paused: boolean;
+  caught?: (err: unknown) => void;
 }
 
-export interface LoopContext {
+export interface LoopContext extends Source {
   item: unknown;
   index: number;
   key: unknown;
@@ -31,25 +51,37 @@ const BLOCKED_URL = /^(javascript:|vbscript:|data:(?!image\/(png|gif|jpe?g|webp|
 // eslint-disable-next-line no-control-regex
 const URL_NOISE = /[\u0000- \u007f]/g;
 
+const MAX_PASSES = 50;
 let rootOwner: Owner = createOwner(null);
+const moduleOwner: Owner = createOwner(null);
 let current: Owner = rootOwner;
-let updating = false;
-let rerun = false;
-let scheduled = false;
+let nextId = 0;
 let devMode = false;
 let handling = 0;
-const moduleEffects: (() => void)[] = [];
+let scheduled = false;
+let updating = false;
+let evaluating = false;
+let walking = false;
+let everything = false;
+let again = false;
+let tail = false;
+let epoch = 0;
+let pausedOwners = 0;
+let shadowed = false;
+const queue = new Set<Effect>();
+const always = new Set<Effect>();
 
 function createOwner(parent: Owner | null): Owner {
-  const owner: Owner = { parent, effects: [], children: [], cleanups: [], disposed: false, paused: false };
-  if (parent) parent.children.push(owner);
+  const owner: Owner = { parent, effects: [], children: new Set(), cleanups: [], disposed: false, paused: false };
+  parent?.children.add(owner);
   return owner;
 }
 
 function disposeOwner(owner: Owner): void {
   if (owner.disposed) return;
+  setPaused(owner, false);
   owner.disposed = true;
-  for (const child of owner.children.slice()) disposeOwner(child);
+  for (const child of owner.children) disposeOwner(child);
   for (const fn of owner.cleanups) {
     try {
       fn();
@@ -57,14 +89,26 @@ function disposeOwner(owner: Owner): void {
       reportError(err);
     }
   }
-  owner.children.length = 0;
+  for (const e of owner.effects) {
+    if (e.sources) for (const s of e.sources) s.subs?.delete(e);
+    else always.delete(e);
+  }
+  owner.children.clear();
   owner.effects.length = 0;
   owner.cleanups.length = 0;
-  const parent = owner.parent;
-  if (parent) {
-    const i = parent.children.indexOf(owner);
-    if (i !== -1) parent.children.splice(i, 1);
-  }
+  owner.parent?.children.delete(owner);
+}
+
+function setPaused(owner: Owner, paused: boolean): void {
+  if (owner.paused === paused) return;
+  owner.paused = paused;
+  pausedOwners += paused ? 1 : -1;
+}
+
+function isPaused(owner: Owner | null): boolean {
+  if (!pausedOwners) return false;
+  for (let o = owner; o; o = o.parent) if (o.paused) return true;
+  return false;
 }
 
 function withOwner<T>(owner: Owner, fn: () => T): T {
@@ -83,68 +127,229 @@ function reportError(err: unknown): void {
   if (hook) hook(err);
 }
 
-function effect(fn: () => void): void {
-  const owner = current;
-  const guarded = (): void => {
-    try {
-      fn();
-    } catch (err) {
-      reportError(err);
+function fail(err: unknown, owner: Owner | null): void {
+  for (let o = owner; o; o = o.parent) {
+    if (!o.caught) continue;
+    o.caught(err);
+    return;
+  }
+  reportError(err);
+}
+
+function collect(deps: Deps, out: Set<Source>, seen: Set<DepsThunk>): boolean {
+  if (deps === 0) return false;
+  if (deps === 1) return true;
+  if (typeof deps === "function") {
+    if (deps.all === undefined) {
+      if (seen.has(deps)) return true;
+      if (seen.size) {
+        seen.add(deps);
+        return collect(deps(), out, seen);
+      }
+      const all = new Set<Source>();
+      deps.all = collect(deps(), all, new Set([deps])) ? all : 0;
     }
-  };
-  owner.effects.push(guarded);
-  guarded();
+    if (deps.all === 0) return false;
+    for (const s of deps.all) out.add(s);
+    return true;
+  }
+  if (Array.isArray(deps)) return (deps as readonly Deps[]).every(d => collect(d, out, seen));
+  out.add(deps as Source);
+  return true;
+}
+
+function sourcesOf(deps: Deps): readonly Source[] | null {
+  const out = new Set<Source>();
+  return collect(deps, out, new Set()) ? [...out] : null;
+}
+
+function run(e: Effect): void {
+  const outer = evaluating;
+  evaluating = true;
+  try {
+    e.fn();
+  } catch (err) {
+    fail(err, e.owner);
+  } finally {
+    evaluating = outer;
+  }
+}
+
+function effect(fn: () => void, deps: Deps = 0): void {
+  const e: Effect = { id: ++nextId, owner: current, fn, sources: sourcesOf(deps) };
+  if (e.sources) for (const s of e.sources) (s.subs ??= new Set()).add(e);
+  else always.add(e);
+  current.effects.push(e);
+  run(e);
 }
 
 function runOwner(owner: Owner): void {
   if (owner.disposed || owner.paused) return;
-  const effects = owner.effects.slice();
-  for (const fn of effects) {
+  for (const e of owner.effects.slice()) {
     if (owner.disposed) return;
-    fn();
+    run(e);
   }
-  for (const child of owner.children.slice()) runOwner(child);
+  for (const child of [...owner.children]) runOwner(child);
 }
 
-export function update(): void {
+function pass(): void {
+  again = false;
+  if (everything) {
+    everything = false;
+    tail = false;
+    queue.clear();
+    epoch++;
+    walking = true;
+    try {
+      runOwner(moduleOwner);
+      runOwner(rootOwner);
+    } finally {
+      walking = false;
+    }
+    return;
+  }
+  const wave = [...queue, ...always].sort((a, b) => a.id - b.id);
+  queue.clear();
+  for (const e of wave) {
+    queue.delete(e);
+    if (!e.owner.disposed && !isPaused(e.owner)) run(e);
+  }
+}
+
+function flush(): void {
   if (updating) {
-    rerun = true;
+    again = true;
     return;
   }
   updating = true;
+  const outer = evaluating;
+  evaluating = false;
   try {
     let passes = 0;
     do {
-      rerun = false;
-      for (const fn of moduleEffects) fn();
-      runOwner(rootOwner);
-      if (++passes > 50) {
-        console.warn("[sinth] Updates keep changing state (possible infinite loop). Stopped after 50 passes.");
-        break;
+      pass();
+      if (tail && !queue.size && !again) everything = true;
+      if (++passes > MAX_PASSES) {
+        console.warn(`[sinth] Updates keep changing state (possible infinite loop). Stopped after ${MAX_PASSES} passes.`);
+        everything = tail = again = false;
+        queue.clear();
       }
-    } while (rerun);
+    } while (everything || again || queue.size);
   } finally {
     updating = false;
+    evaluating = outer;
   }
 }
 
-export function schedule(): void {
+export function update(): void {
+  everything = true;
+  flush();
+}
+
+function flushSoon(): void {
   if (scheduled) return;
   scheduled = true;
   queueMicrotask(() => {
     scheduled = false;
-    update();
+    flush();
   });
 }
 
-/**
- * Called by compiled code after state is assigned or mutated. Inside event handlers the handler's
- * own update covers it; anywhere else (timers, callbacks, promise continuations) an update is
- * scheduled for the next microtask, batched with any other changes.
- */
-export function changed<T>(value: T): T {
-  if (!handling && !updating) schedule();
+export function schedule(): void {
+  everything = true;
+  flushSoon();
+}
+
+function changing(all: boolean): void {
+  if (evaluating && updating) {
+    if (!walking) tail = true;
+    return;
+  }
+  if (all || evaluating) everything = true;
+  if (updating) again = true;
+  else if (!handling || evaluating) flushSoon();
+}
+
+function mark(source: Source): void {
+  source.v++;
+  if (source.subs) for (const e of source.subs) queue.add(e);
+}
+
+export function src(): Source {
+  return { v: 0 };
+}
+
+export function touch<T>(source: Source, value: T): T {
+  if (evaluating) source.v++;
+  else mark(source);
+  changing(shadowed);
   return value;
+}
+
+export function changed<T>(value: T): T {
+  epoch++;
+  changing(true);
+  return value;
+}
+
+export function o<T>(value: T): T {
+  epoch++;
+  if (!evaluating) changing(true);
+  return value;
+}
+
+export function oc<T>(props: Props, name: string, value: T): T {
+  return (props.$$d as Record<string, Deps> | undefined)?.[name] === 1 ? value : o(value);
+}
+
+export function own<T>(value: T): T {
+  shadowed = true;
+  return value;
+}
+
+export function fresh<T>(get: () => T): T {
+  const outer = evaluating;
+  evaluating = false;
+  try {
+    return get();
+  } finally {
+    evaluating = outer;
+  }
+}
+
+export function d(props: Props, name: string): Deps {
+  const deps = props.$$d as Record<string, Deps> | undefined;
+  return deps ? deps[name] ?? 1 : 0;
+}
+
+export function pset<T>(props: Props, name: string, value: T): T {
+  const own = Object.getOwnPropertyDescriptor(props, name);
+  if (own?.get && !own.set) {
+    if (devMode) console.warn(`[sinth] '${name}' was passed a value that cannot be assigned. Pass a variable to bind it.`);
+    return value;
+  }
+  props[name] = value;
+  return own?.set ? value : changed(value);
+}
+
+export function computed<T>(get: () => T, deps: Deps): (direct?: 1) => T {
+  let sources: readonly Source[] | null | undefined;
+  let at = -1;
+  let version = -1;
+  let value: T;
+  return direct => {
+    if (direct || !evaluating) return get();
+    if (sources === undefined) sources = sourcesOf(deps);
+    if (!sources) return get();
+    let v = 0;
+    for (const s of sources) v += s.v;
+    if (at !== epoch || version !== v) {
+      value = get();
+      at = epoch;
+      version = v;
+    }
+    return value;
+  };
 }
 
 function settle(result: unknown): void {
@@ -222,7 +427,7 @@ export function tpl(html: string, svgContext = false): DocumentFragment {
   return clone;
 }
 
-export function text(parent: ParentNode, get: Getter): void {
+export function text(parent: ParentNode, get: Getter, deps?: Deps): void {
   const node = document.createTextNode("");
   parent.appendChild(node);
   let last: string | undefined;
@@ -232,7 +437,7 @@ export function text(parent: ParentNode, get: Getter): void {
       last = value;
       node.data = value;
     }
-  });
+  }, deps);
 }
 
 export function sanitizeUrl(value: string): string {
@@ -260,7 +465,7 @@ function setAttr(node: Element, name: string, value: unknown): void {
   node.setAttribute(name, URL_ATTRS.has(name) ? sanitizeUrl(str) : str);
 }
 
-export function attr(node: Element, name: string, get: Getter): void {
+export function attr(node: Element, name: string, get: Getter, deps?: Deps): void {
   if (/^on/i.test(name)) throw new Error(`[sinth] Refusing to bind event attribute '${name}' as a string`);
   let last: unknown = {};
   effect(() => {
@@ -269,15 +474,15 @@ export function attr(node: Element, name: string, get: Getter): void {
       last = value;
       setAttr(node, name, value);
     }
-  });
+  }, deps);
 }
 
-export function prop(node: Element, name: string, get: Getter): void {
+export function prop(node: Element, name: string, get: Getter, deps?: Deps): void {
   const target = node as unknown as Record<string, unknown>;
   effect(() => {
     const value = get();
     if (target[name] !== value) target[name] = value;
-  });
+  }, deps);
 }
 
 export function classValue(value: unknown): string {
@@ -290,14 +495,14 @@ export function classValue(value: unknown): string {
   return String(value);
 }
 
-export function cls(node: Element, get: Getter): void {
+export function cls(node: Element, get: Getter, deps?: Deps): void {
   let applied: string[] = [];
   effect(() => {
     const next = classValue(get()).split(/\s+/).filter(Boolean);
     for (const c of applied) if (!next.includes(c)) node.classList.remove(c);
     for (const c of next) if (!applied.includes(c)) node.classList.add(c);
     applied = next;
-  });
+  }, deps);
 }
 
 function kebab(name: string): string {
@@ -311,7 +516,7 @@ function styleText(value: unknown): string {
   return String(value);
 }
 
-export function style(node: HTMLElement | SVGElement, get: Getter): void {
+export function style(node: HTMLElement | SVGElement, get: Getter, deps?: Deps): void {
   let applied = new Set<string>();
   effect(() => {
     const value = get();
@@ -330,10 +535,10 @@ export function style(node: HTMLElement | SVGElement, get: Getter): void {
     }
     for (const name of applied) if (!next.has(name)) node.style.removeProperty(name);
     applied = next;
-  });
+  }, deps);
 }
 
-export function styleProp(node: HTMLElement | SVGElement, name: string, get: Getter): void {
+export function styleProp(node: HTMLElement | SVGElement, name: string, get: Getter, deps?: Deps): void {
   const prop = kebab(name);
   effect(() => {
     const str = styleText(get());
@@ -341,24 +546,24 @@ export function styleProp(node: HTMLElement | SVGElement, name: string, get: Get
       if (str) node.style.setProperty(prop, str);
       else node.style.removeProperty(prop);
     }
-  });
+  }, deps);
 }
 
-export function cssVars(nodes: (Element | null)[], vars: Record<string, Getter>): void {
+export function cssVars(nodes: (Element | null)[], vars: Record<string, Getter>, deps?: Deps): void {
   for (const node of nodes) {
     if (!node || !("style" in node)) continue;
-    for (const [name, get] of Object.entries(vars)) styleProp(node as HTMLElement, name, get);
+    for (const [name, get] of Object.entries(vars)) styleProp(node as HTMLElement, name, get, deps);
   }
 }
 
-export function show(node: HTMLElement | SVGElement, get: Getter): void {
+export function show(node: HTMLElement | SVGElement, get: Getter, deps?: Deps): void {
   let initial: string | null = null;
   effect(() => {
     const visible = !!get();
     if (initial === null) initial = node.style.display === "none" ? "" : node.style.display;
     const next = visible ? initial : "none";
     if (node.style.display !== next) node.style.display = next;
-  });
+  }, deps);
 }
 
 const KEY_ALIASES: Record<string, string[]> = {
@@ -383,6 +588,8 @@ export function on(node: EventTarget, event: string, handler: (e: Event) => unkn
     if (modifiers.includes("prevent")) e.preventDefault();
     if (modifiers.includes("stop")) e.stopPropagation();
     let result: unknown;
+    const outer = evaluating;
+    evaluating = false;
     handling++;
     try {
       result = handler(e);
@@ -390,8 +597,9 @@ export function on(node: EventTarget, event: string, handler: (e: Event) => unkn
       reportError(err);
     } finally {
       handling--;
+      evaluating = outer;
     }
-    update();
+    flush();
     settle(result);
   };
   const options: AddEventListenerOptions = {};
@@ -401,7 +609,7 @@ export function on(node: EventTarget, event: string, handler: (e: Event) => unkn
   if (node === window || node === document) owner.cleanups.push(() => node.removeEventListener(event, listener, options));
 }
 
-export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void, numeric = false): void {
+export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void, numeric = false, deps?: Deps): void {
   const input = node as HTMLInputElement;
   const tag = node.tagName;
   const type = (input.type || "").toLowerCase();
@@ -410,7 +618,7 @@ export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void,
       const v = get();
       const checked = Array.isArray(v) ? v.includes(input.value) : !!v;
       if (input.checked !== checked) input.checked = checked;
-    });
+    }, deps);
     on(node, "change", () => {
       const v = get();
       if (Array.isArray(v)) {
@@ -425,7 +633,7 @@ export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void,
     effect(() => {
       const checked = String(get()) === input.value;
       if (input.checked !== checked) input.checked = checked;
-    });
+    }, deps);
     on(node, "change", () => {
       if (input.checked) set(numeric ? Number(input.value) : input.value);
     });
@@ -437,7 +645,7 @@ export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void,
       const v = get();
       const values = Array.isArray(v) ? v.map(String) : [];
       for (const opt of Array.from(select.options)) opt.selected = values.includes(opt.value);
-    });
+    }, deps);
     on(node, "change", () => set(Array.from(select.selectedOptions).map(o => (numeric ? Number(o.value) : o.value))));
     return;
   }
@@ -454,7 +662,7 @@ export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void,
     if (input.value !== str && !(isNumber && Number(input.value) === v && input.value !== "")) {
       input.value = str;
     }
-  });
+  }, deps);
   const write = (v: unknown): void => {
     synced = v;
     set(v);
@@ -482,9 +690,14 @@ export function model(node: HTMLElement, get: Getter, set: (v: unknown) => void,
   if (evt === "change" && type === "range") on(node, "input", () => write(Number(input.value)));
 }
 
-export function ref(node: Element, set: (el: Element | null) => void): void {
-  set(node);
-  current.cleanups.push(() => set(null));
+export function ref(node: Element, set: (el: Element | null) => void, source?: Source): void {
+  const apply = (el: Element | null): void => {
+    set(el);
+    if (source) mark(source);
+    else everything = true;
+  };
+  apply(node);
+  current.cleanups.push(() => apply(null));
 }
 
 function makeRange(parent: ParentNode, label: string): [Comment, Comment] {
@@ -524,7 +737,7 @@ interface Branch {
   saved: DocumentFragment | null;
 }
 
-export function when(parent: ParentNode, branches: [Getter | null, Render][], options: IfOptions = {}): void {
+export function when(parent: ParentNode, branches: [Getter | null, Render][], deps?: Deps, options: IfOptions = {}): void {
   const [start, end] = makeRange(parent, "if");
   const owner = current;
   let active = -2;
@@ -532,7 +745,7 @@ export function when(parent: ParentNode, branches: [Getter | null, Render][], op
   const cache = new Map<number, Branch>();
 
   const remove = (b: Branch, index: number): void => {
-    b.owner.paused = true;
+    setPaused(b.owner, true);
     if (options.persist) {
       b.saved = takeRange(start, end);
       cache.set(index, b);
@@ -574,11 +787,12 @@ export function when(parent: ParentNode, branches: [Getter | null, Render][], op
     if (next === -1) return;
     const cached = cache.get(next);
     if (cached && cached.saved) {
-      cached.owner.paused = false;
+      setPaused(cached.owner, false);
       end.parentNode?.insertBefore(cached.saved, end);
       cached.saved = null;
       cache.delete(next);
       branch = cached;
+      if (!walking) runOwner(cached.owner);
       return;
     }
     const childOwner = createOwner(owner);
@@ -593,7 +807,7 @@ export function when(parent: ParentNode, branches: [Getter | null, Render][], op
     }
     end.parentNode?.insertBefore(frag, end);
     branch = { owner: childOwner, saved: null };
-  });
+  }, deps);
 }
 
 interface Row {
@@ -603,17 +817,20 @@ interface Row {
   end: Comment;
 }
 
+function entry(item: unknown, index: number, key: unknown): LoopContext {
+  return { v: 0, item, index, key };
+}
+
 export function iterate(value: unknown): LoopContext[] {
   if (value === null || value === undefined || value === false) return [];
-  if (typeof value === "number") return range(value).map((n, i) => ({ item: n, index: i, key: i }));
-  if (Array.isArray(value)) return value.map((item, index) => ({ item, index, key: index }));
-  if (value instanceof Map) return Array.from(value.entries()).map(([key, item], index) => ({ item, index, key }));
-  if (typeof (value as Iterable<unknown>)[Symbol.iterator] === "function" && typeof value !== "string") {
-    return Array.from(value as Iterable<unknown>).map((item, index) => ({ item, index, key: index }));
+  if (typeof value === "number") return range(value).map((n, i) => entry(n, i, i));
+  if (Array.isArray(value)) return value.map((item, index) => entry(item, index, index));
+  if (value instanceof Map) return Array.from(value.entries()).map(([key, item], index) => entry(item, index, key));
+  if (typeof value === "string" || typeof (value as Iterable<unknown>)[Symbol.iterator] === "function") {
+    return Array.from(value as Iterable<unknown>).map((item, index) => entry(item, index, index));
   }
-  if (typeof value === "string") return Array.from(value).map((item, index) => ({ item, index, key: index }));
   if (typeof value === "object") {
-    return Object.entries(value as Record<string, unknown>).map(([key, item], index) => ({ item, index, key }));
+    return Object.entries(value as Record<string, unknown>).map(([key, item], index) => entry(item, index, key));
   }
   return [];
 }
@@ -622,6 +839,7 @@ export function each(
   parent: ParentNode,
   list: Getter,
   render: (parent: ParentNode, ctx: LoopContext) => void,
+  deps?: Deps,
   keyOf?: (ctx: LoopContext) => unknown,
   filter?: (ctx: LoopContext) => unknown,
   empty?: Render,
@@ -645,24 +863,28 @@ export function each(
       }
       let row = rows.get(key);
       if (row) {
-        row.ctx.item = ctx.item;
-        row.ctx.index = ctx.index;
-        row.ctx.key = ctx.key;
+        const { ctx: old } = row;
+        if (!Object.is(old.item, ctx.item) || old.index !== ctx.index || !Object.is(old.key, ctx.key)) {
+          old.item = ctx.item;
+          old.index = ctx.index;
+          old.key = ctx.key;
+          if (walking) old.v++;
+          else mark(old);
+        }
         rows.delete(key);
       } else {
         const childOwner = createOwner(owner);
         const rowStart = document.createComment("");
         const rowEnd = document.createComment("");
-        const rowCtx: LoopContext = { item: ctx.item, index: ctx.index, key: ctx.key };
         const frag = document.createDocumentFragment();
         frag.appendChild(rowStart);
         try {
-          withOwner(childOwner, () => render(frag, rowCtx));
+          withOwner(childOwner, () => render(frag, ctx));
         } catch (err) {
-          reportError(err);
+          fail(err, childOwner);
         }
         frag.appendChild(rowEnd);
-        row = { ctx: rowCtx, owner: childOwner, start: rowStart, end: rowEnd };
+        row = { ctx, owner: childOwner, start: rowStart, end: rowEnd };
         end.parentNode?.insertBefore(frag, end);
       }
       next.set(key, row);
@@ -711,10 +933,10 @@ export function each(
         empty$ = null;
       }
     }
-  });
+  }, deps);
 }
 
-export function html(parent: ParentNode, get: Getter<unknown>): void {
+export function html(parent: ParentNode, get: Getter<unknown>, deps?: Deps): void {
   const [start, end] = makeRange(parent, "html");
   let last: string | undefined;
   effect(() => {
@@ -725,7 +947,7 @@ export function html(parent: ParentNode, get: Getter<unknown>): void {
     const t = document.createElement("template");
     t.innerHTML = value;
     end.parentNode?.insertBefore(t.content, end);
-  });
+  }, deps);
 }
 
 export function component(parent: ParentNode, comp: Component, props: Props, slots: Slots, fallthrough?: (el: Element) => void): Element | null {
@@ -734,7 +956,7 @@ export function component(parent: ParentNode, comp: Component, props: Props, slo
   try {
     withOwner(owner, () => comp(parent, props, slots, fallthrough));
   } catch (err) {
-    reportError(err);
+    fail(err, owner);
   }
   let n = before ? before.nextSibling : parent.firstChild;
   while (n && n.nodeType !== 1) n = n.nextSibling;
@@ -753,6 +975,7 @@ export function onMount(fn: () => unknown): void {
   const owner = current;
   queueMicrotask(() => {
     if (owner.disposed) return;
+    handling++;
     try {
       const register = (cleanup: unknown): void => {
         if (typeof cleanup !== "function") return;
@@ -764,8 +987,10 @@ export function onMount(fn: () => unknown): void {
       else register(result);
     } catch (err) {
       reportError(err);
+    } finally {
+      handling--;
     }
-    update();
+    flush();
   });
 }
 
@@ -788,7 +1013,7 @@ function snapshot(value: unknown): unknown {
   }
 }
 
-export function watch(get: Getter, fn: (value: unknown, previous: unknown) => unknown): void {
+export function watch(get: Getter, fn: (value: unknown, previous: unknown) => unknown, deps?: Deps): void {
   let first = true;
   let last: unknown;
   let lastValue: unknown;
@@ -805,9 +1030,8 @@ export function watch(get: Getter, fn: (value: unknown, previous: unknown) => un
     const prev = lastValue;
     last = snap;
     lastValue = value;
-    settle(fn(value, prev));
-    rerun = true;
-  });
+    settle(fresh(() => fn(value, prev)));
+  }, deps);
 }
 
 export function persisted<T>(key: string, fallback: T): T {
@@ -853,18 +1077,18 @@ function persister(key: string, get: Getter, set: (value: unknown) => void): { s
 }
 
 /** Saves a page or component variable to localStorage and follows changes made in other tabs. */
-export function persist(key: string, get: Getter, set: (value: unknown) => void): void {
+export function persist(key: string, get: Getter, set: (value: unknown) => void, deps?: Deps): void {
   const { save, sync } = persister(key, get, set);
-  effect(save);
+  effect(save, deps);
   if (typeof window === "undefined") return;
   window.addEventListener("storage", sync);
   current.cleanups.push(() => window.removeEventListener("storage", sync));
 }
 
 /** Like persist(), for variables of a store module, which outlive the page that imported them. */
-export function persistModule(key: string, get: Getter, set: (value: unknown) => void): void {
+export function persistModule(key: string, get: Getter, set: (value: unknown) => void, deps?: Deps): void {
   const { save, sync } = persister(key, get, set);
-  moduleEffects.push(save);
+  withOwner(moduleOwner, () => effect(save, deps));
   if (typeof window !== "undefined") window.addEventListener("storage", sync);
 }
 

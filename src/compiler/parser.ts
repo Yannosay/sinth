@@ -188,12 +188,16 @@ export class Parser {
     return file;
   }
 
+  private readonly rowDeclarations: Node[][] = [];
+
   private tryParseOwnerItem(owner: BodyOwner, declared?: Set<string>): boolean {
     const t = this.tok;
     if (t.kind !== "ident") return false;
     if (t.value === "var" || t.value === "const" || t.value === "computed" || (t.value === "persist" && this.isIdent("var", 1))) {
+      const row = this.rowDeclarations[this.rowDeclarations.length - 1];
       for (const decl of this.parseVarDecls()) {
-        owner.vars.push(decl);
+        if (row && !decl.persist) row.push({ k: "var", decl, loc: decl.loc });
+        else owner.vars.push(decl);
         declared?.add(decl.name);
       }
       return true;
@@ -1058,7 +1062,11 @@ export class Parser {
     const start = this.next();
     const head = this.parseLoopHead();
     this.eatIdent("persist");
-    const node: ForNode = { k: "for", ...head, body: this.parseNodeBlock(owner), loc: start.loc };
+    const declarations: Node[] = [];
+    this.rowDeclarations.push(declarations);
+    const body = this.parseNodeBlock(owner);
+    this.rowDeclarations.pop();
+    const node: ForNode = { k: "for", ...head, body: [...declarations, ...body], loc: start.loc };
     if (this.isIdent("else") && this.isPunct("{", 1)) {
       this.next();
       node.empty = this.parseNodeBlock(owner);

@@ -4,6 +4,7 @@ import {
 } from "./ast";
 import { DiagnosticBag, levenshtein, Loc, mangleName, SinthError, suggest } from "./diagnostics";
 import { attrNameToHtml, bareValueRef, BOOLEAN_ATTRS, ELEMENTS, ENUMERATED_ATTR, INLINE_STYLE_PROPS, SPECIAL_ELEMENTS, VOID_TAGS } from "./elements";
+import { isCollection, isFresh, isSteadyGlobal, isSteadyMember, INERT_METHODS, keepsArguments, localFacts, LocalFacts, MUTATING_METHODS, PURE_METHODS, readsCollection, runsLater, takesCallback, writesArgument } from "./flow";
 import { JS_GLOBALS, RUNTIME_GLOBALS } from "./globals";
 import { isStatementExpr, Parser } from "./parser";
 import { tokenize } from "./lexer";
@@ -22,12 +23,16 @@ export interface FunctionSig {
   params: Param[];
   returnType?: TypeRef;
   ui: boolean;
+  keepsArguments: boolean;
 }
 
 export interface VarSig {
   name: string;
   kind: VarDecl["kind"];
   type?: TypeRef;
+  arrow: boolean;
+  foreign: boolean;
+  collection: boolean;
 }
 
 export interface ModuleExports {
@@ -84,6 +89,61 @@ interface Binding {
   ref?: string;
   loc?: Loc;
   members?: { source: string; specifier: string; exports: ModuleExports };
+  source?: string;
+  deps?: string;
+  prop?: string;
+  arrow?: boolean;
+  owned?: boolean;
+  captured?: boolean;
+  foreign?: boolean;
+  formatter?: boolean;
+  collection?: boolean;
+}
+
+interface Reads {
+  atoms: Set<string>;
+  opaque: boolean;
+}
+
+type Impact = "none" | "changed" | "opaque";
+type CallKind = Impact | "sinth" | "param";
+type Level = "module" | "component" | "markup" | "function";
+
+function depsJs(reads: Reads): string {
+  if (reads.opaque) return "0";
+  if (!reads.atoms.size) return "1";
+  return reads.atoms.size === 1 ? [...reads.atoms][0] : `[${[...reads.atoms].join(", ")}]`;
+}
+
+function trailing(deps: string): string {
+  return deps === "0" ? "" : `, ${deps}`;
+}
+
+function functionSig(f: FunctionDecl): FunctionSig {
+  return { name: f.name, params: f.params, returnType: f.returnType, ui: f.returnType?.base === "ui", keepsArguments: keepsArguments(f) };
+}
+
+function isFormatter(e: Expr | undefined): boolean {
+  return e?.k === "new" && e.callee.k === "member" && e.callee.object.k === "id" && e.callee.object.name === "Intl";
+}
+
+function sourceRoot(e: Expr): string | undefined {
+  let at = e;
+  while (at.k === "member" || at.k === "index" || at.k === "call" || at.k === "new") at = at.k === "call" || at.k === "new" ? at.callee : at.object;
+  return at.k === "id" ? at.name : undefined;
+}
+
+function pruneUnused(code: string): string {
+  const declaration = /^[ \t]*const (\$\$[cd]_[\w$]+) = .*;\n?/gm;
+  let out = code;
+  for (;;) {
+    const unused = [...out.matchAll(declaration)].filter(m => {
+      const name = m[1].replace(/\$/g, "\\$&");
+      return (out.match(new RegExp(`${name}(?![\\w$])`, "g")) ?? []).length === 1;
+    });
+    if (!unused.length) return out;
+    for (const m of unused) out = out.replace(m[0], () => "");
+  }
 }
 
 class Scope {
@@ -116,10 +176,6 @@ class Scope {
 
 const T = (base: TypeRef["base"], array = 0): TypeRef => ({ base, array, nullable: false });
 
-const MUTATING_METHODS: ReadonlySet<string> = new Set([
-  "push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "delete", "add", "clear",
-]);
-
 function typeName(t: TypeRef): string {
   return t.base + "[]".repeat(t.array) + (t.nullable ? "?" : "");
 }
@@ -145,9 +201,18 @@ export function collectExports(file: SinthFile): ModuleExports {
     if (c.exported) exports.components.set(c.name, { name: c.name, params: c.params, customTag: c.customTag });
   }
   for (const f of file.functions) {
-    exports.functions.set(f.name, { name: f.name, params: f.params, returnType: f.returnType, ui: f.returnType?.base === "ui" });
+    exports.functions.set(f.name, functionSig(f));
   }
-  for (const v of file.vars) exports.vars.set(v.name, { name: v.name, kind: v.kind, type: v.type ?? undefined });
+  const own = new Set([...file.vars, ...file.functions, ...file.components].map(d => d.name).concat(file.params ?? [], "data"));
+  for (const i of file.imports) {
+    if (i.kind === "module" || i.kind === "script") continue;
+    for (const name of [i.defaultName, i.namespace, ...i.named.map(n => n.alias)]) if (name) own.add(name);
+  }
+  for (const v of file.vars) {
+    const root = v.init && sourceRoot(v.init);
+    const foreign = !!root && !own.has(root) && !JS_GLOBALS.has(root) && !RUNTIME_GLOBALS.has(root);
+    exports.vars.set(v.name, { name: v.name, kind: v.kind, type: v.type ?? undefined, arrow: v.kind === "const" && v.init?.k === "arrow", foreign, collection: isCollection(v.init) });
+  }
   const base = file.path.replace(/\\/g, "/").split("/").pop()?.replace(/\.sinth$/, "") ?? "";
   const named = file.components.find(c => c.name === base || c.name.toLowerCase() === base.toLowerCase());
   exports.defaultComponent = named?.name ?? (file.components.length === 1 ? file.components[0].name : undefined);
@@ -199,6 +264,11 @@ class ModuleCompiler {
   private readonly exportsInfo: ModuleExports;
   private readonly fileHash: string;
   private readonly pageCssVars: [string, Expr][] = [];
+  private reads: Reads = { atoms: new Set(), opaque: false };
+  private mode: "setup" | "effect" | "code" = "setup";
+  private facts: LocalFacts | null = null;
+  private risky = 0;
+  private inHandler = false;
 
   constructor(private readonly file: SinthFile, private readonly imports: ResolvedImport[], private readonly opts: CodegenOptions) {
     this.exportsInfo = collectExports(file);
@@ -213,6 +283,43 @@ class ModuleCompiler {
     throw new SinthError(code, message, loc, hint);
   }
 
+  private track(generate: () => string, mode: "effect" | "code" = "effect"): { js: string; reads: Reads; deps: string } {
+    const outer = { reads: this.reads, mode: this.mode };
+    const reads: Reads = { atoms: new Set(), opaque: false };
+    this.reads = reads;
+    this.mode = mode;
+    try {
+      const js = generate();
+      return { js, reads, deps: depsJs(reads) };
+    } finally {
+      this.reads = outer.reads;
+      this.mode = outer.mode;
+    }
+  }
+
+  private body<R>(facts: LocalFacts | null, generate: () => R, inHandler = false): R {
+    const outer = { facts: this.facts, mode: this.mode, inHandler: this.inHandler };
+    this.facts = facts;
+    this.mode = "code";
+    this.inHandler = inHandler;
+    try {
+      return generate();
+    } finally {
+      this.facts = outer.facts;
+      this.mode = outer.mode;
+      this.inHandler = outer.inHandler;
+    }
+  }
+
+  private effectExpr(e: Expr, scope: Scope): { js: string; reads: Reads; deps: string } {
+    return this.track(() => this.expr(e, scope));
+  }
+
+  private cssVars(nodes: string, vars: [string, Expr][], scope: Scope): string {
+    const { js, deps } = this.track(() => vars.map(([k, e]) => `${JSON.stringify(k)}: () => ${this.expr(e, scope)}`).join(", "));
+    return `$$.cssVars([${nodes}], { ${js} }${trailing(deps)});`;
+  }
+
   compile(): ModuleOutput {
     const file = this.file;
     this.importLines.push(`import * as $$ from ${JSON.stringify(this.opts.runtime)};`);
@@ -222,7 +329,7 @@ class ModuleCompiler {
     if (file.server) this.moduleScope.define("data", { kind: "const", js: "data", type: T("any") });
     for (const c of file.components) this.defineComponent(this.moduleScope, c.name, c.name, { name: c.name, params: c.params, customTag: c.customTag }, `${file.path}#${c.name}`, c.loc);
     for (const f of file.functions) {
-      this.moduleScope.define(f.name, { kind: "function", js: f.name, fn: { name: f.name, params: f.params, returnType: f.returnType, ui: f.returnType?.base === "ui" }, loc: f.loc });
+      this.moduleScope.define(f.name, { kind: "function", js: f.name, fn: functionSig(f), deps: `$$d_${f.name}`, loc: f.loc });
     }
     const scriptNames: string[] = [];
     for (const s of file.scripts) scriptNames.push(...analyzeScript(s.raw, s.loc, false).declared);
@@ -236,13 +343,13 @@ class ModuleCompiler {
     if (file.server) body.push(`const data = $$.data("data");`);
     for (const v of file.vars) {
       this.checkDuplicate(this.moduleScope, v.name, v.loc);
-      const code = this.genVarDecl(v, this.moduleScope, true);
+      const code = this.genVarDecl(v, this.moduleScope, "module");
       stateKeys.set(v.name, JSON.stringify(`${v.name}:${hashString(code).slice(0, 6)}`));
       const known = this.opts.pageData?.get(v.name);
       body.push(known === undefined ? code : `const ${v.name} = ${known};`);
     }
     for (const s of file.scripts) body.push(s.raw.trim());
-    for (const f of file.functions) body.push("export " + this.genFunction(f, this.moduleScope));
+    for (const f of file.functions) body.push(this.genFunction(f, this.moduleScope, true));
     const base = this.interactive;
     for (const c of file.components) {
       this.interactive = false;
@@ -277,7 +384,7 @@ class ModuleCompiler {
       for (const v of stateVars) if (v.persist) renderBody.push(this.genPersist("persist", this.persistKey(v.name), v.name));
       renderBody.push(...this.genLifecycle(file.lifecycle, file.watchers, ctx.scope));
       renderBody.push(this.genNodes(file.body, "$$root", ctx));
-      body.push(`export function render($$root) {\n${indent(renderBody.filter(Boolean).join("\n"))}\n}`);
+      body.push(`export function render($$root) {\n${indent(pruneUnused(renderBody.filter(Boolean).join("\n")))}\n}`);
       body.push(`export function state() { return { ${stateVars.map(v => `${stateKeys.get(v.name)}: ${v.name}`).join(", ")} }; }`);
       const restore = stateVars.map(v => `if (${stateKeys.get(v.name)} in $$s) ${v.name} = $$s[${stateKeys.get(v.name)}];`);
       body.push(`export function restore($$s) {${restore.length ? "\n" + indent(restore.join("\n")) + "\n" : " "}}`);
@@ -307,7 +414,7 @@ class ModuleCompiler {
   }
 
   private genPersist(fn: "persist" | "persistModule", key: string, name: string): string {
-    return `$$.${fn}(${JSON.stringify(key)}, () => ${name}, $$v => { ${name} = $$v; });`;
+    return `$$.${fn}(${JSON.stringify(key)}, () => ${name}, $$v => { ${name} = $$v; }, $$c_${name});`;
   }
 
   private persistKey(name: string): string {
@@ -412,9 +519,13 @@ class ModuleCompiler {
     const comp = ex.components.get(name);
     if (comp) return { kind: "component", js: `${ns}.${name}`, comp, ref: `${specifier}#${name}` };
     const fn = ex.functions.get(name);
-    if (fn) return { kind: "function", js: `${ns}.${name}`, fn };
+    if (fn) return { kind: "function", js: `${ns}.${name}`, fn, deps: `${ns}.$$d_${name}` };
     const v = ex.vars.get(name);
-    if (v) return { kind: v.kind === "computed" ? "computed" : v.kind === "const" ? "const" : "state", js: `${ns}.$$vars.${name}`, type: v.type };
+    if (v) {
+      const binding = { js: `${ns}.$$vars.${name}`, type: v.type, foreign: v.foreign, collection: v.collection };
+      if (v.kind === "var") return { ...binding, kind: "state", source: `${ns}.$$c_${name}` };
+      return { ...binding, kind: v.kind, arrow: v.arrow, deps: v.kind === "computed" || v.arrow ? `${ns}.$$d_${name}` : undefined };
+    }
     const all = [...ex.components.keys(), ...ex.functions.keys(), ...ex.vars.keys()];
     const s = suggest(name, all);
     return this.fail("E0602", `'${source}' has no export named '${name}'`, loc, s ? `Did you mean '${prefix}${s}'?` : all.length ? `Available: ${all.join(", ")}` : undefined);
@@ -439,50 +550,113 @@ class ModuleCompiler {
     this.fail("E0610", `'${name}' is a namespace, not a value`, loc, `Use one of its exports, like ${name}.Name, so that only what you use is built in`);
   }
 
-  private genVarDecl(v: VarDecl, scope: Scope, moduleLevel: boolean): string {
+  private isForeign(init: Expr | undefined, scope: Scope): boolean {
+    const root = init && sourceRoot(init);
+    const b = root ? scope.lookup(root) : undefined;
+    return !!b && (b.kind === "import" || b.kind === "global" || !!b.foreign);
+  }
+
+  private genVarDecl(v: VarDecl, scope: Scope, level: Level): string {
     const type = v.type ?? (v.init ? this.inferType(v.init, scope) : undefined);
     if (v.type?.base === "int") {
       this.diagnostics.warn("W0201", "'int' is deprecated; use 'num'", v.loc);
     }
     if (v.type && v.init) this.checkAssignable(v.type, v.init, scope, v.loc, `'${v.name}'`);
-    // An arrow function may call itself, so its name is in scope while its body is compiled.
-    if (v.init?.k === "arrow" && v.kind !== "computed") scope.define(v.name, { kind: v.kind === "const" ? "const" : moduleLevel ? "state" : "local", js: v.name, type });
-    let init = v.init ? this.expr(v.init, scope) : defaultFor(v.type);
-    let line: string;
-    if (v.kind === "computed") {
-      line = `const ${v.name} = () => ${init};`;
-      scope.define(v.name, { kind: "computed", js: `${v.name}()`, type });
-    } else if (v.kind === "const") {
-      line = `const ${v.name} = ${init};`;
-      scope.define(v.name, { kind: "const", js: v.name, type });
+    const shared = level !== "function";
+    const exported = level === "module" ? "export " : "";
+    const thunk = `$$d_${v.name}`;
+    const isArrow = v.kind === "const" && v.init?.k === "arrow";
+    const binding: Binding = {
+      kind: v.kind === "const" ? "const" : v.kind === "computed" ? "computed" : level === "module" ? "state" : "local",
+      js: v.kind === "computed" ? `${v.name}()` : v.name,
+      type,
+    };
+    if (shared) {
+      if (v.kind === "var") binding.source = `$$c_${v.name}`;
+      else if (v.kind === "computed" || isArrow) binding.deps = thunk;
+      if (v.kind !== "computed" && !isArrow) binding.foreign = this.isForeign(v.init, scope);
     } else {
-      if (v.persist) {
-        if (!moduleLevel && !scope.inComponent()) this.fail("E0210", "'persist' is only allowed on page or component variables", v.loc);
-        init = `$$.persisted(${JSON.stringify(this.persistKey(v.name))}, ${init})`;
-        this.interactive = true;
-      }
-      line = `let ${v.name} = ${init};`;
-      scope.define(v.name, { kind: moduleLevel ? "state" : "local", js: v.name, type });
+      binding.owned = !!this.facts?.owned.has(v.name);
+      binding.captured = this.facts ? this.facts.captured.has(v.name) : true;
     }
-    return line;
+    if (isArrow) binding.arrow = true;
+    if (v.kind === "const" && isFormatter(v.init)) binding.formatter = true;
+    if (v.kind !== "computed" && isCollection(v.init)) binding.collection = true;
+    // An arrow function may call itself, so its name is in scope while its body is compiled.
+    if (v.init?.k === "arrow" && v.kind !== "computed") scope.define(v.name, binding);
+    if (v.kind === "computed") {
+      if (!shared) {
+        const init = v.init ? this.expr(v.init, scope) : defaultFor(v.type);
+        scope.define(v.name, binding);
+        return `const ${v.name} = () => ${init};`;
+      }
+      const { js, deps } = this.track(() => (v.init ? this.expr(v.init, scope) : defaultFor(v.type)));
+      scope.define(v.name, binding);
+      return `${exported}const ${thunk} = () => ${deps};\nconst ${v.name} = ${deps === "0" ? `() => ${js}` : `$$.computed(() => ${js}, ${thunk})`};`;
+    }
+    if (isArrow && shared && v.init) {
+      const { js, deps } = this.track(() => this.expr(v.init as Expr, scope), "code");
+      return `${exported}const ${thunk} = () => ${deps};\nconst ${v.name} = ${js};`;
+    }
+    let init = v.init ? this.expr(v.init, scope) : defaultFor(v.type);
+    if (!shared && v.init && this.facts?.mutated.has(v.name) && this.mayAliasComputed(v.init, scope)) init = `$$.fresh(() => ${init})`;
+    if (v.kind === "const") {
+      scope.define(v.name, binding);
+      return `const ${v.name} = ${init};`;
+    }
+    if (v.persist) {
+      if (level !== "module" && !scope.inComponent()) this.fail("E0210", "'persist' is only allowed on page or component variables", v.loc);
+      init = `$$.persisted(${JSON.stringify(this.persistKey(v.name))}, ${init})`;
+      this.interactive = true;
+    }
+    scope.define(v.name, binding);
+    return `${shared ? `${exported}const $$c_${v.name} = /* @__PURE__ */ $$.src();\n` : ""}let ${v.name} = ${init};`;
   }
 
-  private genFunction(f: FunctionDecl, parent: Scope): string {
-    const scope = new Scope(parent, "function");
-    const params = this.genParams(f.params, scope);
-    if (f.view) {
-      const ctx: RenderCtx = { scope, svg: false, scopeClass: undefined };
-      const locals = f.body.map(s => this.stmt(s, scope)).join("\n");
-      const view = this.genNodes(f.view, "$$parent", ctx);
-      return `function ${f.name}($$parent${params ? ", " + params : ""}) {\n${indent([locals, view].filter(Boolean).join("\n"))}\n}`;
+  private mayAliasComputed(e: Expr, scope: Scope): boolean {
+    switch (e.k) {
+      case "id": {
+        const kind = scope.lookup(e.name)?.kind;
+        return kind === "computed" || kind === "param";
+      }
+      case "member":
+        return this.namespaceMember(e, scope)?.kind === "computed" || this.mayAliasComputed(e.object, scope);
+      case "index":
+        return this.mayAliasComputed(e.object, scope);
+      case "cond":
+        return this.mayAliasComputed(e.then, scope) || this.mayAliasComputed(e.else, scope);
+      case "binary":
+        return this.mayAliasComputed(e.left, scope) || this.mayAliasComputed(e.right, scope);
+      default:
+        return false;
     }
-    const body = this.stmts(f.body, scope, f.returnType);
-    return `${f.async || containsAwait(f.body) ? "async " : ""}function ${f.name}(${params}) {\n${indent(body)}\n}`;
+  }
+
+  private genFunction(f: FunctionDecl, parent: Scope, exported = false): string {
+    const scope = new Scope(parent, "function");
+    const prefix = exported ? "export " : "";
+    if (f.view) {
+      const view = f.view;
+      return this.body(null, () => {
+        const params = this.genParams(f.params, scope);
+        const ctx: RenderCtx = { scope, svg: false, scopeClass: undefined };
+        const locals = f.body.map(s => this.stmt(s, scope)).join("\n");
+        this.mode = "setup";
+        const nodes = this.genNodes(view, "$$parent", ctx);
+        return `${prefix}function ${f.name}($$parent${params ? ", " + params : ""}) {\n${indent([locals, nodes].filter(Boolean).join("\n"))}\n}`;
+      });
+    }
+    const { js, deps } = this.track(() => this.body(localFacts(f.params, f.body), () => {
+      const params = this.genParams(f.params, scope);
+      const body = this.stmts(f.body, scope, f.returnType);
+      return `${prefix}${f.async || containsAwait(f.body) ? "async " : ""}function ${f.name}(${params}) {\n${indent(body)}\n}`;
+    }), "code");
+    return `${prefix}const $$d_${f.name} = () => ${deps};\n${js}`;
   }
 
   private genParams(params: Param[], scope: Scope): string {
     return params.map(p => {
-      scope.define(p.name, { kind: "local", js: p.name, type: p.type });
+      scope.define(p.name, { kind: "local", js: p.name, type: p.type, captured: this.facts ? this.facts.captured.has(p.name) : true });
       if (p.rest) return `...${p.name}`;
       return p.defaultValue ? `${p.name} = ${this.expr(p.defaultValue, scope)}` : p.name;
     }).join(", ");
@@ -493,21 +667,21 @@ class ModuleCompiler {
     const scopeClass = `s-${hashString(this.file.path.replace(/\\/g, "/") + "#" + c.name).slice(0, 7)}`;
     for (const p of c.params) {
       this.checkDuplicate(scope, p.name, p.loc);
-      scope.define(p.name, { kind: "param", js: `$$p.${p.name}`, type: p.type, defaultValue: p.defaultValue, bindable: p.bindable });
+      scope.define(p.name, { kind: "param", js: `$$p.${p.name}`, type: p.type, defaultValue: p.defaultValue, bindable: p.bindable, prop: p.name });
+    }
+    for (const f of c.functions) {
+      scope.define(f.name, { kind: "function", js: f.name, fn: functionSig(f), deps: `$$d_${f.name}` });
     }
     const lines: string[] = [];
     for (const v of c.vars) {
       this.checkDuplicate(scope, v.name, v.loc);
-      lines.push(this.genVarDecl(v, scope, false));
+      lines.push(this.genVarDecl(v, scope, "component"));
       if (v.persist) lines.push(this.genPersist("persist", this.persistKey(c.name + "." + v.name), v.name));
-    }
-    for (const f of c.functions) {
-      scope.define(f.name, { kind: "function", js: f.name, fn: { name: f.name, params: f.params, returnType: f.returnType, ui: f.returnType?.base === "ui" } });
     }
     for (const s of c.scripts) {
       const info = analyzeScript(s.raw, s.loc, true);
       if (info.hasImports) this.fail("E0501", "Component script blocks cannot contain 'import' statements", s.loc, "Use a top-level 'import' in the .sinth file instead");
-      for (const n of info.declared) if (!scope.has(n)) scope.define(n, { kind: "local", js: n });
+      for (const n of info.declared) if (!scope.has(n)) scope.define(n, { kind: "local", js: n, foreign: true });
       this.interactive = true;
     }
     for (const f of c.functions) lines.push(this.genFunction(f, scope));
@@ -523,7 +697,7 @@ class ModuleCompiler {
       const out: string[] = [];
       if (roots[0]) out.push(`if ($$a) $$a(${roots[0]});`);
       if (varEntries.length && roots.length) {
-        out.push(`$$.cssVars([${roots.join(", ")}], { ${varEntries.map(([k, e]) => `${JSON.stringify(k)}: () => ${this.expr(e, scope)}`).join(", ")} });`);
+        out.push(this.cssVars(roots.join(", "), varEntries, scope));
       }
       return out.join("\n");
     };
@@ -531,14 +705,14 @@ class ModuleCompiler {
     const roots: string[] = [];
     lines.push(this.genNodes(c.body, "$$parent", ctx, roots));
     lines.push(rootHook(roots));
-    return `export function ${c.name}($$parent, $$p, $$s, $$a) {\n${indent(lines.filter(Boolean).join("\n"))}\n}`;
+    return `export function ${c.name}($$parent, $$p, $$s, $$a) {\n${indent(pruneUnused(lines.filter(Boolean).join("\n")))}\n}`;
   }
 
   private genLifecycle(lifecycle: ComponentDecl["lifecycle"], watchers: ComponentDecl["watchers"], scope: Scope): string[] {
     const out: string[] = [];
     for (const l of lifecycle) {
       const inner = new Scope(scope, "function");
-      const body = this.stmts(l.body, inner);
+      const body = this.body(localFacts([], l.body), () => this.stmts(l.body, inner), true);
       const asyncKw = containsAwait(l.body) ? "async " : "";
       out.push(l.kind === "mount" ? `$$.onMount(${asyncKw}() => {\n${indent(body)}\n});` : `$$.onDestroy(() => {\n${indent(body)}\n});`);
     }
@@ -547,7 +721,9 @@ class ModuleCompiler {
       inner.define("value", { kind: "local", js: "value" });
       inner.define("previous", { kind: "local", js: "previous" });
       const asyncKw = containsAwait(w.body) ? "async " : "";
-      out.push(`$$.watch(() => ${this.expr(w.expr, scope)}, ${asyncKw}(value, previous) => {\n${indent(this.stmts(w.body, inner))}\n});`);
+      const { js, deps } = this.effectExpr(w.expr, scope);
+      const body = this.body(localFacts([], w.body), () => this.stmts(w.body, inner), true);
+      out.push(`$$.watch(() => ${js}, ${asyncKw}(value, previous) => {\n${indent(body)}\n}${trailing(deps)});`);
     }
     return out;
   }
@@ -576,7 +752,7 @@ class ModuleCompiler {
   private genNodes(nodes: Node[], parent: string, ctx: RenderCtx, roots?: string[]): string {
     const out: string[] = [];
     if (this.pageCssVars.length && parent === "$$root") {
-      out.push(`$$.cssVars([document.documentElement], { ${this.pageCssVars.map(([k, e]) => `${JSON.stringify(k)}: () => ${this.expr(e, ctx.scope)}`).join(", ")} });`);
+      out.push(this.cssVars("document.documentElement", this.pageCssVars, ctx.scope));
     }
     for (const node of nodes) out.push(this.genNode(node, parent, ctx, roots));
     return out.filter(Boolean).join("\n");
@@ -603,7 +779,7 @@ class ModuleCompiler {
             return this.stmt(node.stmt, ctx.scope);
       case "var":
         this.checkDuplicate(ctx.scope, node.decl.name, node.loc);
-        return this.genVarDecl(node.decl, ctx.scope, false);
+        return this.genVarDecl(node.decl, ctx.scope, "markup");
     }
   }
 
@@ -625,9 +801,9 @@ class ModuleCompiler {
       const b = this.calleeBinding(expr.callee, ctx.scope);
       if (b?.fn?.ui) return this.genUiCall(expr, b, parent, ctx);
     }
-    const js = this.expr(expr, ctx.scope);
+    const { js, deps } = this.effectExpr(expr, ctx.scope);
     if (this.isConstantExpr(expr, ctx.scope)) return `${parent}.append($$.toText(${js}));`;
-    return `$$.text(${parent}, () => ${js});`;
+    return `$$.text(${parent}, () => ${js}${trailing(deps)});`;
   }
 
   private genUiCall(expr: Extract<Expr, { k: "call" }>, b: Binding, parent: string, ctx: RenderCtx): string {
@@ -803,7 +979,8 @@ class ModuleCompiler {
     if (content.value.k !== "lit") {
       this.diagnostics.warn("W0301", `${node.name} renders dynamic content as unescaped HTML. Only use it with trusted content`, content.loc);
     }
-    return `$$.html(${parent}, () => ${this.expr(content.value, ctx.scope)});`;
+    const { js, deps } = this.effectExpr(content.value, ctx.scope);
+    return `$$.html(${parent}, () => ${js}${trailing(deps)});`;
   }
 
   private genDynamicAttrs(node: ElementNode, v: string, tag: string, ctx: RenderCtx): string[] {
@@ -830,30 +1007,33 @@ class ModuleCompiler {
         case "bind": {
           this.interactive = true;
           if (val.k !== "id" && val.k !== "member" && val.k !== "index") this.fail("E0340", `'${a.name}' needs a variable to bind to`, a.loc);
-          const get = this.expr(val, scope);
-          const target = this.assignTarget(val, scope, a.loc);
+          const { js: get, deps } = this.effectExpr(val, scope);
+          const write = this.body(null, () => this.write(val, "=", "$$v", scope, a.loc));
           const t = this.inferType(val, scope);
           const numeric = !!t && (t.base === "num" || t.base === "int") && t.array === 0;
-          lines.push(`$$.model(${v}, () => ${get}, ($$v) => { ${target} = $$v; }${numeric ? ", true" : ""});`);
+          lines.push(`$$.model(${v}, () => ${get}, ($$v) => { ${write}; }${numeric ? ", true" : deps === "0" ? "" : ", false"}${trailing(deps)});`);
           continue;
         }
         case "ref":
           this.interactive = true;
           if (val.k !== "id" && val.k !== "member") this.fail("E0341", "'ref' needs a variable to store the element in", a.loc);
-          lines.push(`$$.ref(${v}, ($$v) => { ${this.assignTarget(val, scope, a.loc)} = $$v; });`);
+          {
+            const source = this.calleeBinding(val, scope)?.source;
+            lines.push(`$$.ref(${v}, ($$v) => { ${this.assignTarget(val, scope, a.loc)} = $$v; }${source ? ", " + source : ""});`);
+          }
           continue;
         case "hide":
-          lines.push(`$$.show(${v}, () => !(${this.expr(val, scope)}));`);
+          lines.push(this.effectLine("show", v, val, scope, js => `!(${js})`));
           continue;
         case "show":
-          lines.push(`$$.show(${v}, () => ${this.expr(val, scope)});`);
+          lines.push(this.effectLine("show", v, val, scope));
           continue;
         case "html":
           if (val.k !== "lit") this.diagnostics.warn("W0301", "'html' renders dynamic content as unescaped HTML. Only use it with trusted content", a.loc);
-          lines.push(`$$.html(${v}, () => ${this.expr(val, scope)});`);
+          lines.push(this.effectLine("html", v, val, scope));
           continue;
         case "delay":
-          lines.push(`$$.show(${v}, () => false);`, `setTimeout(() => { ${v}.style.display = ""; }, Number(${this.expr(val, scope)}) || 0);`);
+          lines.push(`${v}.style.display = "none";`, `setTimeout(() => { ${v}.style.display = ""; }, Number(${this.expr(val, scope)}) || 0);`);
           this.interactive = true;
           continue;
         case "key":
@@ -863,18 +1043,26 @@ class ModuleCompiler {
       }
       if (val.k === "lit") continue;
       if (a.name === "style" && isLiteralObject(val)) continue;
-      const js = this.expr(val, scope);
-      if (a.name === "class") lines.push(`$$.cls(${v}, () => ${js});`);
-      else if (a.name === "style") lines.push(`$$.style(${v}, () => ${js});`);
-      else if (this.isStyleProp(a.name, tag)) lines.push(`$$.styleProp(${v}, ${JSON.stringify(a.name)}, () => ${js});`);
-      else if (PROP_ATTRS.has(a.name)) lines.push(`$$.prop(${v}, ${JSON.stringify(a.name)}, () => ${js});`);
-      else lines.push(`$$.attr(${v}, ${JSON.stringify(attrNameToHtml(a.name))}, () => ${js});`);
+      if (a.name === "class") lines.push(this.effectLine("cls", v, val, scope));
+      else if (a.name === "style") lines.push(this.effectLine("style", v, val, scope));
+      else if (this.isStyleProp(a.name, tag)) lines.push(this.effectLine("styleProp", `${v}, ${JSON.stringify(a.name)}`, val, scope));
+      else if (PROP_ATTRS.has(a.name)) lines.push(this.effectLine("prop", `${v}, ${JSON.stringify(a.name)}`, val, scope));
+      else lines.push(this.effectLine("attr", `${v}, ${JSON.stringify(attrNameToHtml(a.name))}`, val, scope));
     }
     return lines;
   }
 
+  private effectLine(helper: string, target: string, value: Expr, scope: Scope, wrap = (js: string): string => js): string {
+    const { js, deps } = this.effectExpr(value, scope);
+    return `$$.${helper}(${target}, () => ${wrap(js)}${trailing(deps)});`;
+  }
+
   private genHandler(a: Attr, scope: Scope): string {
     const stmts = a.handler as Stmt[];
+    return this.track(() => this.body(localFacts([], stmts), () => this.handlerCode(a, stmts, scope), true), "code").js;
+  }
+
+  private handlerCode(a: Attr, stmts: Stmt[], scope: Scope): string {
     const inner = new Scope(scope, "function");
     inner.define("e", { kind: "local", js: "e" });
     inner.define("event", { kind: "local", js: "e" });
@@ -897,12 +1085,13 @@ class ModuleCompiler {
         }
         if (b?.fn) {
           const first = b.fn.params[0];
-          if (first && (first.name === "e" || first.name === "event")) return `(e) => ${this.expr(ex, inner)}(e)`;
+          if (first && (first.name === "e" || first.name === "event")) return `(e) => ${b.js}(e)`;
           const missing = b.fn.params.find(p => !p.optional && !p.rest);
           if (missing) this.fail("E0315", `Missing argument '${missing.name}' for function '${b.fn.name}'`, ex.loc, `Call it with arguments, e.g. onClick: ${b.fn.name}(...)`);
-          return `() => ${this.expr(ex, inner)}()`;
+          return `() => ${b.js}()`;
         }
-        return `(e) => ${this.expr(ex, inner)}(e)`;
+        const call: Expr = { k: "call", callee: ex, args: [{ value: { k: "id", name: "e", loc: ex.loc }, spread: false, loc: ex.loc }], optional: false, memo: false, loc: ex.loc };
+        return `(e) => ${this.expr(call, inner)}`;
       }
     }
     const body = this.stmts(stmts, inner);
@@ -914,6 +1103,7 @@ class ModuleCompiler {
     if (b.ref) this.uses.add(b.ref);
     const scope = ctx.scope;
     const props: string[] = [];
+    const propDeps: string[] = [];
     const passed = new Set<string>();
     const fallthrough: Attr[] = [];
     for (const a of node.attrs) {
@@ -933,14 +1123,17 @@ class ModuleCompiler {
       passed.add(param.name);
       if (a.handler) {
         props.push(`${JSON.stringify(param.name)}: ${this.genHandler(a, scope)}`);
+        propDeps.push(`${JSON.stringify(param.name)}: 1`);
         continue;
       }
       const value: Expr = a.value ?? { k: "lit", value: true, loc: a.loc };
       if (param.type) this.checkAssignable(param.type, value, scope, a.loc, `parameter '${param.name}' of '${node.name}'`);
-      const js = this.expr(value, scope);
+      const { js, deps } = this.effectExpr(value, scope);
+      const isFunction = value.k === "arrow" || (value.k === "id" && this.isSinthFunction(scope.lookup(value.name)));
+      if (isFunction || deps !== "1") propDeps.push(`${JSON.stringify(param.name)}: ${isFunction ? "1" : deps}`);
       if (param.bindable && (value.k === "id" || value.k === "member" || value.k === "index")) {
-        const target = this.assignTarget(value, scope, a.loc);
-        props.push(`get ${JSON.stringify(param.name)}() { return ${js}; }, set ${JSON.stringify(param.name)}($$v) { ${target} = $$v; }`);
+        const write = this.body(null, () => this.write(value, "=", "$$v", scope, a.loc));
+        props.push(`get ${JSON.stringify(param.name)}() { return ${js}; }, set ${JSON.stringify(param.name)}($$v) { ${write}; }`);
         continue;
       }
       props.push(this.isConstantExpr(value, scope) ? `${JSON.stringify(param.name)}: ${js}` : `get ${JSON.stringify(param.name)}() { return ${js}; }`);
@@ -969,6 +1162,7 @@ class ModuleCompiler {
       for (const a of fallthrough) if (a.value === null && !a.handler) lines.push(`${fv}.setAttribute(${JSON.stringify(attrNameToHtml(a.name))}, ${JSON.stringify(attrText(attrNameToHtml(a.name), true) ?? "")});`);
       ft = `, (${fv}) => {\n${indent(lines.join("\n"))}\n}`;
     }
+    if (sig.params.length && !node.attrs.some(a => a.name === "...")) props.push(`$$d: {${propDeps.length ? ` ${propDeps.join(", ")} ` : ""}}`);
     const call = `$$.component(${parent}, ${b.js}, { ${props.join(", ")} }, { ${slotEntries.join(", ")} }${ft});`;
     if (roots) {
       const v = this.id("c");
@@ -979,8 +1173,13 @@ class ModuleCompiler {
   }
 
   private genIf(node: IfNode, parent: string, ctx: RenderCtx, topLevel = false): string {
-    const branches = node.branches.map(br => {
-      const test = br.test ? `() => ${this.expr(br.test, ctx.scope)}` : "null";
+    const tests: string[] = [];
+    const { deps } = this.track(() => {
+      for (const br of node.branches) tests.push(br.test ? `() => ${this.expr(br.test, ctx.scope)}` : "null");
+      return "";
+    });
+    const branches = node.branches.map((br, i) => {
+      const test = tests[i];
       const inner: RenderCtx = { ...ctx, scope: new Scope(ctx.scope, "block") };
       const p = this.id("b");
       const branchRoots: string[] = [];
@@ -992,28 +1191,34 @@ class ModuleCompiler {
     if (node.persist) opts.push("persist: true");
     if (node.delay) opts.push(`delay: () => ${this.expr(node.delay, ctx.scope)}`);
     if (node.transition) opts.push(`transition: ${JSON.stringify(node.transition)}`);
-    return `$$.when(${parent}, [\n${indent(branches.join(",\n"))}\n]${opts.length ? `, { ${opts.join(", ")} }` : ""});`;
+    return `$$.when(${parent}, [\n${indent(branches.join(",\n"))}\n]${opts.length ? `, ${deps}, { ${opts.join(", ")} }` : trailing(deps)});`;
   }
 
   private genFor(node: ForNode, parent: string, ctx: RenderCtx, topLevel = false): string {
-    const iter = this.expr(node.iter, ctx.scope);
+    const list = this.effectExpr(node.iter, ctx.scope);
     const l = this.id("l");
     const loopScope = new Scope(ctx.scope, "loop");
     const fields = ["item", "index", "key"];
     node.names.forEach((n, i) => {
       const iterType = this.inferType(node.iter, ctx.scope);
       const type = i === 1 ? T("num") : i === 0 && iterType && iterType.array > 0 ? { ...iterType, array: iterType.array - 1 } : undefined;
-      loopScope.define(n, { kind: "loop", js: `${l}.${fields[i]}`, type });
+      loopScope.define(n, { kind: "loop", js: `${l}.${fields[i]}`, type, source: l, foreign: list.reads.opaque && this.isForeign(node.iter, ctx.scope) });
     });
     const p = this.id("b");
     const itemRoots: string[] = [];
     const body = this.genNodes(node.body, p, { ...ctx, scope: loopScope }, topLevel ? itemRoots : undefined) + (topLevel && ctx.rootHook ? "\n" + ctx.rootHook(itemRoots) : "");
-    const keyFn = node.keyExpr ? `(${l}) => ${this.expr(node.keyExpr, loopScope)}` : "undefined";
-    const filterFn = node.filter ? `(${l}) => ${this.expr(node.filter, loopScope)}` : "undefined";
-    const empty = node.empty ? `($$f) => {\n${indent(this.genNodes(node.empty, "$$f", ctx))}\n}` : "";
-    const extra = [keyFn, filterFn, empty].filter(Boolean);
-    while (extra.length && extra[extra.length - 1] === "undefined") extra.pop();
-    return `$$.each(${parent}, () => ${iter}, (${p}, ${l}) => {\n${indent(body)}\n}${extra.length ? ", " + extra.join(", ") : ""});`;
+    let keyFn = "undefined";
+    let filterFn = "undefined";
+    const fns = this.track(() => {
+      if (node.keyExpr) keyFn = `(${l}) => ${this.expr(node.keyExpr, loopScope)}`;
+      if (node.filter) filterFn = `(${l}) => ${this.expr(node.filter, loopScope)}`;
+      return "";
+    });
+    const reads: Reads = { atoms: new Set([...list.reads.atoms, ...fns.reads.atoms].filter(atom => atom !== l)), opaque: list.reads.opaque || fns.reads.opaque };
+    const empty = node.empty ? `($$f) => {\n${indent(this.genNodes(node.empty, "$$f", ctx))}\n}` : "undefined";
+    const extra = [depsJs(reads), keyFn, filterFn, empty];
+    while (extra.length && (extra[extra.length - 1] === "undefined" || (extra.length === 1 && extra[0] === "0"))) extra.pop();
+    return `$$.each(${parent}, () => ${list.js}, (${p}, ${l}) => {\n${indent(body)}\n}${extra.length ? ", " + extra.join(", ") : ""});`;
   }
 
   private stmts(stmts: Stmt[], scope: Scope, returnType?: TypeRef): string {
@@ -1031,7 +1236,7 @@ class ModuleCompiler {
       }
       case "var":
         this.checkDuplicate(scope, s.decl.name, s.loc);
-        return this.genVarDecl(s.decl, scope, false);
+        return this.genVarDecl(s.decl, scope, "function");
       case "if": {
         const thenScope = new Scope(scope);
         let code = `if (${this.expr(s.test, scope)}) {\n${indent(this.stmts(s.then, thenScope, returnType))}\n}`;
@@ -1044,7 +1249,7 @@ class ModuleCompiler {
       }
       case "for": {
         const inner = new Scope(scope, "block");
-        for (const n of s.names) inner.define(n, { kind: "local", js: n });
+        for (const n of s.names) inner.define(n, { kind: "local", js: n, captured: true });
         const pattern = `[${s.names.join(", ")}]`;
         const filter = s.filter ? `if (!(${this.expr(s.filter, inner)})) continue;\n` : "";
         return `for (const ${pattern} of $$.iter(${this.expr(s.iter, scope)})) {\n${indent(filter + this.stmts(s.body, inner, returnType))}\n}`;
@@ -1052,19 +1257,16 @@ class ModuleCompiler {
       case "while":
         return `while (${this.expr(s.test, scope)}) {\n${indent(this.stmts(s.body, new Scope(scope), returnType))}\n}`;
       case "try": {
-        let code = `try {
-${indent(this.stmts(s.body, new Scope(scope), returnType))}
-}`;
+        const before = this.risky;
+        const body = this.stmts(s.body, new Scope(scope), returnType);
+        const settled = this.risky > before && this.mode === "code" ? "$$.o(0);\n" : "";
+        let code = `try {\n${indent(body)}\n}`;
         if (s.handler) {
           const inner = new Scope(scope);
-          if (s.param) inner.define(s.param, { kind: "local", js: s.param });
-          code += ` catch${s.param ? ` (${s.param})` : ""} {
-${indent(this.stmts(s.handler, inner, returnType))}
-}`;
+          if (s.param) inner.define(s.param, { kind: "local", js: s.param, captured: true });
+          code += ` catch${s.param ? ` (${s.param})` : ""} {\n${indent(settled + this.stmts(s.handler, inner, returnType))}\n}`;
         }
-        if (s.finalizer) code += ` finally {
-${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
-}`;
+        if (s.finalizer) code += ` finally {\n${indent(settled + this.stmts(s.finalizer, new Scope(scope), returnType))}\n}`;
         return code;
       }
       case "throw":
@@ -1082,20 +1284,100 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
     }
   }
 
-  /**
-   * Whether writing to `target` can change what the page shows: true for state, parameters, loop
-   * items and local aliases of them, false for JavaScript globals and imported modules.
-   */
-  private isTracked(target: Expr, scope: Scope): boolean {
-    let root = target;
-    let member: Binding | undefined;
-    while ((root.k === "member" || root.k === "index") && !member) {
-      member = this.namespaceMember(root, scope);
-      root = root.object;
+  private isSinthFunction(b: Binding | undefined): boolean {
+    return !!b && (!!b.fn || !!b.arrow);
+  }
+
+  private impact(e: Expr, scope: Scope, direct: boolean): Impact {
+    switch (e.k) {
+      case "id": {
+        const b = scope.lookup(e.name);
+        if (!b) return !direct && (e.name === "window" || e.name === "globalThis") ? "opaque" : "none";
+        if (b.owned && direct) return "none";
+        if (b.kind === "import" || b.kind === "global" || (b.kind === "local" && b.foreign)) return "opaque";
+        return b.kind === "function" || b.kind === "component" ? "none" : "changed";
+      }
+      case "member":
+      case "index":
+        return this.namespaceMember(e, scope) ? "changed" : this.impact(e.object, scope, false);
+      case "call": {
+        if (direct && isFresh(e)) return "none";
+        const target = e.callee.k === "member" ? e.callee.object : e.callee;
+        if (target.k === "id" && this.isSinthFunction(scope.lookup(target.name))) return "changed";
+        const impact = this.impact(target, scope, false);
+        return impact === "none" && e.args.some(a => a.value.k !== "lit") ? "changed" : impact;
+      }
+      case "lit":
+      case "tpl":
+        return "none";
+      case "array":
+      case "object":
+      case "new":
+        return direct ? "none" : "changed";
+      default:
+        return "changed";
     }
-    if (root.k !== "id" && !member) return false;
-    const kind = (member ?? (root.k === "id" ? scope.lookup(root.name) : undefined))?.kind;
-    return kind !== undefined && kind !== "global" && kind !== "import" && kind !== "function" && kind !== "component";
+  }
+
+  private marked(js: string, impact: Impact): string {
+    if (impact === "changed") return `$$.changed(${js})`;
+    if (impact === "none") return js;
+    this.reads.opaque = true;
+    if (this.mode !== "code") return js;
+    this.risky++;
+    return `$$.o(${js})`;
+  }
+
+  private receiver(e: Expr, scope: Scope): string {
+    const js = this.expr(e, scope);
+    return !this.inHandler && this.mayAliasComputed(e, scope) ? `$$.fresh(() => ${js})` : js;
+  }
+
+  private callKind(e: Extract<Expr, { k: "call" }>, scope: Scope): CallKind {
+    const { callee } = e;
+    const b = this.calleeBinding(callee, scope);
+    if (this.isSinthFunction(b) || callee.k === "arrow") return "sinth";
+    if (b?.kind === "param") return "param";
+    if (callee.k === "id") return b ? "opaque" : "none";
+    if (b || callee.k !== "member") return "opaque";
+    const { object, prop } = callee;
+    if (MUTATING_METHODS.has(prop)) return this.impact(object, scope, true);
+    const root = sourceRoot(object);
+    const rootBinding = root ? scope.lookup(root) : undefined;
+    if (object.k === "id" && !rootBinding) return writesArgument(object.name, prop, e.args[0]?.value) ? this.impact(e.args[0].value, scope, true) : "none";
+    if (rootBinding && (rootBinding.kind === "import" || rootBinding.kind === "global" || rootBinding.foreign)) return "opaque";
+    if (takesCallback(callee) && this.callbackIsUnknown(e, prop, scope)) return "opaque";
+    if (PURE_METHODS.has(prop)) return "none";
+    if (readsCollection(prop) && (isCollection(object) || this.calleeBinding(object, scope)?.collection)) return "none";
+    if (prop.startsWith("format") && (isFormatter(object) || rootBinding?.formatter)) return "none";
+    if (this.mode === "code" && INERT_METHODS.has(prop)) return "none";
+    return !rootBinding && root && root !== "window" && root !== "globalThis" && this.mode === "code" ? "none" : "opaque";
+  }
+
+  private callbackIsUnknown(e: Extract<Expr, { k: "call" }>, method: string, scope: Scope): boolean {
+    const value = e.args[method === "replace" || method === "replaceAll" ? 1 : 0]?.value;
+    if (!value || value.k === "arrow" || value.k === "lit" || value.k === "tpl") return false;
+    if (value.k === "id" && (this.isSinthFunction(scope.lookup(value.name)) || (!scope.lookup(value.name) && isSteadyGlobal(value.name)))) return false;
+    const type = this.inferType(value, scope);
+    return !type || type.base === "fn" || type.base === "any" || type.base === "obj";
+  }
+
+  private write(target: Expr, op: string, value: string, scope: Scope, loc: Loc, read?: () => string): string {
+    const js = this.assignTarget(target, scope, loc);
+    const b = target.k === "id" ? scope.lookup(target.name) : this.namespaceMember(target, scope);
+    if (target.k === "id" || b) {
+      if (b?.kind === "param") {
+        const next = op === "=" ? value : `${read ? read() : js} ${op.slice(0, -1)} (${value})`;
+        return `$$.pset($$p, ${JSON.stringify(b.prop)}, ${next})`;
+      }
+      const assignment = `${js} ${op} ${value}`;
+      if (!b) return assignment;
+      if (b.source) return `$$.touch(${b.source}, ${assignment})`;
+      if (b.kind === "global" || b.foreign) return this.marked(assignment, "opaque");
+      return b.captured ? `$$.changed(${assignment})` : assignment;
+    }
+    const object = target.k === "member" || target.k === "index" ? target.object : target;
+    return this.marked(`${js} ${op} ${value}`, this.impact(object, scope, true));
   }
 
   private calleeBinding(callee: Expr, scope: Scope): Binding | undefined {
@@ -1118,6 +1400,9 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
   }
 
   private bindingJs(b: Binding, scope: Scope): string {
+    if (b.foreign || b.kind === "import") this.reads.opaque = true;
+    if (b.kind === "param") this.reads.atoms.add(`$$.d($$p, ${JSON.stringify(b.prop)})`);
+    else if (b.source ?? b.deps) this.reads.atoms.add((b.source ?? b.deps) as string);
     if (b.kind === "param" && b.defaultValue) {
       return `(${b.js} === undefined ? ${this.expr(b.defaultValue, scope)} : ${b.js})`;
     }
@@ -1201,8 +1486,9 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
     let last = ordered.length - 1;
     while (last >= 0 && !ordered[last]) last--;
     const out: string[] = [];
-    for (let i = 0; i <= last; i++) out.push(ordered[i] ? this.expr(ordered[i] as Expr, scope) : "undefined");
-    for (const r of restArgs) out.push(this.expr(r, scope));
+    const arg = (e: Expr): string => (fn.keepsArguments ? this.expr(e, scope) : this.receiver(e, scope));
+    for (let i = 0; i <= last; i++) out.push(ordered[i] ? arg(ordered[i] as Expr) : "undefined");
+    for (const r of restArgs) out.push(arg(r));
     return out.join(", ");
   }
 
@@ -1221,10 +1507,15 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
       case "id":
         if (e.name === "$slot") return this.slotTest("default", e.loc, scope);
         if (scope.lookup(e.name)?.kind === "namespace") this.namespaceAsValue(e.name, e.loc);
+        if (scope.lookup(e.name)?.kind === "global" || (!scope.lookup(e.name) && !RUNTIME_GLOBALS.has(e.name) && !isSteadyGlobal(e.name))) this.reads.opaque = true;
         return this.bindingJs(this.resolveId(e.name, e.loc, scope), scope);
       case "member": {
         const member = this.namespaceMember(e, scope);
         if (member) return this.bindingJs(member, scope);
+        if (e.object.k === "id" && !scope.lookup(e.object.name) && JS_GLOBALS.has(e.object.name)) {
+          if (!isSteadyMember(e.object.name, e.prop)) this.reads.opaque = true;
+          return `${e.object.name}${e.optional ? "?." : "."}${e.prop}`;
+        }
         return `${this.expr(e.object, scope)}${e.optional ? "?." : "."}${e.prop}`;
       }
       case "index":
@@ -1245,20 +1536,39 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
           const find = JSON.stringify(e.args[0].value.value);
           this.diagnostics.warn("W0202", `replace(${find}, ...) changes only the first ${find}`, e.loc, `Use replaceAll(${find}, ...) to change every one. To change only the first on purpose, write a pattern without the g flag`);
         }
-        const callee = this.expr(e.callee, scope);
-        const args = b?.fn ? this.genCallArgs(e.args, b.fn, scope, e.loc) : e.args.map(a => (a.spread ? "..." : "") + this.expr(a.value, scope)).join(", ");
+        const kind = this.callKind(e, scope);
+        const mutates = e.callee.k === "member" && MUTATING_METHODS.has(e.callee.prop) && !b;
+        const callee = mutates && e.callee.k === "member" ? `${this.receiver(e.callee.object, scope)}${e.callee.optional ? "?." : "."}${e.callee.prop}` : this.expr(e.callee, scope);
+        const shields = !b?.fn?.keepsArguments && !(e.callee.k === "member" && (PURE_METHODS.has(e.callee.prop) || kind === "none"));
+        const args = b?.fn ? this.genCallArgs(e.args, b.fn, scope, e.loc) : e.args.map(a => (a.spread ? "..." : "") + this.callArg(e.callee, a.value, scope, shields)).join(", ");
         if (!b?.fn && e.args.some(a => a.name)) this.fail("E0316", "Named arguments are only supported for Sinth functions", e.args.find(a => a.name)?.loc);
-        const call = `${callee}${e.optional ? "?." : ""}(${args})`;
-        if (e.callee.k === "member" && MUTATING_METHODS.has(e.callee.prop) && this.isTracked(e.callee.object, scope)) return `$$.changed(${call})`;
-        if (e.memo) return `$$.memo(${JSON.stringify(this.fileHash + ":" + e.loc.line + ":" + e.loc.col)}, () => ${call}, [${args}])`;
-        return call;
+        const target = e.callee.k === "arrow" ? `(${callee})` : callee;
+        const plain = `${target}${e.optional ? "?." : ""}(${args})`;
+        const call = e.memo && !mutates ? `$$.memo(${JSON.stringify(this.fileHash + ":" + e.loc.line + ":" + e.loc.col)}, () => ${plain}, [${args}])` : plain;
+        if (kind === "sinth") {
+          this.risky++;
+          return call;
+        }
+        if (kind !== "param") return this.marked(call, kind);
+        this.reads.opaque = true;
+        if (this.mode !== "code") return call;
+        this.risky++;
+        return `$$.oc($$p, ${JSON.stringify(b?.prop)}, ${call})`;
       }
-      case "new":
-        return `new ${this.expr(e.callee, scope)}(${e.args.map(a => (a.spread ? "..." : "") + this.expr(a.value, scope)).join(", ")})`;
+      case "new": {
+        const name = e.callee.k === "id" && !scope.lookup(e.callee.name) ? e.callee.name : undefined;
+        const steady = name === "Date" && e.args.length > 0;
+        const callee = steady ? "Date" : this.expr(e.callee, scope);
+        const created = `new ${callee}(${e.args.map(a => (a.spread ? "..." : "") + this.expr(a.value, scope)).join(", ")})`;
+        const known = name !== undefined || (e.callee.k === "member" && e.callee.object.k === "id" && !scope.lookup(e.callee.object.name));
+        return known ? created : this.marked(created, "opaque");
+      }
       case "unary": {
+        if (e.op === "typeof" && e.arg.k === "id" && !scope.lookup(e.arg.name) && JS_GLOBALS.has(e.arg.name)) return `(typeof ${e.arg.name})`;
         const arg = this.expr(e.arg, scope);
-        if (e.op === "delete") return this.isTracked(e.arg, scope) ? `$$.changed(delete ${arg})` : `(delete ${arg})`;
-        if (e.op === "typeof" || e.op === "await") return `(${e.op} ${arg})`;
+        if (e.op === "delete") return this.marked(`(delete ${arg})`, e.arg.k === "member" || e.arg.k === "index" ? this.impact(e.arg.object, scope, true) : "none");
+        if (e.op === "typeof") return `(typeof ${arg})`;
+        if (e.op === "await") return this.awaited(e.arg, arg, scope);
         return `(${e.op}${arg})`;
       }
       case "binary": {
@@ -1274,8 +1584,6 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
       case "cond":
         return `(${this.expr(e.test, scope)} ? ${this.expr(e.then, scope)} : ${this.expr(e.else, scope)})`;
       case "assign": {
-        const target = this.assignTarget(e.target, scope, e.loc);
-        const tracked = this.isTracked(e.target, scope);
         const member = this.namespaceMember(e.target, scope);
         if (e.target.k === "id" || member) {
           const name = e.target.k === "id" ? e.target.name : e.target.k === "member" ? e.target.prop : "";
@@ -1288,35 +1596,82 @@ ${indent(this.stmts(s.finalizer, new Scope(scope), returnType))}
             }
           }
         }
-        const assignment = `${target} ${e.op} ${this.expr(e.value, scope)}`;
-        return tracked ? `$$.changed(${assignment})` : assignment;
+        const assignment = this.write(e.target, e.op, this.expr(e.value, scope), scope, e.loc, () => this.expr(e.target, scope));
+        const named = e.target.k === "member" && PURE_METHODS.has(e.target.prop) && this.mayBeFunction(e.value, scope);
+        return named ? `$$.own(${assignment})` : assignment;
       }
       case "update": {
-        const target = this.assignTarget(e.target, scope, e.loc);
-        const update = e.prefix ? `++${target}` : `${target}++`;
-        return this.isTracked(e.target, scope) ? `$$.changed(${update})` : update;
+        const b = e.target.k === "id" ? scope.lookup(e.target.name) : undefined;
+        if (b?.kind === "param") {
+          const next = this.write(e.target, "+=", "1", scope, e.loc, () => this.expr(e.target, scope));
+          return e.prefix ? next : `(${next} - 1)`;
+        }
+        const js = this.assignTarget(e.target, scope, e.loc);
+        const update = e.prefix ? `++${js}` : `${js}++`;
+        const source = b?.source ?? this.namespaceMember(e.target, scope)?.source;
+        if (source) return `$$.touch(${source}, ${update})`;
+        if (e.target.k === "id") return b?.foreign || b?.kind === "global" ? this.marked(update, "opaque") : b?.captured ? `$$.changed(${update})` : update;
+        return this.marked(update, this.impact(e.target.k === "member" || e.target.k === "index" ? e.target.object : e.target, scope, true));
       }
       case "array":
         return `[${e.items.map(i => (i.spread ? "..." : "") + this.expr(i.value, scope)).join(", ")}]`;
       case "object":
-        return `({ ${e.props.map(p => {
+      {
+        const named = e.props.some(p => !p.spread && !p.computedKey && PURE_METHODS.has(p.key) && this.mayBeFunction(p.value, scope));
+        const object = `({ ${e.props.map(p => {
           if (p.spread) return `...${this.expr(p.value, scope)}`;
           if (p.computedKey) return `[${this.expr(p.computedKey, scope)}]: ${this.expr(p.value, scope)}`;
           return `${JSON.stringify(p.key)}: ${this.expr(p.value, scope)}`;
         }).join(", ")} })`;
-      case "arrow": {
-        const inner = new Scope(scope, "function");
-        const params = this.genParams(e.params, inner);
-        const isAsync = e.async || (Array.isArray(e.body) ? containsAwait(e.body) : exprHasAwait(e.body));
-        if (Array.isArray(e.body)) return `${isAsync ? "async " : ""}(${params}) => {\n${indent(this.stmts(e.body, inner))}\n}`;
-        return `${isAsync ? "async " : ""}(${params}) => (${this.expr(e.body, inner)})`;
+        return named ? `$$.own(${object})` : object;
       }
+      case "arrow":
+        return this.body(localFacts(e.params, e.body), () => this.arrow(e, scope));
       case "range":
         return `$$.range(${e.args.map(a => this.expr(a, scope)).join(", ")})`;
       case "regex":
         // Validated by the lexer, so the source can be emitted as written.
         return `/${e.pattern}/${e.flags}`;
     }
+  }
+
+  private arrow(e: Extract<Expr, { k: "arrow" }>, scope: Scope): string {
+    const inner = new Scope(scope, "function");
+    const params = this.genParams(e.params, inner);
+    const isAsync = e.async || (Array.isArray(e.body) ? containsAwait(e.body) : exprHasAwait(e.body));
+    if (Array.isArray(e.body)) return `${isAsync ? "async " : ""}(${params}) => {\n${indent(this.stmts(e.body, inner))}\n}`;
+    return `${isAsync ? "async " : ""}(${params}) => (${this.expr(e.body, inner)})`;
+  }
+
+  private callArg(callee: Expr, value: Expr, scope: Scope, shields: boolean): string {
+    if (value.k === "arrow" && takesCallback(callee) && !runsLater(value)) {
+      if (this.facts) return this.arrow(value, scope);
+      this.facts = localFacts(value.params, value.body);
+      try {
+        return this.arrow(value, scope);
+      } finally {
+        this.facts = null;
+      }
+    }
+    return shields ? this.receiver(value, scope) : this.expr(value, scope);
+  }
+
+  private awaited(value: Expr, js: string, scope: Scope): string {
+    const awaited = `(await ${js})`;
+    if (this.mode !== "code") return awaited;
+    if (value.k === "new" && value.callee.k === "id" && value.callee.name === "Promise") return awaited;
+    const kind = value.k === "call" ? this.callKind(value, scope) : "opaque";
+    if (kind === "none" || kind === "sinth") return awaited;
+    if (kind === "param" && value.k === "call") return `$$.oc($$p, ${JSON.stringify(this.calleeBinding(value.callee, scope)?.prop)}, ${awaited})`;
+    return this.marked(awaited, "opaque");
+  }
+
+  private mayBeFunction(value: Expr, scope: Scope): boolean {
+    if (value.k === "arrow") return true;
+    if (value.k !== "id" && value.k !== "member") return false;
+    const b = this.calleeBinding(value, scope);
+    if (this.isSinthFunction(b)) return true;
+    return value.k === "id" && !!b && (b.kind === "local" || b.kind === "param" || b.kind === "state") && (!b.type || b.type.base === "fn");
   }
 
   private checkBinary(e: Extract<Expr, { k: "binary" }>, scope: Scope): void {

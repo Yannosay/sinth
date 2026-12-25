@@ -677,6 +677,7 @@ export class Prerenderer {
         else env.define(p.name, p.defaultValue ? this.eval(p.defaultValue, env, ref.file) : undefined);
       }
       for (const a of node.attrs) if (!decl.params.some(p => p.name === a.name || p.name === mangleName(a.name)) && !a.handler) fallthrough.push(a);
+      for (const f of decl.functions) env.define(f.name, this.makeFunction(f, env, ref.file));
       for (const v of decl.vars) this.declare(v, env, ref.file);
       if (decl.scripts.length) this.complete = false;
       const slots: Record<string, (() => string) | undefined> = {};
